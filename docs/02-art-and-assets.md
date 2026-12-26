@@ -14,14 +14,15 @@
 
 ## 二、统一画风的双轨策略（M0–M2 占位先行，M3 精雕精品）
 
-**铁律**：M0–M2 核心玩法验证期绝不卡死在终版建模上。2 号角色（Claude）先用 **VRoid Studio 1 小时自捏干净占位 VRM**（100% 自有干净产权），确认游戏循环真好玩后，再在 **M3** 按下面二选一精雕终版：
+**铁律**：M0–M2 核心玩法验证期绝不卡死在终版建模上。2 号角色（Claude）先用 **VRoid Studio 1 小时自捏干净占位 VRM**（使用自制或已核权的占位形象；VRoid 官方条款同样要求遵守所选第三方部件各自的授权），确认游戏循环真好玩后，再在 **M3** 按下面二选一精雕终版：
 
 ### 路线 A：`deepseek-chan-vrm` + `Charakuru 2.0` 同源生成 Claude 大小姐（还原社区原画度最高）
 - `deepseek-chan-vrm` 本身由 **Charakuru（きゃらくる）** 管线制作，已升级至 **2.0.0**（支持 Claude Code / Codex + Tripo Studio MCP；其官方 2.0 发布说明作者自测数据为单角色流程缩至约 **1.5 小时**，不再占用旧版约 **5GB** 临时备份——属作者自测，尚非独立验收）。
 - **必须注意的真实成本与隐私坑**：
   - **Tripo Studio 积分与 API 积分分开结算**（Charakuru 使用的是 Tripo Studio 积分，切勿充错）；
   - 含重抽实测约耗 **~1,280 积分**；
-  - Tripo **免费版生成模型默认公开**，付费版默认仅分享可见且不用于训练（可见性随时可在模型设置中修改）。
+  - Tripo **免费版生成模型默认公开**，付费版默认仅分享可见且不用于训练（可见性随时可在模型设置中修改）；
+  - **上传输入合规**：走路线 A 上传社区原画前，须先核对 [Tripo 服务条款](https://www.tripo3d.ai/terms) 对输入素材权利的要求。
 - **动作防穿模造型原则**：Claude 为高速近战剑士，输入 Charakuru 时优先选择社区中**利落短裙 / 高开衩礼服 + 长靴**设定，避开拖地大长裙。
 - **Blender 精修清单（人机结对教学项）**：抹平 AI 贴图烘焙死阴影、修补腋下/大腿权重拉扯、轻度减面与合并材质球（目标单角色 **≤ 5～8 万面 / ≤ 6 材质球**；蓝鲸娘 10 材质球可在多人同屏前择机合并）。
 
@@ -53,7 +54,10 @@
 ## 五、预算节奏与三层资产隔离红线
 
 - **M0～M2 坚持 0 元验证**：只用免费开源资产与 VRoid 占位跑通完整闭环；确认值得长期投入后，M3 再按 ROI 排序考虑采购（① 二次元战斗动作包约 ¥100–¥250 → ② 风格化 VFX 包约 ¥40–¥150 → ③ Tripo 额度或 BOOTH 眼妆/发型部件约 ¥50–¥150 → ④ 风格化自然场景包约 ¥0–¥150）。
-- **物理隔离红线**：
+- **物理隔离红线与资产台账**：
   - `unity/Assets/AssetsRestricted/CommunityNC/`：CC BY-NC-SA 4.0 社区模型（含完整署名链与 `LICENSE`）。
-  - `unity/Assets/AssetsRestricted/PaidLicensed/`：Fab / Asset Store / BOOTH 付费包。**BOOTH 常见禁止二次分发且要求防止贴图被直接提取**，整个 `AssetsRestricted/`（含 `.meta`）强制写入 `.gitignore`，绝不进入公开代码仓库。
+  - `unity/Assets/AssetsRestricted/PaidLicensed/`：Fab / Asset Store / BOOTH 付费包。**BOOTH 常见禁止二次分发且要求防止贴图被直接提取**。
+  - `unity/Assets/AssetsRestricted/FreeLicensed/`：免费但限制原始源素材再分发的资产（例如 **Mixamo 动画**与 **Sonniss GDC 音效**——成品可使用，原始源文件不应随公开仓库分发）。
+  - 整个 `AssetsRestricted/`（含 `.meta`）强制写入 `.gitignore`；**公开工程 `CharacterBaseSO` 仅引用逻辑 ID 与 `AssetsFree/` 占位资源**，本机完整模型经私有覆盖表加载，确保干净克隆无缺失引用。
+  - 维护三列资产台账：**「源码可公开 / 免费试玩包可用 / 商用包可用」**，逐项记录来源版本、署名、修改说明与许可依据；任何对外分享构建前须核对 `BuildReport` 资源路径并检查 `StreamingAssets` / `Resources/` 自动打包内容。
   - 未来若商业化，必须将角色设计、模型、图标、台词、衍生美术授权链全部替换为自有原创 IP。

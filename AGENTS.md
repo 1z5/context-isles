@@ -6,23 +6,27 @@
 
 - 所有核心业务与战斗规则（`TokenPool`、`ContextPayload`、`HandoffResolver`、`EffortTier`、`DamageCalculator`、`PluginStack`、`ModelVariant` 规则、永久养成、世界成长状态机、`SaveSchema`）必须写在 **`packages/com.contextisles.domain/Runtime/`** 中。
 - 领域层 `.asmdef`（`packages/com.contextisles.domain/Runtime/ContextIsles.Domain.asmdef`）必须显式开启 **`"noEngineReferences": true`**，由 Unity 编译器直接拦截任何 `UnityEngine`、`UnityEditor`、MonoBehaviour 或 ScriptableObject 引用，保证可被独立 `.NET` 测试项目直接编译运行。
-- **编译器与目标框架对齐**：领域层代码须兼容 Unity 6 默认的 **`netstandard2.1` + `LangVersion 9.0`**（禁用 C# 10+ 语法；`record` / `init` 属性在 `netstandard2.1` 下缺少 `IsExternalInit`，建议在领域层避免使用或统一提供内部垫片），并在 `Domain` / `DomainTests` 编译目标中强制校验，防止出现“`dotnet test` 通过、Unity 编译报错”。
+- **编译器与双 `.csproj` 测试结构**：
+  - 独立 **`Domain.csproj`** 编译同一份 `packages/com.contextisles.domain/Runtime/**/*.cs`，锁定 **`<TargetFramework>netstandard2.1</TargetFramework>`** 与 **`<LangVersion>9.0</LangVersion>`**（对齐 Unity 6 默认编译环境；禁用 C# 10+ 语法，`record` / `init` 在 `netstandard2.1` 下缺少 `IsExternalInit`，建议领域层避免使用或提供内部垫片）。
+  - **`tests/DomainTests/DomainTests.csproj`** 指向**可执行运行时**（如 `<TargetFramework>net10.0</TargetFramework>`，满足 NUnit 测试运行要求），通过 `<ProjectReference>` 引用 `Domain.csproj`，绝不绕过 `Domain.csproj` 直接编译源码，以防漏掉 Unity 不支持的 API。
 - `unity/Assets/_Project/Runtime/` 仅负责表现桥接：物理移动、Animator、Cinemachine、Timeline、Hitbox、VFX、Audio、UI 与输入采样。
 
 ## 2. 强制自动化验证门禁
 
-- **领域层每次改动后**必须执行：
+- **领域层每次改动后**必须先编译领域库，再执行测试：
   ```bash
+  dotnet build packages/com.contextisles.domain/Domain.csproj && \
   dotnet test tests/DomainTests/DomainTests.csproj
   ```
-  要求毫秒级通过、**实际执行用例数 > 0 且失败数 == 0**，不得跳过或忽略断言。
-- **运行时集成里程碑（M0/M1/M2…）**使用 Unity Headless CLI 执行 EditMode 验证：
+  验证**实际执行用例数 > 0 且失败数 == 0**，不得跳过或忽略断言（热运行参考目标 `< 0.5s`，首次还原依赖单独计时）。
+- **运行时集成里程碑（M0/M1/M2…）**使用 Unity Headless CLI 执行专用 EditMode 测试程序集（**不要传 `-quit`**，Unity Test Framework 官方明确 `-runTests` 不支持同时使用 `-quit`）：
   ```bash
+  TEST_XML="test-results-editmode-$(date +%Y%m%d-%H%M%S).xml"
   /Applications/Unity/Hub/Editor/<version>/Unity.app/Contents/MacOS/Unity \
     -batchmode -projectPath unity -runTests -testPlatform EditMode \
-    -testResults test-results-editmode.xml -quit
+    -testResults "$TEST_XML"
   ```
-  验证 `ScriptableObject` 配置完整性、引用非空与场景加载无报错。
+  每次使用独立 XML 文件名，校验**本次文件存在、实际执行数 > 0 且失败数为 0**（首次配置时应故意写入一条失败断言验证门禁确能报错，避免误读旧结果）。M0 跑通后必须提交 `unity/ProjectSettings/ProjectVersion.txt`、`unity/Packages/manifest.json`、`unity/Packages/packages-lock.json`，并单独记录 `UniVRM` 包版本。
 
 ## 3. 代码整洁与解耦纪律
 
@@ -41,9 +45,10 @@
 
 ## 5. 授权隔离与外部包安全红线
 
-- Unity 必须保持 **`Visible Meta Files`** 与 **`Force Text`**。
-- **严禁**修改 `.gitignore` 以提交 `unity/Assets/AssetsRestricted/`（含 `.meta`）或 `assets_staging/` 中的任何社区 NC / 付费授权资产。
-- 任何需要引入新外部资产的操作，必须先核对其真实二进制元数据与 `LICENSE`/`README` 声明，在对应目录记录来源与署名链。
+- Unity 必须保持 **`Visible Meta Files`**（`Project Settings > Version Control`）与 **`Force Text`**（`Project Settings > Editor`）。
+- **公开工程与本地受限模型解耦**：公开的 `CharacterBaseSO` / `.asset` 只能存放**逻辑 ID** 与 `unity/Assets/AssetsFree/` 内可再分发的占位资源，保证干净克隆可打开、EditMode 零缺失引用；本机完整社区/付费模型、动作与材质统一经由 `unity/Assets/AssetsRestricted/` 内的**私有覆盖配置表**按逻辑 ID 替换，不得改动公开场景或公开 `.asset`。
+- **严禁**修改 `.gitignore` 以提交 `unity/Assets/AssetsRestricted/`（含 `.meta`，内分 `CommunityNC/`、`PaidLicensed/`、`FreeLicensed/`）或 `assets_staging/`。
+- 任何需要引入新外部资产的操作，必须先核对其真实二进制元数据与 `LICENSE`/`README` 声明，在台账中记录来源版本、署名链、修改说明及“源码可公开 / 免费试玩包可用 / 商用包可用”三列结论；每次对外分享构建前须用 `BuildReport` 核对打包路径并排查 `StreamingAssets` / `Resources/` 自动打包内容。
 - 面向未来社区的外部角色包（`Application.persistentDataPath/Packs/`）**严禁**加载不受信任的 C# DLL 或外部 AssetBundle；统一采用**纯数据协议：`manifest.json` + `Vrm10.LoadPathAsync()` 运行时解析 `.vrm` + PNG/OGG + 路径穿越校验**。
 
 ## 规划真源文档

@@ -21,8 +21,8 @@ context-isles/
 │   ├── 03-gameplay-loop-and-progression.md # 15 分钟单局体验流与三层成长 v1.1
 │   ├── 04-architecture-and-ai-workflow.md  # Unity 6 工程架构与 AI 结对规范 v2.0
 │   └── 05-roadmap-and-milestones.md     # 质量门禁驱动路线图（M0–M5）v2.0
-├── packages/com.contextisles.domain/    # （M0 创建）纯 C# 领域逻辑本地 UPM 包，零 UnityEngine 依赖
-├── tests/DomainTests/                   # （M0 创建）独立 .csproj，通过 dotnet test 秒级验证核心逻辑
+├── packages/com.contextisles.domain/    # （M0 创建）纯 C# 领域逻辑本地 UPM 包 + Domain.csproj（netstandard2.1 + C# 9）
+├── tests/DomainTests/                   # （M0 创建）可执行运行时（如 net10.0），ProjectReference 引用 Domain.csproj
 ├── unity/                               # （待通过 Unity Hub 创建）Unity 6 LTS URP 工程根目录
 ├── AGENTS.md                            # AI 与人类结对开发工程守则
 ├── .gitignore                           # 含三层授权硬隔离规则
@@ -35,7 +35,11 @@ context-isles/
 
 1. **自有代码层（可公开）**：`packages/com.contextisles.domain/`、`tests/`、`unity/Assets/_Project/` 下的原创代码、Shader、配置与文档。
 2. **开源/免费资产层（可公开）**：`unity/Assets/AssetsFree/`，仅存放 CC0 / MIT 等允许公开再分发的资产，并在该目录维护 `THIRD_PARTY_LICENSES.md`。
-3. **受限资产层（强制 `.gitignore`，严禁入库）**：`unity/Assets/AssetsRestricted/`（含对应 `.meta`）与临时工作区 `assets_staging/`，用于存放 CC BY-NC-SA 4.0 社区 AI 娘 VRM 与 Fab / Itch / BOOTH 付费许可资产。未来若商业化，须独立替换完整角色 IP 与授权链。
+3. **受限资产层（强制 `.gitignore`，严禁入库）**：`unity/Assets/AssetsRestricted/`（含对应 `.meta`，内分 `CommunityNC/`、`PaidLicensed/`、`FreeLicensed/`）与临时工作区 `assets_staging/`：
+   - `CommunityNC/`：CC BY-NC-SA 4.0 社区 AI 娘 VRM；
+   - `PaidLicensed/`：Fab / Itch / BOOTH 付费许可资产；
+   - `FreeLicensed/`：Mixamo / Sonniss 等成品可用但限制原始源素材再分发的免费资产。
+   未来若商业化，须独立替换完整角色 IP 与授权链。
 
 ## macOS（Apple Silicon ARM64）M0 环境搭建
 
@@ -57,10 +61,10 @@ brew install --cask unity-hub dotnet-sdk blender
 
 ### 3. 基础工程设置与核心包安装
 
-1. **Git 友好设置**：`Edit > Project Settings > Editor` 确认 **Version Control Mode = Visible Meta Files**，**Asset Serialization Mode = Force Text**。
+1. **Git 友好设置**：`Edit > Project Settings > Version Control` 确认 **Mode = Visible Meta Files**；`Edit > Project Settings > Editor` 确认 **Asset Serialization Mode = Force Text**。
 2. **Input System 与 Cinemachine 3**：在 Package Manager 安装 `Input System` 与 `Cinemachine`（3.x）。
 3. **OpenUPM 安装二次元核心包**：
-   - **UniVRM 1.0**（`com.vrmc.vrm`，选择兼容 Unity 6 / URP 17 的版本；若 `MToon10` 轮廓 Pass 在 Render Graph 下报错，按文档 `04` 的兼容项排查或统一转用 `lilToon`）。
+   - **UniVRM**（`com.vrmc.vrm`，注：`VRM 1.0` 指模型格式，实际安装的 UniVRM 包版本须单独记录并提交至 `manifest.json` / `packages-lock.json`）。安装兼容 Unity 6 / URP 17 的版本，先验证编译、描边与独立构建正常，再决定是否统一转用 `lilToon`（Unity 6.4 起已移除 URP 自定义通道旧兼容模式，不再依赖旧开关）。
    - **lilToon**（`jp.lilxyzw.liltoon`，v2.3.2+ / 2.4.x，MIT，原生适配 Unity 6 URP 与 APV）。
 
 ### 4. 完成后的下一步
