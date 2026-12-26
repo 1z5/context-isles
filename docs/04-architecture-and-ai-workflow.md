@@ -1,11 +1,11 @@
-# 04 · Unity 6 LTS + URP 长期工程架构与 AI 结对规范（v2.0）
+# 04 · Unity 6 LTS + URP 长期工程架构与 AI 结对规范（v2.1 · 2026-12-26 修订）
 
 ## 一、核心技术栈（业界二次元主流标准）
 
 | 层级 | 选型方案 | 关键说明与已知注意点 |
 | --- | --- | --- |
 | 引擎与渲染管线 | **Unity 6 LTS**（macOS Apple Silicon ARM64 原生）+ **URP** | Unity 6 已取消 Runtime Fee；ARM64 原生编辑器避开 Rosetta 2 |
-| VRM 与弹簧物理 | 官方 **`UniVRM` (`com.vrmc.vrm`)**（经 OpenUPM 安装） | 注：`VRM 1.0` 指模型格式，实际安装的 UniVRM 包版本须单独记录并提交至 `manifest.json` / `packages-lock.json`。原生支持 VRM 1.0 骨骼、表情（BlendShape/Expression；如“18 预设表情”为 `DeepSeek-chan.vrm` 模型自身配置，非 UniVRM 特性）与 **`Vrm10Instance` 下的 `VRM10SpringBoneJoint` / `VRM10SpringBoneCollider`**（`VRMC_springBone` 扩展；`VRMSpringBone` 为 VRM 0.x 旧名）。<br>**注意点**：Unity 6.4 起已移除 URP 自定义渲染通道旧兼容模式，不再依赖关闭 Render Graph 的兜底开关；安装兼容 URP 17 的 UniVRM 后，先验证编译、描边与独立构建正常，再决定是否统一迁移至 `lilToon` |
+| VRM 与弹簧物理 | 官方 **`UniVRM` (`com.vrmc.vrm`)**（经 OpenUPM 安装） | 注：`VRM 1.0` 指模型格式，实际安装的 UniVRM 包版本须单独记录并提交至 `manifest.json` / `packages-lock.json`。原生支持 VRM 1.0 骨骼、表情（BlendShape/Expression；如“18 预设表情”为 `DeepSeek-chan.vrm` 模型自身配置，非 UniVRM 特性）与 **`Vrm10Instance` 下的 `VRM10SpringBoneJoint` / `VRM10SpringBoneCollider`**（`VRMC_springBone` 扩展；`VRMSpringBone` 为 VRM 0.x 旧名）。<br>**注意点**：Unity **6.3 LTS** 上 URP 自定义渲染通道旧兼容模式已默认关闭，Unity **6.4+（含当前最新 6.7 LTS）**已正式移除旧开关，两种 LTS 均不依赖旧兼容模式；安装兼容 URP 17 的 UniVRM 后，先验证编译、描边与独立构建正常，再决定是否统一迁移至 `lilToon` |
 | 三渲二着色器 | **`lilToon`（v2.3.2+ / 2.4.x，MIT，OpenUPM）** | 已原生适配 Unity 6 URP 与 APV 光照；M3 进阶接入面部法线平滑 / SDF 脸部阴影 |
 | 骨骼与动画 | **Unity Humanoid Avatar + Animator + Avatar Mask** | Mixamo / Fab 动作全员重定向复用；支持上下半身骨骼遮罩与精确动画事件帧 |
 | 镜头与演出 | **`Cinemachine 3`** + **`Timeline`** + **`Input System`** | 原神式丝滑跟随镜头、硬锁 Boss、Q 大招电影感特写运镜与表情同步 |
@@ -17,18 +17,20 @@
 
 ```text
 context-isles/
-├── packages/com.contextisles.domain/      # 【纯 C# · noEngineReferences: true · netstandard2.1 + C# 9.0】
+├── packages/com.contextisles.domain/      # 【纯 C# · noEngineReferences: true · 严禁放 .csproj 避免 bin/obj 污染 UPM】
 │   ├── package.json
-│   ├── Domain.csproj                      # 独立编译 Runtime/**/*.cs，锁 netstandard2.1 + LangVersion 9.0
 │   └── Runtime/
 │       ├── ContextIsles.Domain.asmdef     # 显式开启 "noEngineReferences": true
 │       ├── Combat/                        # TokenPool, ContextPayload, HandoffResolver,
 │       │                                  # EffortTier, DamageCalculator, PluginStack
 │       ├── Progression/                   # ModelVariant 规则, 永久成长, 世界成长状态机
 │       └── Save/                          # SaveSchema (schema_version, expedition_id, 原子JSON)
-├── tests/DomainTests/                     # 【可执行运行时（如 net10.0），ProjectReference 引用 Domain.csproj】
-│   ├── DomainTests.csproj
-│   └── CombatLoopTests.cs
+├── tests/
+│   ├── DomainCompat/                      # 【编译门禁】外部引用编译 UPM Runtime/**/*.cs
+│   │   └── ContextIsles.Domain.csproj     # 锁 netstandard2.1 + LangVersion 9.0 + TreatWarningsAsErrors
+│   └── DomainTests/                       # 【可执行运行时（net11.0，对齐本机 SDK 11.0.101）】
+│       ├── DomainTests.csproj             # ProjectReference 引用 ../DomainCompat/ContextIsles.Domain.csproj
+│       └── CombatDomainTests.cs
 └── unity/                                 # 【Unity 6 LTS URP 工程（由 Unity Hub 创建）】
     ├── Assets/
     │   ├── _Project/
@@ -85,4 +87,4 @@ ContextPayload
 2. **外部社区角色包安全红线**：`Application.persistentDataPath/Packs/` 下严禁加载不受信任的 C# DLL 或 AssetBundle。统一走 **纯数据 `manifest.json` + UniVRM 官方 `Vrm10.LoadPathAsync()` 运行时安全载入 `.vrm` + PNG/OGG + 路径穿越校验**。
 3. **版本化原子与幂等存档**：存档为人类可读的 `save.json`（含 `schema_version` 支持无痛迁移），写入时采用 **先写 `.tmp` 再原子重命名** 防崩溃坏档。出征结算绑定唯一 **`expedition_id` 幂等防重发奖**（奖励与已结算标记同一次写盘）；隐藏碎片按唯一 ID 集合持久化防重复拾取。仅保存确定性成长：算力结晶、已解锁型号/技能分支、系统提示词槽位（装配常驻芯片）、世界成长里程碑布尔值与统计成就。
 4. **对话系统插槽化**：统一抽象 `IDialogueProvider`。v0.1 接入本地预设（支持概率、长冷却与 `{max_damage}` 等战绩插值）；v0.2 实现 HTTP LLM Provider 热替换，UI 与营地逻辑零改动。
-5. **Git 卫生、编译器对齐与双层测试门禁**：强制 `Visible Meta Files`（`Project Settings > Version Control`）+ `Force Text`（`Project Settings > Editor`）；`AssetsRestricted` 及其 `.meta` 严禁入库。领域层 `.asmdef` 开启 `noEngineReferences: true`，独立 **`Domain.csproj`** 锁 `netstandard2.1` + `LangVersion 9.0`（避免 `record`/`init` 或提供 `IsExternalInit` 垫片），再由可执行目标的 **`DomainTests.csproj`**（如 `net10.0`）通过 `ProjectReference` 运行 `dotnet test`（热运行参考 `< 0.5s`，覆盖 **各 `EffortTier` Token/接 `Q` 期望表**、**各档位黄金窗 × Boss `2.5s`/`2.8s` 金光重叠与 `5.0s` 破防窗**、零死锁 `R` 键双分支与存档迁移/幂等）。每个里程碑节点补跑专用 EditMode 测试程序集（**`-runTests` 不传 `-quit`**，使用独立 XML 文件名并校验执行数 `> 0` 且失败为 `0`），并提交 `ProjectVersion.txt`、`manifest.json`、`packages-lock.json`；任何对外分享构建前核对 `BuildReport` 与 `StreamingAssets` / `Resources/` 自动打包内容。
+5. **Git 卫生、编译器对齐与双层测试门禁**：强制 `Visible Meta Files`（`Project Settings > Version Control`）+ `Force Text`（`Project Settings > Editor`）；`AssetsRestricted` 及其 `.meta` 严禁入库。领域层 `.asmdef` 开启 `noEngineReferences: true`，将独立 **`tests/DomainCompat/ContextIsles.Domain.csproj`** 置于 UPM 包外（锁 `netstandard2.1` + `LangVersion 9.0` + `TreatWarningsAsErrors`，避免 `bin/obj` 污染 Unity UPM 导入），再由可执行目标 **`tests/DomainTests/DomainTests.csproj`**（`net11.0`）通过 `ProjectReference` 运行 `dotnet test`（热运行参考 `< 0.5s`，覆盖 **各 `EffortTier` Token/接 `Q` 期望表**、**各档位黄金窗 × Boss `2.5s`/`2.8s` 金光重叠与 `5.0s` 破防窗**、零死锁 `R` 键双分支与存档迁移/幂等）。每个里程碑节点补跑专用 EditMode 测试程序集（**`-runTests` 不传 `-quit`**，使用独立 XML 文件名并校验执行数 `> 0` 且失败为 `0`，且断言私有覆盖表缺项回落公开占位模型），并提交 `ProjectVersion.txt`、`manifest.json`、`packages-lock.json`；任何对外分享构建前核对 `BuildReport` 与 `StreamingAssets` / `Resources/` 自动打包内容。

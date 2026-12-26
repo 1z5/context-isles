@@ -1,4 +1,4 @@
-# 05 · 质量门禁驱动路线图（M0–M5 · v2.0）
+# 05 · 质量门禁驱动路线图（M0–M5 · v2.1 · 2026-12-26 修订）
 
 > 本项目不设死板周数截止线，采用 **「质量门禁驱动 + 慢工出细活 + 人机结对教学」** 推进。只保留一条专业防返工纪律：**M0–M2 先用灰盒/占位验证玩法与手感，M3–M5 再放开手脚死磕精品美术与演出。**
 
@@ -19,7 +19,7 @@
 
 | 里程碑 | AI 全包部分 | 人类亲手把关 / 带教学习部分 | 唯一过关标准（满意再进下一关） |
 | --- | --- | --- | --- |
-| **M0 · 精品地基与颜值验证** | 创建 `com.contextisles.domain`（含 `Domain.csproj`）与 `tests/DomainTests`（跑通首批 `dotnet test`）；搭建 `EventBus`、`TimeScaleManager`、第三人称控制器、`Input System`、`Cinemachine 3` 基础镜头脚本与 EditMode 测试程序集 | ① 安装 Unity 6 LTS（ARM64）、OpenUPM 安装 `UniVRM` 与 `lilToon`；② 导入 `DeepSeek-chan.vrm`（走私有覆盖表）与 1 小时自捏 VRoid 占位 Claude 进 `ScaleCalibration` 校准室；③ 基础套用 `lilToon`、校验 **`Vrm10Instance` 下 `VRM10SpringBoneJoint` / `VRM10SpringBoneCollider`** 与 Humanoid 动作重定向 | **见下方 M0 客观退出清单**（勾满即进 M1；精调 `lilToon` 光影与面部 SDF 阴影统一押后至 M3！） |
+| **M0 · 精品地基与颜值验证** | 创建 `com.contextisles.domain`、`tests/DomainCompat/ContextIsles.Domain.csproj` 与 `tests/DomainTests`（跑通首批 `dotnet test`）；搭建 `EventBus`、`TimeScaleManager`、第三人称控制器、`Input System`、`Cinemachine 3` 基础镜头脚本与 EditMode 测试程序集 | ① 安装 Unity 6 LTS（ARM64，6.3 LTS 或 6.7 LTS）、OpenUPM 安装 `UniVRM` 与 `lilToon`；② 导入 `DeepSeek-chan.vrm`（走私有覆盖表）与 1 小时自捏 VRoid 占位 Claude 进 `ScaleCalibration` 校准室；③ 基础套用 `lilToon`、校验 **`Vrm10Instance` 下 `VRM10SpringBoneJoint` / `VRM10SpringBoneCollider`** 与 Humanoid 动作重定向 | **见下方 M0 客观退出清单**（勾满即进 M1；精调 `lilToon` 光影与面部 SDF 阴影统一押后至 M3！） |
 | **M1 · 独门战斗与 Boss 博弈** | **首轮收窄**：1 间竞技场 + 双人双向接力 + `Low`/`Medium` + 1 个会金光蓄力与位移的敌人（`Max` 参数补全前移出首轮）+ 提前植入几句**黄金接力与战绩预设台词**（`IDialogueProvider` 本地预设）；随后扩展 `High`、完整 4 招两阶段 Boss 与全套 `dotnet test` | ① 配置 Animator 混合树、上下半身 `Avatar Mask` 遮罩及攻击关键帧事件（判定帧/局部顿帧/刀光）；② 对照测试 `2.5s` / `2.8s` 金光窗口，记录实机手感并微调 `ScriptableObject` 参数 | **零奖励情况下**，你愿意反复挑战 Boss，能清晰体会“自然爆 vs `R` 截断打断 vs 追踪弹幕”的策略爽感与角色个性 |
 | **M2 · 最小完整闭环（`v0.0.5` 可玩 Demo）** | 营地潮汐双态切换、据点刷怪（据点 1/2 + 塔前固定保底 3 插件、可选精英第 4 插件，灰盒斜坡替代风场/宝箱）、6 核心插件、结算卡、带 `expedition_id` 幂等防重的原子 `save.json` 存档；**提前借用 M4 断桥修复变化 + M5 一句回营战绩反馈** | 完整体验两局 10～15 分钟流程，观察第二局从新断桥出发是否愿意主动再开一局 | **端到端跑通单局闭环并可交付朋友试玩**（过此门禁后再决定是否按需采购付费动作包/VFX 并全面升级美术） |
 | **M3 · 高颜值主岛、终版角色 & 大招演出** | 滑翔与上升气流物理、宝箱/隐藏碎片系统、VFX 与大招 Timeline 触发桥接代码 | ① **学 Blender 核心 20%**：精修终版 Claude 大小姐模型（权重、去死阴影、面部法线平滑/SDF 阴影）与蓝鲸娘材质优化；② **学 Unity Terrain 雕刻** + 风格化草海/水体/极光氛围打光构建 150m 立体主岛；③ **学 Timeline + Cinemachine 3** 编排 Q 大招电影级特写运镜 | 关掉战斗单纯在岛上逛街滑翔拍照、以及释放一次 Q 大招特写，都让你忍不住想录屏分享 |
@@ -34,15 +34,16 @@
 - [ ] `Vrm10Instance` 下 `VRM10SpringBoneJoint` 与 `VRM10SpringBoneCollider` 正常摆动无剧烈炸飞
 - [ ] `ScaleCalibration` 校准 `1.56m / 1.65m` 身高与正朝向通过
 - [ ] Humanoid 跑 / 跳 / 闪避与 Cinemachine 3 跟随镜头操作顺畅
-- [ ] 基础 `lilToon` 上色无粉红材质；**使用 macOS 独立构建（Standalone Build，非 Unity 编辑器内测）在 `1080p` 窗口下按固定场景与镜头路线、预热后连续运行 `60 秒`，记录平均帧率与 `P95` 帧时间（目标 `P95 ≤ 16.6ms` / 60fps；不追面部 SDF）**
-- [ ] `Domain.csproj` 编译 + `dotnet test` 首批战斗用例全绿，且 **EditMode 无头测试（不带 `-quit`、独立 XML、执行数 `> 0`、失败 `0`）** 通过
+- [ ] 基础 `lilToon` 上色无粉红材质；**使用 macOS 独立构建（Standalone Build，非 Unity 编辑器内测）在 `1920×1080` 物理像素（非 Retina 逻辑点数）窗口、关闭 VSync（或设 `targetFrameRate = 60`）下按固定场景与镜头路线、预热后连续运行 `60 秒`，记录平均帧率、`P95` 帧时间与 `1% low`（目标 `P95 ≤ 16.7ms` 且 `1% low ≥ 50fps`；不追面部 SDF）**
+- [ ] `tests/DomainCompat/ContextIsles.Domain.csproj`（`netstandard2.1` + `C# 9.0`）编译 + `tests/DomainTests/DomainTests.csproj` 首批战斗用例全绿，且 **EditMode 无头测试（不带 `-quit`、独立 XML、执行数 `> 0`、失败 `0`，并断言私有覆盖表缺项/受限文件缺失时回落公开占位模型且零报错）** 通过
 - [ ] 提交 `unity/ProjectSettings/ProjectVersion.txt`、`unity/Packages/manifest.json`、`unity/Packages/packages-lock.json` 并记录实际 `UniVRM` 包版本
 
 ## 五、当前 M0 起步清单
 
 - [x] 选定代号 `ContextIsles` 与仓库位置 `~/dev/context-isles`
-- [x] 完成 Git 初始化、三层授权 `.gitignore`、`.gitattributes`、`README.md`、`AGENTS.md` 与 5 份规划文档（含多轮评审修订）
-- [ ] 安装 macOS 环境：`Unity Hub` + `Unity 6 LTS (ARM64)` + `.NET SDK` + `Blender` + `VRoid Studio`
+- [x] 完成 Git 初始化、三层授权 `.gitignore`、`.gitattributes`、`README.md`、`AGENTS.md` 与 5 份规划文档（含多轮评审修订冻结）
+- [x] 安装 macOS 基础工具：`.NET SDK 11.0.101`、`Unity Hub 4.0.4`、`Blender 5.2.6 LTS`
+- [ ] 在 Unity Hub 安装 Unity 6 LTS（ARM64，6.3 LTS 或 6.7 LTS）并下载 VRoid Studio
 - [ ] 在 Unity Hub 创建 URP 工程至 `~/dev/context-isles/unity`
 - [ ] 安装 `UniVRM`（记录实际包版本）、`lilToon`、`Cinemachine 3`、`Input System`
-- [ ] 创建 `packages/com.contextisles.domain/`（含 `Domain.csproj`）与 `tests/DomainTests/` 并跑通首批 `dotnet test`
+- [x] 创建 `packages/com.contextisles.domain/`、`tests/DomainCompat/ContextIsles.Domain.csproj` 与 `tests/DomainTests/` 并跑通首批 `dotnet test`

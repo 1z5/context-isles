@@ -6,16 +6,17 @@
 
 - 所有核心业务与战斗规则（`TokenPool`、`ContextPayload`、`HandoffResolver`、`EffortTier`、`DamageCalculator`、`PluginStack`、`ModelVariant` 规则、永久养成、世界成长状态机、`SaveSchema`）必须写在 **`packages/com.contextisles.domain/Runtime/`** 中。
 - 领域层 `.asmdef`（`packages/com.contextisles.domain/Runtime/ContextIsles.Domain.asmdef`）必须显式开启 **`"noEngineReferences": true`**，由 Unity 编译器直接拦截任何 `UnityEngine`、`UnityEditor`、MonoBehaviour 或 ScriptableObject 引用，保证可被独立 `.NET` 测试项目直接编译运行。
-- **编译器与双 `.csproj` 测试结构**：
-  - 独立 **`Domain.csproj`** 编译同一份 `packages/com.contextisles.domain/Runtime/**/*.cs`，锁定 **`<TargetFramework>netstandard2.1</TargetFramework>`** 与 **`<LangVersion>9.0</LangVersion>`**（对齐 Unity 6 默认编译环境；禁用 C# 10+ 语法，`record` / `init` 在 `netstandard2.1` 下缺少 `IsExternalInit`，建议领域层避免使用或提供内部垫片）。
-  - **`tests/DomainTests/DomainTests.csproj`** 指向**可执行运行时**（如 `<TargetFramework>net10.0</TargetFramework>`，满足 NUnit 测试运行要求），通过 `<ProjectReference>` 引用 `Domain.csproj`，绝不绕过 `Domain.csproj` 直接编译源码，以防漏掉 Unity 不支持的 API。
+- **编译器与双 `.csproj` 测试结构（避免污染 UPM 包）**：
+  - `packages/com.contextisles.domain/` 保持为**纯净 Unity UPM 包**（严禁在其中放置 `.csproj` 或生成 `bin/obj`，防止 `AssemblyInfo.cs` 导致 Unity `CS0579` 重复特性报错）。
+  - 独立 **`tests/DomainCompat/ContextIsles.Domain.csproj`** 外部链接编译 `../../packages/com.contextisles.domain/Runtime/**/*.cs`，锁定 **`<TargetFramework>netstandard2.1</TargetFramework>`**、**`<LangVersion>9.0</LangVersion>`** 与 **`<TreatWarningsAsErrors>true</TreatWarningsAsErrors>`**（对齐 Unity 6 默认编译环境；禁用 C# 10+ 语法，`record` / `init` 在 `netstandard2.1` 下缺少 `IsExternalInit`，建议领域层避免使用或提供内部垫片）。
+  - **`tests/DomainTests/DomainTests.csproj`** 指向**可执行运行时**（`<TargetFramework>net11.0</TargetFramework>`，对齐本机 `.NET SDK 11.0.101`），通过 `<ProjectReference>` 引用 `../DomainCompat/ContextIsles.Domain.csproj`，绝不绕过 `DomainCompat` 直接编译源码，以防漏掉 Unity 不支持的 API。
 - `unity/Assets/_Project/Runtime/` 仅负责表现桥接：物理移动、Animator、Cinemachine、Timeline、Hitbox、VFX、Audio、UI 与输入采样。
 
 ## 2. 强制自动化验证门禁
 
 - **领域层每次改动后**必须先编译领域库，再执行测试：
   ```bash
-  dotnet build packages/com.contextisles.domain/Domain.csproj && \
+  dotnet build tests/DomainCompat/ContextIsles.Domain.csproj && \
   dotnet test tests/DomainTests/DomainTests.csproj
   ```
   验证**实际执行用例数 > 0 且失败数 == 0**，不得跳过或忽略断言（热运行参考目标 `< 0.5s`，首次还原依赖单独计时）。
@@ -26,7 +27,7 @@
     -batchmode -projectPath unity -runTests -testPlatform EditMode \
     -testResults "$TEST_XML"
   ```
-  每次使用独立 XML 文件名，校验**本次文件存在、实际执行数 > 0 且失败数为 0**（首次配置时应故意写入一条失败断言验证门禁确能报错，避免误读旧结果）。M0 跑通后必须提交 `unity/ProjectSettings/ProjectVersion.txt`、`unity/Packages/manifest.json`、`unity/Packages/packages-lock.json`，并单独记录 `UniVRM` 包版本。
+  每次使用独立 XML 文件名，校验**本次文件存在、实际执行数 > 0 且失败数为 0**（首次配置时应故意写入一条失败断言验证门禁确能报错，避免误读旧结果）。M0 EditMode 测试须额外断言：**私有覆盖表缺项或受限文件不存在时，角色加载自动回落公开占位模型且零报错**。M0 跑通后必须提交 `unity/ProjectSettings/ProjectVersion.txt`、`unity/Packages/manifest.json`、`unity/Packages/packages-lock.json`，并单独记录 `UniVRM` 包版本。
 
 ## 3. 代码整洁与解耦纪律
 
