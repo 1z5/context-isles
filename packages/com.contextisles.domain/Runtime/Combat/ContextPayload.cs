@@ -5,7 +5,17 @@ namespace ContextIsles.Domain.Combat
 {
     public sealed class ContextPayload
     {
+        /// <summary>
+        /// Sub-millisecond IEEE-754 boundary tolerance (0.01 ms, ~1/1600 of a 60 Hz frame)
+        /// used only to keep exact golden-window and expiration boundaries consistent across frame rates.
+        /// </summary>
+        public const double TimingBoundaryEpsilon = 1e-5d;
+
         private readonly List<int> _targetEntityIds;
+        private readonly double _durationSeconds;
+        private readonly double _initialMaturity;
+        private double _elapsedSeconds;
+        private double _maturityDouble;
 
         public ContextPayload(
             int id,
@@ -50,16 +60,21 @@ namespace ContextIsles.Domain.Combat
             VariantId = variantId;
             EffortTier = effortTier;
             Duration = durationSeconds;
+            _durationSeconds = durationSeconds;
+            _elapsedSeconds = 0.0d;
             RemainingTime = durationSeconds;
             InitialMaturity = initialMaturity;
+            _initialMaturity = initialMaturity;
+            _maturityDouble = initialMaturity;
             Maturity = initialMaturity;
             MaxRecordedHits = maxRecordedHits;
             RecordedHits = Math.Max(0, Math.Min(maxRecordedHits, initialRecordedHits));
             _targetEntityIds = targetEntityIds != null ? new List<int>(targetEntityIds) : new List<int>();
 
-            if (Duration <= 0f)
+            if (_durationSeconds <= 0.0d)
             {
                 RemainingTime = 0f;
+                _maturityDouble = 1.0d;
                 Maturity = 1f;
                 IsExpired = true;
             }
@@ -89,19 +104,25 @@ namespace ContextIsles.Domain.Combat
                 return;
             }
 
-            RemainingTime = Math.Max(0f, RemainingTime - scaledDeltaSeconds);
+            _elapsedSeconds += (double)scaledDeltaSeconds;
 
-            if (RemainingTime <= 0f)
+            if (_elapsedSeconds + TimingBoundaryEpsilon >= _durationSeconds)
             {
+                _elapsedSeconds = _durationSeconds;
+                RemainingTime = 0f;
+                _maturityDouble = 1.0d;
                 Maturity = 1f;
                 IsExpired = true;
                 HandoffEligible = false;
                 return;
             }
 
-            float elapsed = Duration - RemainingTime;
-            float progress = Duration > 0f ? Math.Max(0f, Math.Min(1f, elapsed / Duration)) : 1f;
-            Maturity = InitialMaturity + (1f - InitialMaturity) * progress;
+            RemainingTime = (float)(_durationSeconds - _elapsedSeconds);
+            double progress = _durationSeconds > 0.0d
+                ? Math.Max(0.0d, Math.Min(1.0d, _elapsedSeconds / _durationSeconds))
+                : 1.0d;
+            _maturityDouble = _initialMaturity + (1.0d - _initialMaturity) * progress;
+            Maturity = (float)_maturityDouble;
         }
 
         public bool IsInGoldenWindow(
@@ -110,14 +131,14 @@ namespace ContextIsles.Domain.Combat
         {
             return IsActive
                 && Type == PayloadType.ChargeOrb
-                && Maturity >= goldenMin
-                && Maturity <= goldenMax;
+                && _maturityDouble + TimingBoundaryEpsilon >= (double)goldenMin
+                && _maturityDouble - TimingBoundaryEpsilon <= (double)goldenMax;
         }
 
         /// <summary>
         /// Applies a normal hit to a TargetMark payload.
-        /// Rule (v1.4): the Nth valid hit fills and retains the mark;
-        /// a subsequent (N+1)th hit triggers the melee finisher and consumes it.
+        /// Rule (v1.4): once RecordedHits reaches MaxRecordedHits, the mark is retained;
+        /// the next valid normal hit triggers the melee finisher and consumes it.
         /// </summary>
         public MarkHitOutcome ApplyNormalHit(int stacksToAdd = 1)
         {

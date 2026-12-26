@@ -80,8 +80,26 @@ namespace ContextIsles.Domain.Combat
 
             if (!payload.IsActive)
             {
-                payload.HandoffEligible = false;
-                return;
+                throw new ArgumentException("Cannot register an inactive payload.", nameof(payload));
+            }
+
+            if (payload.Type == PayloadType.TargetMark && payload.TargetEntityIds.Count == 0)
+            {
+                throw new ArgumentException("Cannot register a TargetMark payload without any target entities.", nameof(payload));
+            }
+
+            for (int i = 0; i < _activePayloads.Count; i++)
+            {
+                ContextPayload existing = _activePayloads[i];
+                if (ReferenceEquals(existing, payload))
+                {
+                    throw new ArgumentException("Payload instance is already registered.", nameof(payload));
+                }
+
+                if (existing.IsActive && existing.Id == payload.Id)
+                {
+                    throw new ArgumentException("An active payload with the same ID is already registered: " + payload.Id, nameof(payload));
+                }
             }
 
             if (isPassiveOrPluginDerived)
@@ -157,6 +175,8 @@ namespace ContextIsles.Domain.Combat
         /// - No eligible payload P -> no-op.
         /// - current == P.OwnerId -> swap to partner and transform P.
         /// - current != P.OwnerId -> transform P in-place with current character (no swap).
+        /// Base golden timing reward is granted on handoff; plugin hit-confirmed refunds must go
+        /// through TokenPool.TryGainFromOrbRefund once hitboxes are connected in M1.
         /// </summary>
         public HandoffResult TryExecuteHandoff(
             string currentCharacterId,
