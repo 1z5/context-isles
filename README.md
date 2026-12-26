@@ -1,0 +1,68 @@
+# ContextIsles（暂定中文代号：《算力群岛》）
+
+> **说明**：`ContextIsles` 为当前开发代号（目录名与 C# 根命名空间），与未来正式对外产品名解耦，后续可低成本重命名品牌展示层。
+
+一款面向个人长期打磨、追求精品完成度的 **3D 开放箱庭 × 大模型机制动作战斗 × 无圣遗物爽快构筑 × 营地生活** 二次元动作 RPG，基于 **Unity 6 LTS（URP / C#）** 构建。
+
+## 核心玩法一览
+
+- **永久开放箱庭 + 算力潮汐**：150m × 150m 立体浮空主岛兼具日常休闲探索与动态潮汐出征，出征成果永久改变主岛与营地。
+- **上下文接力（Context Handoff）**：全队共享 `TokenPool`，`R` 键改写当前载体（必要时自动切到队友），搭配 `E` 键长按调节 `EffortTier`（`Low / Medium / High / Max` 思考强度）。
+- **无圣遗物三层成长**：局内机制改造型「提示词插件」+ 局外确定性成长（技能分支、常驻芯片槽、**`ModelVariant` 多型号形态解锁**）+ 世界成长里程碑。
+- **首发双人组**：DeepSeek 蓝鲸娘 × Claude 大小姐。
+
+## 仓库目录规划
+
+```text
+context-isles/
+├── docs/                                # 5 份定稿立项规划文档
+│   ├── 01-combat-design.md              # 核心战斗设计 v1.3
+│   ├── 02-art-and-assets.md             # 美术与资产可行性方案 v1.2
+│   ├── 03-gameplay-loop-and-progression.md # 15 分钟单局体验流与三层成长 v1.1
+│   ├── 04-architecture-and-ai-workflow.md  # Unity 6 工程架构与 AI 结对规范 v2.0
+│   └── 05-roadmap-and-milestones.md     # 质量门禁驱动路线图（M0–M5）v2.0
+├── packages/com.contextisles.domain/    # （M0 创建）纯 C# 领域逻辑本地 UPM 包，零 UnityEngine 依赖
+├── tests/DomainTests/                   # （M0 创建）独立 .csproj，通过 dotnet test 秒级验证核心逻辑
+├── unity/                               # （待通过 Unity Hub 创建）Unity 6 LTS URP 工程根目录
+├── AGENTS.md                            # AI 与人类结对开发工程守则
+├── .gitignore                           # 含三层授权硬隔离规则
+└── .gitattributes                       # 统一 LF 换行
+```
+
+> **提示**：请勿手动提前创建 `unity/` 空目录——Unity Hub 创建新项目时会拒绝写入已存在的目录。
+
+## 三层资产与授权隔离原则
+
+1. **自有代码层（可公开）**：`packages/com.contextisles.domain/`、`tests/`、`unity/Assets/_Project/` 下的原创代码、Shader、配置与文档。
+2. **开源/免费资产层（可公开）**：`unity/Assets/AssetsFree/`，仅存放 CC0 / MIT 等允许公开再分发的资产，并在该目录维护 `THIRD_PARTY_LICENSES.md`。
+3. **受限资产层（强制 `.gitignore`，严禁入库）**：`unity/Assets/AssetsRestricted/`（含对应 `.meta`）与临时工作区 `assets_staging/`，用于存放 CC BY-NC-SA 4.0 社区 AI 娘 VRM 与 Fab / Itch / BOOTH 付费许可资产。未来若商业化，须独立替换完整角色 IP 与授权链。
+
+## macOS（Apple Silicon ARM64）M0 环境搭建
+
+### 1. 安装基础工具
+
+```bash
+brew install --cask unity-hub dotnet-sdk blender
+```
+
+- **VRoid Studio**（免费，用于 M0–M2 快速捏制干净占位角色或走路线 B）：从 [VRoid 官网](https://vroid.com/en/studio) 下载 macOS 安装包。
+
+### 2. 通过 Unity Hub 安装 Unity 6 LTS（ARM64 原生）
+
+1. 打开 **Unity Hub** → **Installs** → **Install Editor**。
+2. 选择最新的 **Unity 6 LTS**（优先 **Mac Apple Silicon / ARM64** 原生构建，避免 Rosetta 2）。
+3. 创建新项目时选择 **Universal 3D（URP）** 模板：
+   - Project name：`unity`
+   - Location：`~/dev/context-isles`（最终工程路径为 `<your-workspace>/context-isles/unity`）。
+
+### 3. 基础工程设置与核心包安装
+
+1. **Git 友好设置**：`Edit > Project Settings > Editor` 确认 **Version Control Mode = Visible Meta Files**，**Asset Serialization Mode = Force Text**。
+2. **Input System 与 Cinemachine 3**：在 Package Manager 安装 `Input System` 与 `Cinemachine`（3.x）。
+3. **OpenUPM 安装二次元核心包**：
+   - **UniVRM 1.0**（`com.vrmc.vrm`，选择兼容 Unity 6 / URP 17 的版本；若 `MToon10` 轮廓 Pass 在 Render Graph 下报错，按文档 `04` 的兼容项排查或统一转用 `lilToon`）。
+   - **lilToon**（`jp.lilxyzw.liltoon`，v2.3.2+ / 2.4.x，MIT，原生适配 Unity 6 URP 与 APV）。
+
+### 4. 完成后的下一步
+
+Unity 工程创建完成后，即可让 AI 创建 `packages/com.contextisles.domain/` 与 `tests/DomainTests/` 并跑通第一组 `dotnet test` 战斗数学单元测试，正式推进 **M0**。

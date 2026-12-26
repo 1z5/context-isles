@@ -1,0 +1,55 @@
+# ===== 三层授权硬隔离（严禁将受限/付费/社区 NC 资产提交至公开仓库） =====
+unity/Assets/AssetsRestricted/
+unity/Assets/AssetsRestricted.meta
+assets_staging/
+
+# ===== Unity 工程目录（项目位于 unity/，由 Unity Hub 创建） =====
+unity/[Ll]ibrary/
+unity/[Tt]emp/
+unity/[Oo]bj/
+unity/[Bb]uild/
+unity/[Bb]uilds/
+unity/[Ll]ogs/
+unity/[Uu]ser[Ss]ettings/
+unity/MemoryCaptures/
+unity/Recordings/
+
+# Unity 自动生成的 IDE / 编译产物（仅限 unity/，避免误伤 tests/**/*.csproj）
+unity/*.csproj
+unity/*.unityproj
+unity/*.sln
+unity/*.suo
+unity/*.tmp
+unity/*.user
+unity/*.userprefs
+unity/*.pidb
+unity/*.booproj
+unity/*.svd
+unity/*.pdb
+unity/*.mdb
+unity/*.opendb
+unity/*.VC.db
+unity/*.pidb.meta
+unity/*.pdb.meta
+unity/*.mdb.meta
+unity/.vs/
+unity/.idea/
+
+# ===== .NET / 测试 / 临时产物 =====
+**/bin/
+**/obj/
+test-results*.xml
+TestResults/
+
+# ===== 环境变量与本地私密配置 =====
+.env*
+*.env
+*.local
+
+# ===== macOS / 编辑器 =====
+.DS_Store
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+*.swp
+*~
