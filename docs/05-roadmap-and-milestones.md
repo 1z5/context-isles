@@ -34,7 +34,7 @@
 - [ ] `Vrm10Instance` 下 `VRM10SpringBoneJoint` 与 `VRM10SpringBoneCollider` 正常摆动无剧烈炸飞
 - [ ] `ScaleCalibration` 校准 `1.56m / 1.65m` 身高与正朝向通过
 - [ ] Humanoid 跑 / 跳 / 闪避与 Cinemachine 3 跟随镜头操作顺畅
-- [ ] 基础 `lilToon` 上色无粉红材质；**本机 Apple Silicon Mac / `1080p` 窗口 / 校准与测试场景下帧时间 `≤ 16.6ms`（60fps）**（实测记录硬件与场景组合，不追面部 SDF）
+- [ ] 基础 `lilToon` 上色无粉红材质；**使用 macOS 独立构建（Standalone Build，非 Unity 编辑器内测）在 `1080p` 窗口下按固定场景与镜头路线、预热后连续运行 `60 秒`，记录平均帧率与 `P95` 帧时间（目标 `P95 ≤ 16.6ms` / 60fps；不追面部 SDF）**
 - [ ] `Domain.csproj` 编译 + `dotnet test` 首批战斗用例全绿，且 **EditMode 无头测试（不带 `-quit`、独立 XML、执行数 `> 0`、失败 `0`）** 通过
 - [ ] 提交 `unity/ProjectSettings/ProjectVersion.txt`、`unity/Packages/manifest.json`、`unity/Packages/packages-lock.json` 并记录实际 `UniVRM` 包版本
 
