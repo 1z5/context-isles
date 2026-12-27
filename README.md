@@ -71,6 +71,6 @@ brew install --cask unity-hub dotnet-sdk blender
 
 ### 4. 验证门禁与本地构建
 
-- 纯 C# 领域测试：`dotnet build tests/DomainCompat/ContextIsles.Domain.csproj -c Release && dotnet test tests/DomainTests/DomainTests.csproj -c Release`（当前 **37/37**）
-- Unity 无头测试（不带 `-quit`）：`-testPlatform EditMode`（当前 **9/9**）与 `-testPlatform PlayMode`（当前 **9/9**）
-- macOS 双构建菜单（`ContextIsles/Build/`）：`Public` 公开包强制校验零受限资源且零错误着色器，`LocalDev` 本机包临时注入本地覆盖表并在 `finally` 自动清理；本地带私有模型冷缓存首次测试前可先运行 `ContextIsles/M0/Verify & Repair Local VRM Imports`，独立包日志与 JSON 可用 `python3 tools/check_m0_player.py` 校验。
+- 纯 C# 领域测试：`dotnet build tests/DomainCompat/ContextIsles.Domain.csproj -c Release && dotnet test tests/DomainTests/DomainTests.csproj -c Release`（当前 **41/41**，含战斗数学、回蓝/ID 唯一性、伤害阶梯与 `LocalPresetDialogueProvider` 台词冷却/插值）
+- Unity 无头测试（不带 `-quit`）：`-testPlatform EditMode`（当前 **10/10**）与 `-testPlatform PlayMode`（当前 **13/13**，含 9 项 M0 回归 + 4 项 M1 战斗闭环测试）
+- macOS 构建菜单（`ContextIsles/Build/`）：`Public` 公开包强制校验零受限资源且零错误着色器，`LocalDev` 本机包与 `LocalDev CombatSandbox`（直进 `CombatSandbox` 战斗场）临时注入本地覆盖表并在 `finally` 自动清理；独立包日志与 JSON 可用 `python3 tools/check_m0_player.py` 校验。

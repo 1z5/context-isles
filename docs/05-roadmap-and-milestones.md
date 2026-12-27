@@ -1,4 +1,4 @@
-# 05 · 质量门禁驱动路线图（M0–M5 · v2.3 · 2026-12-27 修订）
+# 05 · 质量门禁驱动路线图（M0–M5 · v2.4 · 2026-12-27 修订）
 
 > 本项目不设死板周数截止线，采用 **「质量门禁驱动 + 慢工出细活 + 人机结对教学」** 推进。只保留一条专业防返工纪律：**M0–M2 先用灰盒/占位验证玩法与手感，M3–M5 再放开手脚死磕精品美术与演出。**
 
@@ -48,3 +48,11 @@
 - [x] 安装 **`UniVRM` (`com.vrmc.vrm 0.131.5`)**、**`lilToon` (`jp.lilxyzw.liltoon 2.4.1`)**、**`Cinemachine 6.7.0`**、**`Timeline 6.7.0`**、**`Test Framework 1.9.0`**（`Input System 6.7.0` 随模板内置）
 - [x] 创建 `packages/com.contextisles.domain/`、`tests/DomainCompat/ContextIsles.Domain.csproj` 与 `tests/DomainTests/` 并跑通 `dotnet test`（`37/37`，含计时、回蓝防重与同场 ID 唯一性回归）
 - [x] `DeepSeek-chan.vrm`、`ClaudePlaceholder.vrm` 与 Mixamo 5 个基础移动动画（`Idle/Run/Jump/Fall/Dodge`）导入 `AssetsRestricted/` 私有覆盖层，搭建 `ScaleCalibration` / `M0Playground`、公开/本机双构建闸门并跑通 EditMode（`9/9`）、PlayMode（`9/9`）与双人形 1080p 60 秒 Metal 基准实测
+
+## 六、M1（`v0.0.1` 战斗原型）首轮实施进度
+
+- [x] 纯 C# 领域层扩展 `CombatDamageCalculator`（防 `Low → R → Q` 退化伤害阶梯）与 `IDialogueProvider` / `LocalPresetDialogueProvider`（`dotnet test` **41/41**）
+- [x] 搭建 `CombatEventBus`、`CombatInputBuffer`（150ms 非缩放输入缓冲）、`CombatEncounterController` / `CombatActionExecutor` / `CombatOrbVisualTracker`、`BossHallucinationController`（红光重击 / 2.5s & 2.8s `F8` 对照金光蓄力 / 瞬移拉远 / 常规削韧破防）与中文 `CombatHudController`
+- [x] 解绑左键普攻（改 `Alt` 锁/放鼠标、`Tab`/中键锁定 Boss、`F9` 震屏开关），生成公开场景 `CombatSandbox.unity`（含双掩体柱）并支持 `F6` 与 `M0Playground` 热切换
+- [x] 跑通 **EditMode（10/10）**、**PlayMode（13/13，含 4 项 M1 战斗闭环测试）**、公开包（`RestrictedAssets=0`、`Warnings=3`）与直进战斗场的 **`ContextIslesCombatDemo.app`**
+- [ ] **待你亲手实机试玩验收**：体验 `2.5s` vs `2.8s`（按 `F8`）金光窗口、检验是否退化为只用 `Low → R → Q`，以及提出动作/手感微调意见后再扩展 M1 二阶段或进 M2！

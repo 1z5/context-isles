@@ -26,12 +26,41 @@ namespace ContextIsles.Runtime.CameraRig
         [SerializeField] private LayerMask _collisionMask = ~0;
         [SerializeField] private float _initialYaw;
         [SerializeField] private bool _useExplicitInitialYaw;
+        [SerializeField] private bool _lockCursorOnLeftClick = true;
+        [SerializeField] private Transform _lockOnCandidate;
+        [SerializeField] private bool _enableScreenShake = true;
 
         private float _yaw;
         private float _pitch = 16f;
         private float _currentDistance;
         private bool _cursorLocked;
         private bool _externalOrbitEnabled;
+        private bool _isTargetLocked;
+        private float _shakeAmplitude;
+        private float _shakeRemainingUnscaled;
+
+        public bool IsTargetLocked => _isTargetLocked && _lockOnCandidate != null;
+        public bool ScreenShakeEnabled
+        {
+            get => _enableScreenShake;
+            set => _enableScreenShake = value;
+        }
+
+        public void TriggerShake(float amplitude, float durationUnscaled)
+        {
+            if (!_enableScreenShake || amplitude <= 0f || durationUnscaled <= 0f)
+            {
+                return;
+            }
+
+            _shakeAmplitude = Mathf.Max(_shakeAmplitude, amplitude);
+            _shakeRemainingUnscaled = Mathf.Max(_shakeRemainingUnscaled, durationUnscaled);
+        }
+
+        public void SetTargetLocked(bool locked)
+        {
+            _isTargetLocked = locked && _lockOnCandidate != null;
+        }
 
         public void SetExternalOrbit(bool enabled, float yaw = 0f, float pitch = 16f, float distance = 4.2f)
         {
@@ -55,6 +84,12 @@ namespace ContextIsles.Runtime.CameraRig
             _distance = initialDistance;
             _currentDistance = initialDistance;
         }
+
+        public void ConfigureCombatCameraForEditor(Transform lockOnCandidate, bool lockCursorOnLeftClick = false)
+        {
+            _lockOnCandidate = lockOnCandidate;
+            _lockCursorOnLeftClick = lockCursorOnLeftClick;
+        }
 #endif
 
         private void Start()
@@ -73,10 +108,23 @@ namespace ContextIsles.Runtime.CameraRig
             if (!_externalOrbitEnabled)
             {
                 HandleCursorToggle();
+                HandleLockOnToggle();
                 HandleLookAndZoom();
             }
 
             Vector3 pivot = _target.position + _pivotOffset;
+            if (!_externalOrbitEnabled && _isTargetLocked && _lockOnCandidate != null)
+            {
+                Vector3 toLock = _lockOnCandidate.position - _target.position;
+                toLock.y = 0f;
+                if (toLock.sqrMagnitude > 0.25f)
+                {
+                    float desiredYaw = Mathf.Atan2(toLock.x, toLock.z) * Mathf.Rad2Deg;
+                    _yaw = Mathf.LerpAngle(_yaw, desiredYaw, 1f - Mathf.Exp(-8f * Time.unscaledDeltaTime));
+                    _pitch = Mathf.Lerp(_pitch, 18f, 1f - Mathf.Exp(-6f * Time.unscaledDeltaTime));
+                }
+            }
+
             Quaternion orbitRotation = Quaternion.Euler(_pitch, _yaw, 0f);
             Vector3 rayDir = (orbitRotation * Vector3.back).normalized;
 
@@ -89,11 +137,30 @@ namespace ContextIsles.Runtime.CameraRig
             }
             else
             {
-                _currentDistance = Mathf.MoveTowards(_currentDistance, allowedDistance, _collisionRecoverSpeed * Time.deltaTime);
+                _currentDistance = Mathf.MoveTowards(_currentDistance, allowedDistance, _collisionRecoverSpeed * Time.unscaledDeltaTime);
             }
 
-            transform.position = pivot + rayDir * _currentDistance;
-            transform.LookAt(pivot);
+            Vector3 shakeOffset = Vector3.zero;
+            if (_shakeRemainingUnscaled > 0f)
+            {
+                _shakeRemainingUnscaled = Mathf.Max(0f, _shakeRemainingUnscaled - Time.unscaledDeltaTime);
+                if (_enableScreenShake)
+                {
+                    float t = Time.unscaledTime * 55f;
+                    shakeOffset = new Vector3(Mathf.Sin(t * 1.3f), Mathf.Cos(t * 1.7f), 0f) * _shakeAmplitude;
+                }
+
+                if (_shakeRemainingUnscaled <= 0f)
+                {
+                    _shakeAmplitude = 0f;
+                }
+            }
+
+            transform.position = pivot + rayDir * _currentDistance + shakeOffset;
+            Vector3 lookPoint = (_isTargetLocked && _lockOnCandidate != null)
+                ? Vector3.Lerp(pivot, _lockOnCandidate.position + Vector3.up * 1.1f, 0.35f)
+                : pivot;
+            transform.LookAt(lookPoint);
         }
 
         private float ComputeSafeDistance(Vector3 pivot, Vector3 rayDir, float desiredDistance)
@@ -173,15 +240,34 @@ namespace ContextIsles.Runtime.CameraRig
             Keyboard kb = Keyboard.current;
             Mouse mouse = Mouse.current;
 
-            // TODO(M1): Left-click cursor lock conflicts with LMB normal attack; switch to
-            // auto-lock on gameplay focus / Alt-hold cursor release before adding M1 melee input.
             if (kb != null && kb.escapeKey.wasPressedThisFrame)
             {
                 SetCursorLock(false);
             }
-            else if (mouse != null && mouse.leftButton.wasPressedThisFrame && !_cursorLocked)
+            else if (kb != null && kb.leftAltKey.wasPressedThisFrame)
+            {
+                SetCursorLock(!_cursorLocked);
+            }
+            else if (_lockCursorOnLeftClick && mouse != null && mouse.leftButton.wasPressedThisFrame && !_cursorLocked)
             {
                 SetCursorLock(true);
+            }
+        }
+
+        private void HandleLockOnToggle()
+        {
+            if (_lockOnCandidate == null)
+            {
+                return;
+            }
+
+            Keyboard kb = Keyboard.current;
+            Mouse mouse = Mouse.current;
+            bool tabPressed = kb != null && kb.tabKey.wasPressedThisFrame;
+            bool middlePressed = mouse != null && mouse.middleButton.wasPressedThisFrame;
+            if (tabPressed || middlePressed)
+            {
+                _isTargetLocked = !_isTargetLocked;
             }
         }
 

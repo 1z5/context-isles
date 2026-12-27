@@ -1,0 +1,187 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+
+namespace ContextIsles.Domain.Dialogue
+{
+    public enum DialogueTrigger
+    {
+        GoldenHandoff = 0,
+        BossBreak = 1,
+        PerfectDodge = 2,
+        LowToken = 3,
+        CharacterSwitch = 4,
+        BossDefeated = 5
+    }
+
+    public struct DialogueContext
+    {
+        public string ActiveCharacterId;
+        public string ExecutorCharacterId;
+        public int MaxSingleHit;
+        public int GoldenHandoffCount;
+        public int PerfectDodgeCount;
+        public float ClearSeconds;
+    }
+
+    public sealed class DialogueLine
+    {
+        public DialogueLine(string speakerId, string speakerName, string text, float displaySeconds = 3.2f)
+        {
+            SpeakerId = speakerId ?? string.Empty;
+            SpeakerName = speakerName ?? string.Empty;
+            Text = text ?? string.Empty;
+            DisplaySeconds = displaySeconds;
+        }
+
+        public string SpeakerId { get; }
+        public string SpeakerName { get; }
+        public string Text { get; }
+        public float DisplaySeconds { get; }
+    }
+
+    /// <summary>
+    /// Pluggable dialogue provider boundary (v0.1 local preset; v0.2 HTTP LLM).
+    /// </summary>
+    public interface IDialogueProvider
+    {
+        DialogueLine TryProduceLine(DialogueTrigger trigger, in DialogueContext context, double unscaledNowSeconds);
+        void ResetCooldowns();
+    }
+
+    /// <summary>
+    /// Local preset battle banter with per-trigger cooldowns, trigger probabilities,
+    /// and combat-stat template interpolation for DeepSeek 蓝鲸娘 x Claude 大小姐.
+    /// </summary>
+    public sealed class LocalPresetDialogueProvider : IDialogueProvider
+    {
+        private readonly Func<double> _randomNextDouble;
+        private readonly Dictionary<DialogueTrigger, double> _lastTriggerTimes = new Dictionary<DialogueTrigger, double>();
+        private readonly Dictionary<DialogueTrigger, int> _cursorByTrigger = new Dictionary<DialogueTrigger, int>();
+
+        private sealed class TriggerRule
+        {
+            public readonly double CooldownSeconds;
+            public readonly double Probability;
+            public readonly float DisplaySeconds;
+            public readonly (string SpeakerId, string SpeakerName, string Template)[] Templates;
+
+            public TriggerRule(
+                double cooldownSeconds,
+                double probability,
+                float displaySeconds,
+                (string, string, string)[] templates)
+            {
+                CooldownSeconds = cooldownSeconds;
+                Probability = probability;
+                DisplaySeconds = displaySeconds;
+                Templates = templates;
+            }
+        }
+
+        private static readonly Dictionary<DialogueTrigger, TriggerRule> Rules = new Dictionary<DialogueTrigger, TriggerRule>
+        {
+            {
+                DialogueTrigger.GoldenHandoff,
+                new TriggerRule(8.0d, 1.0d, 3.2f, new[]
+                {
+                    ("claude", "Claude 大小姐", "思维链铺得刚好——我来帮你收尾重构！"),
+                    ("deepseek", "DeepSeek 蓝鲸娘", "漂亮！这波上下文接力直接命中黄金窗！"),
+                    ("claude", "Claude 大小姐", "零冗余截断。下次蓄力再敢慢半拍我就先动手了哦。")
+                })
+            },
+            {
+                DialogueTrigger.BossBreak,
+                new TriggerRule(10.0d, 1.0d, 3.4f, new[]
+                {
+                    ("claude", "Claude 大小姐", "它的金光链路断掉了，五秒破防窗口——全功率倾泻！"),
+                    ("deepseek", "DeepSeek 蓝鲸娘", "破防啦！Token 够的话快按 Q，或者让我砸一颗大鲸涡！")
+                })
+            },
+            {
+                DialogueTrigger.PerfectDodge,
+                new TriggerRule(9.0d, 0.75d, 2.6f, new[]
+                {
+                    ("deepseek", "DeepSeek 蓝鲸娘", "好险好险，差点被砸扁！顺手捞回 25 Token~"),
+                    ("claude", "Claude 大小姐", "多余的攻击轨迹，看穿了。")
+                })
+            },
+            {
+                DialogueTrigger.LowToken,
+                new TriggerRule(12.0d, 0.85d, 2.8f, new[]
+                {
+                    ("deepseek", "DeepSeek 蓝鲸娘", "呜哇，Token 池见底啦！换 Claude 上来连斩回蓝吧！"),
+                    ("claude", "Claude 大小姐", "预算告急了？交给我，三刀之内补回上下文。")
+                })
+            },
+            {
+                DialogueTrigger.CharacterSwitch,
+                new TriggerRule(11.0d, 0.55d, 2.4f, new[]
+                {
+                    ("claude", "Claude 大小姐", "前线交给我，你在后排安心推演。"),
+                    ("deepseek", "DeepSeek 蓝鲸娘", "我来接班！大鲸鱼准备进场~")
+                })
+            },
+            {
+                DialogueTrigger.BossDefeated,
+                new TriggerRule(0.0d, 1.0d, 5.5f, new[]
+                {
+                    ("claude", "Claude 大小姐", "OOM 构造体已回收。本次最高单段 {max_damage}，黄金接力 {golden_count} 次，还算优雅。"),
+                    ("deepseek", "DeepSeek 蓝鲸娘", "耶！{clear_seconds} 秒拿下！最高一发打了 {max_damage}，这波配合满分！")
+                })
+            }
+        };
+
+        public LocalPresetDialogueProvider(Func<double> randomNextDouble = null)
+        {
+            if (randomNextDouble != null)
+            {
+                _randomNextDouble = randomNextDouble;
+            }
+            else
+            {
+                var rng = new Random();
+                _randomNextDouble = () => rng.NextDouble();
+            }
+        }
+
+        public DialogueLine TryProduceLine(DialogueTrigger trigger, in DialogueContext context, double unscaledNowSeconds)
+        {
+            if (!Rules.TryGetValue(trigger, out TriggerRule rule) || rule.Templates.Length == 0)
+            {
+                return null;
+            }
+
+            if (rule.CooldownSeconds > 0d
+                && _lastTriggerTimes.TryGetValue(trigger, out double lastTime)
+                && (unscaledNowSeconds - lastTime) < rule.CooldownSeconds)
+            {
+                return null;
+            }
+
+            if (rule.Probability < 1.0d && _randomNextDouble() > rule.Probability)
+            {
+                return null;
+            }
+
+            _cursorByTrigger.TryGetValue(trigger, out int idx);
+            var entry = rule.Templates[idx % rule.Templates.Length];
+            _cursorByTrigger[trigger] = idx + 1;
+            _lastTriggerTimes[trigger] = unscaledNowSeconds;
+
+            string text = entry.Template
+                .Replace("{max_damage}", context.MaxSingleHit.ToString(CultureInfo.InvariantCulture))
+                .Replace("{golden_count}", context.GoldenHandoffCount.ToString(CultureInfo.InvariantCulture))
+                .Replace("{perfect_dodges}", context.PerfectDodgeCount.ToString(CultureInfo.InvariantCulture))
+                .Replace("{clear_seconds}", context.ClearSeconds.ToString("F1", CultureInfo.InvariantCulture));
+
+            return new DialogueLine(entry.SpeakerId, entry.SpeakerName, text, rule.DisplaySeconds);
+        }
+
+        public void ResetCooldowns()
+        {
+            _lastTriggerTimes.Clear();
+            _cursorByTrigger.Clear();
+        }
+    }
+}

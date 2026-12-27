@@ -4,6 +4,7 @@
   "references": [
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner",
+    "ContextIsles.Domain",
     "ContextIsles.Runtime",
     "Unity.InputSystem",
     "VRM10"

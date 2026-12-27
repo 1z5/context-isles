@@ -27,6 +27,8 @@ namespace ContextIsles.Runtime.Characters
         [SerializeField] private float _dodgeSpeed = 11.5f;
         [SerializeField] private float _dodgeDuration = 0.25f;
         [SerializeField] private float _dodgeCooldown = 0.6f;
+        [SerializeField] private float _dodgeIFrameDuration = 0.28f;
+        [SerializeField] private float _perfectDodgeWindow = 0.12f;
 
         [Header("Safety Reset")]
         [SerializeField] private bool _enableKillPlaneReset = true;
@@ -39,7 +41,12 @@ namespace ContextIsles.Runtime.Characters
         private float _verticalVelocity;
         private float _dodgeRemaining;
         private float _dodgeCooldownRemaining;
+        private float _dodgeIFramesRemaining;
+        private float _perfectDodgeRemaining;
+        private int _currentDodgeId;
         private Vector3 _dodgeDirection;
+        private bool _attackMovementPaused;
+        private Vector3 _queuedLungeDisplacement;
         private bool _externalInputEnabled;
         private Vector2 _externalMoveInput;
         private bool _externalJumpQueued;
@@ -49,9 +56,56 @@ namespace ContextIsles.Runtime.Characters
         public bool IsGrounded => _controller != null && _controller.isGrounded;
         public float VerticalVelocity => _verticalVelocity;
         public bool IsDodging => _dodgeRemaining > 0f;
+        public bool IsInvulnerable => _dodgeIFramesRemaining > 0f;
+        public bool IsInPerfectDodgeWindow => _perfectDodgeRemaining > 0f;
+        public int CurrentDodgeId => _currentDodgeId;
 
         public event Action Jumped;
         public event Action Dodged;
+
+        public void SetAttackMovementPaused(bool paused)
+        {
+            _attackMovementPaused = paused;
+            if (paused)
+            {
+                _currentHorizontalVelocity = Vector3.zero;
+            }
+        }
+
+        public void ApplyAttackLunge(Vector3 worldDirection, float distanceMeters)
+        {
+            worldDirection.y = 0f;
+            if (worldDirection.sqrMagnitude < 0.0001f || distanceMeters <= 0f)
+            {
+                return;
+            }
+
+            Vector3 dir = worldDirection.normalized;
+            transform.rotation = Quaternion.LookRotation(dir, Vector3.up);
+            _queuedLungeDisplacement += dir * distanceMeters;
+        }
+
+        public void ForceFaceDirection(Vector3 worldDirection)
+        {
+            worldDirection.y = 0f;
+            if (worldDirection.sqrMagnitude > 0.0001f)
+            {
+                transform.rotation = Quaternion.LookRotation(worldDirection.normalized, Vector3.up);
+            }
+        }
+
+        public bool TryTriggerDodgeProgrammatic(Vector3 optionalWorldDir = default)
+        {
+            if (_dodgeRemaining > 0f || _dodgeCooldownRemaining > 0f)
+            {
+                return false;
+            }
+
+            optionalWorldDir.y = 0f;
+            _dodgeDirection = optionalWorldDir.sqrMagnitude > 0.01f ? optionalWorldDir.normalized : transform.forward;
+            BeginDodge();
+            return true;
+        }
 
         public void SetExternalInputOverride(bool enabled, Vector2 moveInput = default, bool queueJump = false, bool queueDodge = false)
         {
@@ -99,6 +153,16 @@ namespace ContextIsles.Runtime.Characters
                 _dodgeCooldownRemaining = Mathf.Max(0f, _dodgeCooldownRemaining - dt);
             }
 
+            if (_dodgeIFramesRemaining > 0f)
+            {
+                _dodgeIFramesRemaining = Mathf.Max(0f, _dodgeIFramesRemaining - dt);
+            }
+
+            if (_perfectDodgeRemaining > 0f)
+            {
+                _perfectDodgeRemaining = Mathf.Max(0f, _perfectDodgeRemaining - dt);
+            }
+
             Vector2 moveInput = _externalInputEnabled ? _externalMoveInput : ReadMoveInput();
             Vector3 desiredWorldDir = ComputeCameraRelativeDirection(moveInput);
 
@@ -106,9 +170,7 @@ namespace ContextIsles.Runtime.Characters
             if (dodgePressed && _dodgeRemaining <= 0f && _dodgeCooldownRemaining <= 0f)
             {
                 _dodgeDirection = desiredWorldDir.sqrMagnitude > 0.01f ? desiredWorldDir : transform.forward;
-                _dodgeRemaining = _dodgeDuration;
-                _dodgeCooldownRemaining = _dodgeCooldown;
-                Dodged?.Invoke();
+                BeginDodge();
             }
 
             Vector3 horizontalDisplacement;
@@ -141,6 +203,11 @@ namespace ContextIsles.Runtime.Characters
                     _currentHorizontalVelocity = _dodgeDirection * _dodgeSpeed;
                 }
             }
+            else if (_attackMovementPaused)
+            {
+                _currentHorizontalVelocity = Vector3.zero;
+                horizontalDisplacement = Vector3.zero;
+            }
             else
             {
                 Vector3 targetHorizontalVelocity = desiredWorldDir * _moveSpeed;
@@ -152,6 +219,12 @@ namespace ContextIsles.Runtime.Characters
                 {
                     RotateToward(desiredWorldDir, dt);
                 }
+            }
+
+            if (_queuedLungeDisplacement.sqrMagnitude > 0.000001f)
+            {
+                horizontalDisplacement += _queuedLungeDisplacement;
+                _queuedLungeDisplacement = Vector3.zero;
             }
 
             if (_controller.isGrounded && _verticalVelocity < 0f)
@@ -188,9 +261,25 @@ namespace ContextIsles.Runtime.Characters
             _currentHorizontalVelocity = Vector3.zero;
             _dodgeRemaining = 0f;
             _dodgeCooldownRemaining = 0f;
+            _dodgeIFramesRemaining = 0f;
+            _perfectDodgeRemaining = 0f;
+            _attackMovementPaused = false;
+            _queuedLungeDisplacement = Vector3.zero;
             NormalizedSpeed = 0f;
             _controller.enabled = true;
             Physics.SyncTransforms();
+        }
+
+        private void BeginDodge()
+        {
+            _attackMovementPaused = false;
+            _queuedLungeDisplacement = Vector3.zero;
+            _dodgeRemaining = _dodgeDuration;
+            _dodgeCooldownRemaining = _dodgeCooldown;
+            _dodgeIFramesRemaining = _dodgeIFrameDuration;
+            _perfectDodgeRemaining = _perfectDodgeWindow;
+            _currentDodgeId++;
+            Dodged?.Invoke();
         }
 
         private Vector3 ComputeCameraRelativeDirection(Vector2 input)

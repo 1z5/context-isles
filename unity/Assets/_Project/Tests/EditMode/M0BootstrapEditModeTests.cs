@@ -83,6 +83,7 @@ namespace ContextIsles.Tests.EditMode
 
         [TestCase(M0SceneSetupTool.CalibrationScenePath)]
         [TestCase(M0SceneSetupTool.PlaygroundScenePath)]
+        [TestCase(M1CombatSandboxSetupTool.CombatSandboxScenePath)]
         public void PublicScenes_HaveNoMissingScriptsOrRestrictedDependencies(string scenePath)
         {
             AssertNoRestrictedDependencies(scenePath);

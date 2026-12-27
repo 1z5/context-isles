@@ -62,12 +62,18 @@ namespace ContextIsles.Editor
             BuildScaleCalibrationScene(deepSeekSo, claudeSo, floorMat, rulerMat, lilToonCheckMat);
             BuildPlaygroundScene(deepSeekSo, claudeSo, floorMat, accentMat, lilToonCheckMat);
 
-            // 5. Register scenes in Build Settings.
-            EditorBuildSettings.scenes = new[]
+            // 5. Register scenes in Build Settings (preserve CombatSandbox if present).
+            var buildScenes = new List<EditorBuildSettingsScene>
             {
-                new EditorBuildSettingsScene(PlaygroundScenePath, true),
-                new EditorBuildSettingsScene(CalibrationScenePath, true)
+                new EditorBuildSettingsScene(PlaygroundScenePath, true)
             };
+            if (File.Exists(M1CombatSandboxSetupTool.CombatSandboxScenePath))
+            {
+                buildScenes.Add(new EditorBuildSettingsScene(M1CombatSandboxSetupTool.CombatSandboxScenePath, true));
+            }
+
+            buildScenes.Add(new EditorBuildSettingsScene(CalibrationScenePath, true));
+            EditorBuildSettings.scenes = buildScenes.ToArray();
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
@@ -204,6 +210,7 @@ namespace ContextIsles.Editor
             GameObject systems = new GameObject("Systems");
             systems.AddComponent<TimeScaleManager>();
             systems.AddComponent<M0StandaloneBenchmarkRunner>();
+            systems.AddComponent<DevSceneHotSwap>();
 
             GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
             ground.name = "PlaygroundGround_60x60";
