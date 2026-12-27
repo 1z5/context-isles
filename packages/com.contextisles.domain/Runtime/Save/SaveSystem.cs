@@ -148,26 +148,35 @@ namespace ContextIsles.Domain.Save
 
         public static SaveData DeserializeJson(string json)
         {
-            var data = new SaveData();
-            if (string.IsNullOrWhiteSpace(json)) return data;
+            if (string.IsNullOrWhiteSpace(json)) return new SaveData();
 
             var parser = new SimpleJsonReader(json);
             Dictionary<string, object> root = parser.ReadObject();
-            if (root == null) return data;
+            if (root == null) return new SaveData();
+            parser.EnsureEndOfInput();
 
-            data.SchemaVersion = ReadInt(root, "schema_version", SaveData.CurrentSchemaVersion);
-            data.TotalCrystals = ReadInt(root, "total_crystals", 0);
-            data.TotalExpeditions = ReadInt(root, "total_expeditions", 0);
-            data.TotalClears = ReadInt(root, "total_clears", 0);
-            data.BridgeRepaired = ReadBool(root, "bridge_repaired", false);
-            data.BossMonumentUnlocked = ReadBool(root, "boss_monument_unlocked", false);
-            data.LastOutcome = ReadString(root, "last_outcome", string.Empty);
-            data.LastMaxSingleHit = ReadInt(root, "last_max_single_hit", 0);
-            data.LastGoldenHandoffCount = ReadInt(root, "last_golden_handoff_count", 0);
-            data.LastCrystalsAwarded = ReadInt(root, "last_crystals_awarded", 0);
-            data.LastClearSeconds = ReadFloat(root, "last_clear_seconds", 0f);
-            data.SettledExpeditionIds = ReadStringList(root, "settled_expedition_ids");
-            data.CollectedShardIds = ReadStringList(root, "collected_shard_ids");
+            int version = ReadInt(root, "schema_version", -1);
+            if (version < 1 || version > SaveData.CurrentSchemaVersion)
+            {
+                return new SaveData();
+            }
+
+            var data = new SaveData
+            {
+                SchemaVersion = version,
+                TotalCrystals = Math.Max(0, ReadInt(root, "total_crystals", 0)),
+                TotalExpeditions = Math.Max(0, ReadInt(root, "total_expeditions", 0)),
+                TotalClears = Math.Max(0, ReadInt(root, "total_clears", 0)),
+                BridgeRepaired = ReadBool(root, "bridge_repaired", false),
+                BossMonumentUnlocked = ReadBool(root, "boss_monument_unlocked", false),
+                LastOutcome = ReadString(root, "last_outcome", string.Empty),
+                LastMaxSingleHit = Math.Max(0, ReadInt(root, "last_max_single_hit", 0)),
+                LastGoldenHandoffCount = Math.Max(0, ReadInt(root, "last_golden_handoff_count", 0)),
+                LastCrystalsAwarded = Math.Max(0, ReadInt(root, "last_crystals_awarded", 0)),
+                LastClearSeconds = Math.Max(0f, ReadFloat(root, "last_clear_seconds", 0f)),
+                SettledExpeditionIds = ReadStringList(root, "settled_expedition_ids"),
+                CollectedShardIds = ReadStringList(root, "collected_shard_ids")
+            };
             return data;
         }
 
@@ -253,10 +262,16 @@ namespace ContextIsles.Domain.Save
 
             public SimpleJsonReader(string src) => _src = src;
 
+            public void EnsureEndOfInput()
+            {
+                SkipWs();
+                if (_pos != _src.Length) throw new FormatException("Unexpected trailing tokens in JSON.");
+            }
+
             public Dictionary<string, object> ReadObject()
             {
                 SkipWs();
-                if (_pos >= _src.Length || _src[_pos] != '{') return null;
+                if (_pos >= _src.Length || _src[_pos] != '{') throw new FormatException("Expected '{' at JSON root.");
                 _pos++;
                 var map = new Dictionary<string, object>(StringComparer.Ordinal);
                 SkipWs();
@@ -277,7 +292,7 @@ namespace ContextIsles.Domain.Save
                     throw new FormatException("Expected ',' or '}' in JSON.");
                 }
 
-                return map;
+                throw new FormatException("Unterminated JSON object.");
             }
 
             private object ReadValue()
@@ -310,7 +325,7 @@ namespace ContextIsles.Domain.Save
                     throw new FormatException("Expected ',' or ']' in JSON array.");
                 }
 
-                return arr;
+                throw new FormatException("Unterminated JSON array.");
             }
 
             private string ReadQuotedString()

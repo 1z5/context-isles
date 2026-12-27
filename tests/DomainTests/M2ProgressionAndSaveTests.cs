@@ -183,5 +183,59 @@ namespace ContextIsles.Domain.Tests
                 if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
             }
         }
+
+        [Test]
+        public void SaveService_MissingTruncatedCorruptedAndInvalidSchema_FallbackCleanlyToDefaults()
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), "contextisles_save_edge_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDir);
+            try
+            {
+                // 1. Missing file -> clean defaults.
+                string missingPath = Path.Combine(tempDir, "does_not_exist.json");
+                SaveData missing = SaveService.LoadOrCreate(missingPath);
+                AssertDefaultSave(missing, "missing file");
+
+                // 2. Empty, truncated, corrupted, and incompatible schema payloads -> clean defaults, never throw.
+                var badCases = new (string label, string payload)[]
+                {
+                    ("empty", ""),
+                    ("whitespace", "   \n\t "),
+                    ("non_json", "corrupted binary garbage <<<"),
+                    ("truncated_missing_brace", "{\"schema_version\": 1, \"total_crystals\": 999, \"bridge_repaired\": true"),
+                    ("truncated_mid_string", "{\"schema_version\": 1, \"last_outcome\": \"Vict"),
+                    ("truncated_mid_array", "{\"schema_version\": 1, \"settled_expedition_ids\": [\"exp_1\""),
+                    ("trailing_garbage", "{\"schema_version\": 1, \"total_crystals\": 50} EXTRA"),
+                    ("missing_schema_version", "{\"total_crystals\": 120, \"bridge_repaired\": true}"),
+                    ("old_schema_v0", "{\"schema_version\": 0, \"total_crystals\": 120, \"bridge_repaired\": true}"),
+                    ("negative_schema", "{\"schema_version\": -3, \"total_crystals\": 120}"),
+                    ("future_schema_v99", "{\"schema_version\": 99, \"total_crystals\": 777, \"bridge_repaired\": true}")
+                };
+
+                for (int i = 0; i < badCases.Length; i++)
+                {
+                    string p = Path.Combine(tempDir, $"case_{i}_{badCases[i].label}.json");
+                    File.WriteAllText(p, badCases[i].payload);
+                    SaveData loaded = SaveService.LoadOrCreate(p);
+                    AssertDefaultSave(loaded, badCases[i].label);
+                }
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+            }
+        }
+
+        private static void AssertDefaultSave(SaveData data, string label)
+        {
+            Assert.That(data, Is.Not.Null, label);
+            Assert.That(data.SchemaVersion, Is.EqualTo(SaveData.CurrentSchemaVersion), label);
+            Assert.That(data.TotalCrystals, Is.Zero, label);
+            Assert.That(data.TotalExpeditions, Is.Zero, label);
+            Assert.That(data.BridgeRepaired, Is.False, label);
+            Assert.That(data.BossMonumentUnlocked, Is.False, label);
+            Assert.That(data.SettledExpeditionIds, Is.Empty, label);
+            Assert.That(data.CollectedShardIds, Is.Empty, label);
+        }
     }
 }
