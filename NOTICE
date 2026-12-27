@@ -1,0 +1,23 @@
+ContextIsles (《算力群岛》) — Third-Party & Character IP Notice
+================================================================
+
+1. Scope of the MIT License
+   The MIT License in LICENSE applies ONLY to the original source code, C#
+   scripts, shaders, editor tools, automated tests, and original design
+   documentation authored in this repository.
+
+2. Community Character IP Exclusion
+   Community AI-character identities, visual designs, names, and fan settings
+   referenced in design docs or used locally in gitignored folders are NOT
+   licensed under MIT and remain the property of their respective creators:
+   - DeepSeek-chan ("溟月" original character by @上善无形, maid costume design
+     by @ZipZipPipe, 3D VRM model by @ニケ / tegnike — CC BY-NC-SA 4.0).
+   - Claude / other LLM-personified community fan designs and official model
+     brand names/trademarks belong to their respective owners and creators.
+   - Local placeholder VRM models and Adobe Mixamo animations stay strictly
+     excluded from this public repository via .gitignore.
+
+3. Asset Ledger & Commercial Separation
+   Full provenance, license boundaries, and redistribution rules are tracked in
+   docs/ASSET_LEDGER.md. Any future commercial release must supply independent
+   character IP and properly cleared commercial art/audio assets.
