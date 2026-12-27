@@ -1,4 +1,4 @@
-# 05 · 质量门禁驱动路线图（M0–M5 · v2.9 · 2026-12-27 修订）
+# 05 · 质量门禁驱动路线图（M0–M5 · v3.0 · 2026-12-27 修订）
 
 > 本项目不设死板周数截止线，采用 **「质量门禁驱动 + 慢工出细活 + 人机结对教学」** 推进。只保留一条专业防返工纪律：**M0–M2 先用灰盒/占位验证玩法与手感，M3–M5 再放开手脚死磕精品美术与演出。**
 
@@ -73,4 +73,17 @@
   - **MainIsland 1080p Metal 60 秒带怪基准**（`ContextIslesMainIslandDemo.app --m2-verify`，`1920×1080` 物理像素、Apple M5、关闭 VSync、开启算力潮汐 7 敌人+HUD+双 VRM 轮切）：27,825 帧，平均 **463.73 FPS**、`P95 = 2.890 ms`、`1% low = 292.76 FPS`、超 16.7ms 帧 `0.007%`、切人 `4` 次（蓝鲸娘 30.0s / Claude 30.0s，峰值 `1.999 ms`）、掉出地图 `0` 次、`errorShaderCount = 0`
   - **5 张 1080p 实机截图视觉复验**（存 `assets_staging/`，不入库）：营地全景、草原战斗 HUD、栈顶金光预警+黄金窗、三选一插件弹窗、通关结算弹窗；首轮识图即抓出并修复 6 处 UI/渲染问题（营地罗盘换行裁切、右上角 `[F8]` 重叠、弹窗与状态栏重影、岛上击败 Boss 仍提示 `[F5]`、URP 17 透明变体裁剪导致地面红圈不透明、非开发包显示 `F6`），重拍 5 张全数通过
   - **构建 Warning 归因记录**（自有源码 0 警告）：`Public`（2 条）均为 `lilToonSetting` 构建前后触发的只读包 immutable 提示；`LocalDevMainIsland`（7 条）= 上述 2 条 + 5 条 `UniVRM 0.131.5` 自带 `MToon10` 在 Metal/URP 17 下的着色器弃用/精度提示（M3a 迁至 `lilToon` 后将自然消退）
-- [ ] **体验与乐趣验收（2026-12-27 决定延期至 M3a 脱灰盒后，作为 `v0.1` 预验收）**：封 `v0.0.5` 纯源码 tag 与 Release 后直接进入 M3a 换掉灰盒，届时亲手跑两局并填完 [docs/playtest/M1.md](playtest/M1.md)！
+- [ ] **体验与乐趣验收（2026-12-27 决定延期至 M3a 脱灰盒后，作为 `v0.1` 预验收）**：M3a 已就绪，请先花 10 分钟亲手跑两局并填完 [docs/playtest/M1.md](playtest/M1.md)！
+
+## 八、M3a（脱灰盒视觉 + 双角色 `lilToon` + 完整 BGM/SFX）实施进度（✅ 已完成，待 10 分钟轻试玩后进 M3b）
+
+- [x] **4 份原创 URP 17 HLSL 二次元着色器（MIT 公开，零外部贴图依赖）**：`ContextIsles/AnimeSkyAurora`（3 段二次元天空 + 云海 + 繁星 + 视平线动态潮汐极光幕）、`ContextIsles/StylizedGround`（世界空间双色草地/石砖 + 自动悬崖岩面 + 实时阴影双色卡通阶梯）、`ContextIsles/StylizedWater`（流动波纹与焦散闪光天海/营地泉水）、`ContextIsles/HologramRunes`（扫描线 + 边缘 HDR 发光全息符文）
+- [x] **URP HDR 后处理 & 立体浮空主岛去灰盒**：主相机开启 HDR + SMAA + 全局 `Volume`（ACES Tonemapping + Bloom + 柔和暗角与饱和度校准）与 `IslandAtmosphereController`（营地暖金晴天 ⇄ 潮汐冷蓝极光与雾效丝滑过渡）；为 5 座高台补全倒锥浮空岩底、6 座带樱花树的远景浮空岛、天海云水、营地泉水/樱花翡翠树/暖光灯柱/全息篝火终端/发光潮汐方尖碑、草原踏脚石与野花草丛、废墟石拱、雕塑掩体柱、空中漂浮光尘粒子
+- [x] **风格化敌人轮廓升级**：`404 史莱姆`（半透明果冻穹顶 + 晶核 + 故障双目 + 弹跳动画）、`漂移浮游炮`（菱形机体 + 独眼 + 双稳态翼 + 悬浮摆动）、`内存泄漏精英`（装甲哨卫 + 胸核 + 符文光冠）、`OOM 构造体`（六棱浮游晶柱 + 光环王冠）
+- [x] **双本地 VRM 迁移至 `lilToon`（`LocalVrmLilToonMigrationTool`）**：在 gitignored `AssetsRestricted/CommunityNC/LilToonVariants/` 生成保留全部骨骼/弹簧物理/表情的 `DeepSeek-chan_LilToon.prefab`（73 材质槽）与 `ClaudePlaceholder_LilToon.prefab`（17 材质槽）；面部/眼睛柔阴影无硬描边，头发与服饰启用彩色二次元描边与天光边缘光；**彻底消除 `LocalDev` 构建中原本的 5 条 `UniVRM MToon10` Metal 警告**
+- [x] **完整零依赖音频与子弹时间滤波（`IslandAudioDirector` + `CombatAudioCuePlayer`）**：合成 2 首无缝循环 BGM（营地温暖五声天空岛风 + 潮汐 120 BPM 脉冲战斗风）并随营地 ⇄ 潮汐丝滑淡入淡出；挂载 `AudioLowPassFilter` 在极限闪避慢动作与破防顿帧期间实时将 BGM 压低至 `680 Hz` 闷音；补齐攻击命中、施法、普通/黄金接力、领域坍缩、选插件、拾碎片、修桥、凯旋号角等全套 SFX
+- [x] **M3a 自动化门禁、1080p Metal 基准与 6 图视觉复验全绿**：
+  - `dotnet test` **50/50** · EditMode **11/11** · PlayMode **38/38** · `Public` 公开包 `RestrictedAssets=0 / VRM=0 / Mixamo=0` 且通过 `check_m0_player.py --smoke`
+  - **M3a 1080p Metal 60 秒带怪+后处理基准**（Apple M5 / 1920×1080 / 18,884 帧）：平均 **314.73 FPS**、`P95 = 3.992 ms`、`1% low = 221.96 FPS`、超 16.7ms 仅 `0.011%`、切人 4 次峰值 `3.350 ms`、掉出地图 `0` 次、`errorShaderCount = 0`
+  - **6 张 1080p 截图复验**：逐张核验营地全景、双角色 `lilToon` 正面特写（蓝鲸娘与 Claude 面部/眼睛/描边均干净无瑕疵）、草原清怪、栈顶 Boss 与极光幕、三选一插件弹窗与结算卡
+- [ ] **下一步（M3b 前置）**：请花 5～10 分钟试玩新版 `ContextIslesMainIslandDemo.app` 并填录 [docs/playtest/M1.md](playtest/M1.md)，确认底盘手感后再进入 **M3b**（Cinemachine 3 + Timeline Q 大招运镜 & Blender 终版 Claude 精修）！

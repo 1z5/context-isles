@@ -3,7 +3,7 @@
 [![Domain CI](https://github.com/1z5/context-isles/actions/workflows/domain-ci.yml/badge.svg)](https://github.com/1z5/context-isles/actions/workflows/domain-ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-> **当前状态**：`M0` 地基已毕业 · **`M1`/`M2`（`v0.0.5` 浮空岛完整单局闭环 Demo `MainIsland`）已封源码 tag**：自动化门禁全绿（Domain `50/50` / EditMode `11/11` / PlayMode `38/38`）、`MainIsland` 1080p Apple M5 Metal 60 秒带怪基准 **`463.73 FPS / P95 2.890ms / 0 errorShader`** 与 5 张 1080p 实机截图核验通过。人工体验与乐趣验收已于 2026-12-27 决定**延期至 `M3a` 脱灰盒（风格化地形/光影/`lilToon`/音效）后执行**（见 [docs/playtest/M1.md](docs/playtest/M1.md)）。下一步进入 **M3a**。
+> **当前状态**：`M0` 地基已毕业 · `M1`/`M2` 已封源码 tag [`v0.0.5`](https://github.com/1z5/context-isles/releases/tag/v0.0.5) · **`M3a`（脱灰盒视觉 + 双角色 `lilToon` 迁移 + 完整 BGM/SFX 与子弹时间低通滤波）已实装并全绿通过**：Domain `50/50` / EditMode `11/11` / PlayMode `38/38`、`MainIsland` 1080p Apple M5 Metal 60 秒带怪+后处理基准 **`314.73 FPS / P95 3.992ms / 0 errorShader`**，6 张 1080p 实机截图（含双角色 `lilToon` 正面特写与潮汐极光幕）复验通过。**现已具备 10 分钟真人轻试玩条件**（见 [docs/playtest/M1.md](docs/playtest/M1.md)），试玩反馈后推进 **M3b**（Timeline 大招特写 + Blender 终版 Claude）。
 >
 > **授权说明**：`ContextIsles` 为当前开发代号（目录名与 C# 根命名空间），与未来正式对外产品名解耦。本仓库 [MIT License](LICENSE) **仅覆盖自有源码、脚本、着色器与原创规划文档**；社区 AI 娘角色形象与同人设定（如溟月 / `@上善无形`、`@ZipZipPipe`、`@ニケ` 等）及本地受限模型/动作**不随 MIT 授权**，详见 [NOTICE](NOTICE) 与 [ASSET_LEDGER.md](docs/ASSET_LEDGER.md)。
 
@@ -25,7 +25,7 @@ context-isles/
 │   ├── 02-art-and-assets.md             # 美术与资产可行性方案 v1.2
 │   ├── 03-gameplay-loop-and-progression.md # 15 分钟单局体验流与三层成长 v1.2
 │   ├── 04-architecture-and-ai-workflow.md  # Unity 6 工程架构与 AI 结对规范 v2.2
-│   └── 05-roadmap-and-milestones.md     # 质量门禁驱动路线图（M0–M5）v2.9
+│   └── 05-roadmap-and-milestones.md     # 质量门禁驱动路线图（M0–M5）v3.0
 ├── packages/com.contextisles.domain/    # 纯 C# 领域逻辑本地 UPM 包（零 UnityEngine 依赖，无 .csproj 防 bin/obj 污染）
 ├── tests/
 │   ├── DomainCompat/                    # ContextIsles.Domain.csproj（netstandard2.1 + C# 9.0 编译门禁）
