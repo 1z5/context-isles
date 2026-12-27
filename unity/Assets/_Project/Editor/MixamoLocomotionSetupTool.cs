@@ -12,7 +12,7 @@ namespace ContextIsles.Editor
         public const string MixamoDir = "Assets/AssetsRestricted/FreeLicensed/Mixamo";
         public const string ControllerPath = MixamoDir + "/Locomotion_Local.controller";
 
-        private struct ClipSpec
+        internal struct ClipSpec
         {
             public readonly string FileName;
             public readonly string ClipName;
@@ -74,6 +74,7 @@ namespace ContextIsles.Editor
             }
 
             AnimatorController controller = BuildController(clips[0], clips[1], clips[2], clips[3], clips[4]);
+            MixamoCombatLayerBuilder.TryAddCombatStates(controller);
             BindControllerToLocalRegistry(controller);
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
@@ -93,7 +94,7 @@ namespace ContextIsles.Editor
             M0SceneSetupTool.BuildM0AssetsAndScenes();
         }
 
-        private static void ConfigureFbxImporter(string assetPath, ClipSpec spec)
+        internal static void ConfigureFbxImporter(string assetPath, ClipSpec spec)
         {
             ModelImporter importer = AssetImporter.GetAtPath(assetPath) as ModelImporter;
             if (importer == null)
@@ -145,7 +146,7 @@ namespace ContextIsles.Editor
             importer.SaveAndReimport();
         }
 
-        private static AnimationClip ExtractPrimaryClip(string assetPath)
+        internal static AnimationClip ExtractPrimaryClip(string assetPath)
         {
             UnityEngine.Object[] assets = AssetDatabase.LoadAllAssetsAtPath(assetPath);
             for (int i = 0; i < assets.Length; i++)
