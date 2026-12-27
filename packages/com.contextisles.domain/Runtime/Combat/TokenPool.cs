@@ -157,6 +157,16 @@ namespace ContextIsles.Domain.Combat
             }
         }
 
+        /// <summary>
+        /// Hard practice reset (e.g. F5 in CombatSandbox): clears anti-exploit ledgers and restores the exact
+        /// baseline, discarding any above-baseline carry-over that <see cref="ResetForNewEncounter"/> keeps.
+        /// </summary>
+        public void ResetToBaseline()
+        {
+            ResetForNewEncounter();
+            Current = Baseline;
+        }
+
         private int AddClamped(int delta)
         {
             int before = Current;

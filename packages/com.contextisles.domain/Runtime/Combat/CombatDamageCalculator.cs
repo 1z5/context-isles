@@ -54,7 +54,7 @@ namespace ContextIsles.Domain.Combat
         public static int ComputeNormalSwingDamage(string characterId, int swingIndex, bool isBossBroken)
         {
             float baseDmg;
-            bool isClaude = string.Equals(characterId, "claude", StringComparison.Ordinal);
+            bool isClaude = string.Equals(characterId, CharacterIds.Claude, StringComparison.Ordinal);
             switch (swingIndex)
             {
                 case 1:
@@ -176,7 +176,7 @@ namespace ContextIsles.Domain.Combat
 
         public static int ComputeBurstQDamage(string characterId, bool isBossBroken)
         {
-            float baseDmg = string.Equals(characterId, "claude", StringComparison.Ordinal) ? 440f : 420f;
+            float baseDmg = string.Equals(characterId, CharacterIds.Claude, StringComparison.Ordinal) ? 440f : 420f;
             return ApplyBreakMultiplier(baseDmg, isBossBroken);
         }
 

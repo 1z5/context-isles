@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using ContextIsles.Domain.Combat;
 
 namespace ContextIsles.Domain.Dialogue
 {
@@ -85,49 +86,49 @@ namespace ContextIsles.Domain.Dialogue
                 DialogueTrigger.GoldenHandoff,
                 new TriggerRule(8.0d, 1.0d, 3.2f, new[]
                 {
-                    ("claude", "Claude 大小姐", "思维链铺得刚好——我来帮你收尾重构！"),
-                    ("deepseek", "DeepSeek 蓝鲸娘", "漂亮！这波上下文接力直接命中黄金窗！"),
-                    ("claude", "Claude 大小姐", "零冗余截断。下次蓄力再敢慢半拍我就先动手了哦。")
+                    (CharacterIds.Claude, "Claude 大小姐", "思维链铺得刚好——我来帮你收尾重构！"),
+                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "漂亮！这波上下文接力直接命中黄金窗！"),
+                    (CharacterIds.Claude, "Claude 大小姐", "零冗余截断。下次蓄力再敢慢半拍我就先动手了哦。")
                 })
             },
             {
                 DialogueTrigger.BossBreak,
                 new TriggerRule(10.0d, 1.0d, 3.4f, new[]
                 {
-                    ("claude", "Claude 大小姐", "它的金光链路断掉了，五秒破防窗口——全功率倾泻！"),
-                    ("deepseek", "DeepSeek 蓝鲸娘", "破防啦！Token 够的话快按 Q，或者让我砸一颗大鲸涡！")
+                    (CharacterIds.Claude, "Claude 大小姐", "它的金光链路断掉了，五秒破防窗口——全功率倾泻！"),
+                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "破防啦！Token 够的话快按 Q，或者让我砸一颗大鲸涡！")
                 })
             },
             {
                 DialogueTrigger.PerfectDodge,
                 new TriggerRule(9.0d, 0.75d, 2.6f, new[]
                 {
-                    ("deepseek", "DeepSeek 蓝鲸娘", "好险好险，差点被砸扁！顺手捞回 25 Token~"),
-                    ("claude", "Claude 大小姐", "多余的攻击轨迹，看穿了。")
+                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "好险好险，差点被砸扁！顺手捞回 25 Token~"),
+                    (CharacterIds.Claude, "Claude 大小姐", "多余的攻击轨迹，看穿了。")
                 })
             },
             {
                 DialogueTrigger.LowToken,
                 new TriggerRule(12.0d, 0.85d, 2.8f, new[]
                 {
-                    ("deepseek", "DeepSeek 蓝鲸娘", "呜哇，Token 池见底啦！换 Claude 上来连斩回蓝吧！"),
-                    ("claude", "Claude 大小姐", "预算告急了？交给我，三刀之内补回上下文。")
+                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "呜哇，Token 池见底啦！换 Claude 上来连斩回蓝吧！"),
+                    (CharacterIds.Claude, "Claude 大小姐", "预算告急了？交给我，三刀之内补回上下文。")
                 })
             },
             {
                 DialogueTrigger.CharacterSwitch,
                 new TriggerRule(11.0d, 0.55d, 2.4f, new[]
                 {
-                    ("claude", "Claude 大小姐", "前线交给我，你在后排安心推演。"),
-                    ("deepseek", "DeepSeek 蓝鲸娘", "我来接班！大鲸鱼准备进场~")
+                    (CharacterIds.Claude, "Claude 大小姐", "前线交给我，你在后排安心推演。"),
+                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "我来接班！大鲸鱼准备进场~")
                 })
             },
             {
                 DialogueTrigger.BossDefeated,
                 new TriggerRule(0.0d, 1.0d, 5.5f, new[]
                 {
-                    ("claude", "Claude 大小姐", "OOM 构造体已回收。本次最高单段 {max_damage}，黄金接力 {golden_count} 次，还算优雅。"),
-                    ("deepseek", "DeepSeek 蓝鲸娘", "耶！{clear_seconds} 秒拿下！最高一发打了 {max_damage}，这波配合满分！")
+                    (CharacterIds.Claude, "Claude 大小姐", "OOM 构造体已回收。本次最高单段 {max_damage}，黄金接力 {golden_count} 次，还算优雅。"),
+                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "耶！{clear_seconds} 秒拿下！最高一发打了 {max_damage}，这波配合满分！")
                 })
             }
         };

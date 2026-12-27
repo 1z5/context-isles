@@ -68,6 +68,29 @@ namespace ContextIsles.Domain.Tests
         }
 
         [Test]
+        public void TokenPool_ResetToBaseline_DiscardsCarryOver_WhileEncounterResetKeepsIt()
+        {
+            var carryOver = new TokenPool();
+            carryOver.GainFromNormalSwing(3);
+            carryOver.GainFromNormalSwing(3);
+            Assert.That(carryOver.Current, Is.EqualTo(70));
+            carryOver.ResetForNewEncounter();
+            Assert.That(carryOver.Current, Is.EqualTo(70), "Encounter reset keeps above-baseline Token (expedition carry-over).");
+
+            var practice = new TokenPool();
+            practice.GainFromNormalSwing(3);
+            Assert.That(practice.TryGainFromPerfectDodge(7), Is.True);
+            practice.ResetToBaseline();
+            Assert.That(practice.Current, Is.EqualTo(CombatBalanceDefaults.DefaultStartToken));
+            Assert.That(practice.TryGainFromPerfectDodge(7), Is.True, "Hard reset must also clear the perfect-dodge ledger.");
+
+            var drained = new TokenPool();
+            Assert.That(drained.TrySpend(45), Is.True);
+            drained.ResetToBaseline();
+            Assert.That(drained.Current, Is.EqualTo(CombatBalanceDefaults.DefaultStartToken));
+        }
+
+        [Test]
         public void LocalPresetDialogueProvider_RespectsProbabilityGate()
         {
             var neverLowProb = new LocalPresetDialogueProvider(() => 0.99d);
