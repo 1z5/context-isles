@@ -1,4 +1,4 @@
-# 04 · Unity 6 LTS + URP 长期工程架构与 AI 结对规范（v2.1 · 2026-12-26 修订）
+# 04 · Unity 6 LTS + URP 长期工程架构与 AI 结对规范（v2.2 · 2026-12-27 修订）
 
 ## 一、核心技术栈（业界二次元主流标准）
 
@@ -69,7 +69,7 @@ context-isles/
 ### 2. `ContextPayload` 纯 C# 运行时数据结构
 ```text
 ContextPayload
-├── Id: int
+├── Id: int                       # 同场遭遇内必须单调递增且严禁复用（供 TokenPool 返蓝去重与 CombatContextManager 校验）
 ├── Type: PayloadType             # ChargeOrb | FieldZone | TargetMark
 ├── OwnerId: string               # 产出角色 ID（用于 R 键零死锁双分支判定与 CP 彩蛋）
 ├── VariantId: string             # 产出型号 ID
@@ -81,10 +81,12 @@ ContextPayload
 └── TargetEntityIds: List<int>    # 仅存逻辑实体 ID，严禁直接持有裸 GameObject（防空引用崩溃）
 ```
 
+> **运行时 ID 契约**：`CombatContextManager` 会在单场遭遇内记录所有已登记过的 `Id` 并拒绝复用，以防止与 `TokenPool` 的单核返蓝去重表冲突。M1+ 战斗桥接层必须使用**单调递增的 ID 分配器**生成每次施法的 `ContextPayload.Id`，并在新遭遇开始时同步调用 `CombatContextManager.ResetForNewEncounter()` 与 `TokenPool.ResetForNewEncounter()`。
+
 ## 四、五条精品防坑工程铁律
 
 1. **分层时间与局部顿帧**：普通/重击命中采用 **局部顿帧**（冻结双方 `Animator.speed = 0f`），镜头与粒子依然流畅；仅极限闪避子弹时间与 Boss 破防特写通过单一 `TimeScaleManager` 调整 `Time.timeScale`（最低 `0.05f`，严禁 `0f`）。输入缓冲与真实时长用 `unscaled` 时间，战斗成熟度/前摇/无敌帧用缩放时间。
 2. **外部社区角色包安全红线**：`Application.persistentDataPath/Packs/` 下严禁加载不受信任的 C# DLL 或 AssetBundle。统一走 **纯数据 `manifest.json` + UniVRM 官方 `Vrm10.LoadPathAsync()` 运行时安全载入 `.vrm` + PNG/OGG + 路径穿越校验**。
 3. **版本化原子与幂等存档**：存档为人类可读的 `save.json`（含 `schema_version` 支持无痛迁移），写入时采用 **先写 `.tmp` 再原子重命名** 防崩溃坏档。出征结算绑定唯一 **`expedition_id` 幂等防重发奖**（奖励与已结算标记同一次写盘）；隐藏碎片按唯一 ID 集合持久化防重复拾取。仅保存确定性成长：算力结晶、已解锁型号/技能分支、系统提示词槽位（装配常驻芯片）、世界成长里程碑布尔值与统计成就。
 4. **对话系统插槽化**：统一抽象 `IDialogueProvider`。v0.1 接入本地预设（支持概率、长冷却与 `{max_damage}` 等战绩插值）；v0.2 实现 HTTP LLM Provider 热替换，UI 与营地逻辑零改动。
-5. **Git 卫生、编译器对齐与双层测试门禁**：强制 `Visible Meta Files`（`Project Settings > Version Control`）+ `Force Text`（`Project Settings > Editor`）；`AssetsRestricted` 及其 `.meta` 严禁入库。领域层 `.asmdef` 开启 `noEngineReferences: true`，将独立 **`tests/DomainCompat/ContextIsles.Domain.csproj`** 置于 UPM 包外（锁 `netstandard2.1` + `LangVersion 9.0` + `TreatWarningsAsErrors`，避免 `bin/obj` 污染 Unity UPM 导入），再由可执行目标 **`tests/DomainTests/DomainTests.csproj`**（`net11.0`）通过 `ProjectReference` 运行 `dotnet test`（热运行参考 `< 0.5s`，覆盖 **各 `EffortTier` Token/接 `Q` 期望表**、**各档位黄金窗 × Boss `2.5s`/`2.8s` 金光重叠与 `5.0s` 破防窗**、零死锁 `R` 键双分支与存档迁移/幂等）。每个里程碑节点补跑专用 EditMode 测试程序集（**`-runTests` 不传 `-quit`**，使用独立 XML 文件名并校验执行数 `> 0` 且失败为 `0`，且断言私有覆盖表缺项回落公开占位模型），并提交 `ProjectVersion.txt`、`manifest.json`、`packages-lock.json`；任何对外分享构建前核对 `BuildReport` 与 `StreamingAssets` / `Resources/` 自动打包内容。
+5. **Git 卫生、编译器对齐与三层测试门禁**：强制 `Visible Meta Files`（`Project Settings > Version Control`）+ `Force Text`（`Project Settings > Editor`）；`AssetsRestricted` 及其 `.meta` 严禁入库。领域层 `.asmdef` 开启 `noEngineReferences: true`，将独立 **`tests/DomainCompat/ContextIsles.Domain.csproj`** 置于 UPM 包外（锁 `netstandard2.1` + `LangVersion 9.0` + `TreatWarningsAsErrors`，避免 `bin/obj` 污染 Unity UPM 导入），再由可执行目标 **`tests/DomainTests/DomainTests.csproj`**（`net11.0`）通过 `ProjectReference` 运行 `dotnet test`（热运行参考 `< 0.5s`，覆盖 **各 `EffortTier` Token/接 `Q` 期望表**、**各档位黄金窗 × Boss `2.5s`/`2.8s` 金光重叠与 `5.0s` 破防窗**、零死锁 `R` 键双分支、回蓝命中防重、同场 ID 唯一性与存档迁移/幂等）。每个里程碑节点补跑专用 **EditMode + PlayMode** 测试程序集（**`-runTests` 不传 `-quit`**，使用独立 XML 文件名并校验执行数 `> 0` 且失败为 `0`，覆盖公开资产隔离、覆盖表回落、移动/跳落/闪避跨帧率一致性、镜头防穿墙、跌落复位与动画驱动），并提交 `ProjectVersion.txt`、`manifest.json`、`packages-lock.json`；任何对外分享构建前核对 `BuildReport` 与 `StreamingAssets` / `Resources/` 自动打包内容。

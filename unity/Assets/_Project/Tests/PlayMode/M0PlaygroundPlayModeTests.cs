@@ -121,7 +121,8 @@ namespace ContextIsles.Tests.PlayMode
         [UnityTest]
         public IEnumerator DodgeDistanceVariesByAtMostTwoCentimeters()
         {
-            int[] rates = { 30, 60, 120 };
+            // Include 80 Hz (dt = 0.0125s, exact divisor of 0.25s) to catch zero-remainder end-frame velocity bugs.
+            int[] rates = { 30, 60, 80, 120 };
             float[] distances = new float[rates.Length];
             for (int index = 0; index < rates.Length; index++)
             {
@@ -139,7 +140,7 @@ namespace ContextIsles.Tests.PlayMode
             string values = string.Join(" / ", distances.Select(d => d.ToString("F4")));
             Assert.That(distances.Min(), Is.GreaterThan(0.5f), "缺少有效闪避输入。");
             Assert.That(distances.Max() - distances.Min(), Is.LessThanOrEqualTo(0.02f),
-                $"30 / 60 / 120 Hz 闪避距离 {values} 米。");
+                $"30 / 60 / 80 / 120 Hz 闪避距离 {values} 米。");
         }
 
         [UnityTest]

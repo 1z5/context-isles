@@ -95,23 +95,24 @@ namespace ContextIsles.Runtime.Characters
             Vector3 horizontalDisplacement;
             if (_dodgeRemaining > 0f)
             {
-                // Split final dodge frame so total dodge distance stays invariant across 30/60/120 Hz.
+                // Split final dodge frame so total dodge distance stays invariant across all framerates
+                // (including exact divisors of _dodgeDuration such as 80 Hz / dt = 0.0125s).
                 float dodgeStep = Mathf.Min(_dodgeRemaining, dt);
                 float normalStep = dt - dodgeStep;
-                _dodgeRemaining -= dodgeStep;
+                _dodgeRemaining = Mathf.Max(0f, _dodgeRemaining - dodgeStep);
 
                 horizontalDisplacement = _dodgeDirection * (_dodgeSpeed * dodgeStep);
                 RotateToward(_dodgeDirection, dodgeStep * 1.5f);
 
-                if (normalStep > 0f)
+                if (_dodgeRemaining <= 1e-6f)
                 {
-                    if (desiredWorldDir.sqrMagnitude < 0.0001f)
+                    _dodgeRemaining = 0f;
+                    _currentHorizontalVelocity = desiredWorldDir.sqrMagnitude < 0.0001f
+                        ? Vector3.zero
+                        : desiredWorldDir * _moveSpeed;
+
+                    if (normalStep > 0f && desiredWorldDir.sqrMagnitude >= 0.0001f)
                     {
-                        _currentHorizontalVelocity = Vector3.zero;
-                    }
-                    else
-                    {
-                        _currentHorizontalVelocity = desiredWorldDir * _moveSpeed;
                         horizontalDisplacement += _currentHorizontalVelocity * normalStep;
                         RotateToward(desiredWorldDir, normalStep);
                     }

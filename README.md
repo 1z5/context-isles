@@ -19,13 +19,13 @@ context-isles/
 │   ├── 01-combat-design.md              # 核心战斗设计 v1.4
 │   ├── 02-art-and-assets.md             # 美术与资产可行性方案 v1.2
 │   ├── 03-gameplay-loop-and-progression.md # 15 分钟单局体验流与三层成长 v1.2
-│   ├── 04-architecture-and-ai-workflow.md  # Unity 6 工程架构与 AI 结对规范 v2.1
-│   └── 05-roadmap-and-milestones.md     # 质量门禁驱动路线图（M0–M5）v2.1
+│   ├── 04-architecture-and-ai-workflow.md  # Unity 6 工程架构与 AI 结对规范 v2.2
+│   └── 05-roadmap-and-milestones.md     # 质量门禁驱动路线图（M0–M5）v2.2
 ├── packages/com.contextisles.domain/    # 纯 C# 领域逻辑本地 UPM 包（零 UnityEngine 依赖，无 .csproj 防 bin/obj 污染）
 ├── tests/
 │   ├── DomainCompat/                    # ContextIsles.Domain.csproj（netstandard2.1 + C# 9.0 编译门禁）
 │   └── DomainTests/                     # net11.0（对齐本机 SDK 11.0.101），ProjectReference 引用 DomainCompat
-├── unity/                               # （待通过 Unity Hub 创建）Unity 6 LTS URP 工程根目录
+├── unity/                               # Unity 6.7 LTS URP 工程根目录（含 EditMode & PlayMode 测试与双构建工具）
 ├── AGENTS.md                            # AI 与人类结对开发工程守则
 ├── .gitignore                           # 含三层授权硬隔离规则
 └── .gitattributes                       # 统一 LF 换行
@@ -69,6 +69,8 @@ brew install --cask unity-hub dotnet-sdk blender
    - **UniVRM**（`com.vrmc.vrm`，注：`VRM 1.0` 指模型格式，实际安装的 UniVRM 包版本须单独记录并提交至 `manifest.json` / `packages-lock.json`）。安装兼容 Unity 6 / URP 17 的版本，先验证编译、描边与独立构建正常，再决定是否统一转用 `lilToon`（Unity 6.3 LTS 上旧兼容模式已默认关闭，6.4+ 含 6.7 LTS 已正式移除，两种 LTS 均不依赖旧开关）。
    - **lilToon**（`jp.lilxyzw.liltoon`，v2.3.2+ / 2.4.x，MIT，原生适配 Unity 6 URP 与 APV）。
 
-### 4. 完成后的下一步
+### 4. 验证门禁与本地构建
 
-Unity 工程创建完成后，即可让 AI 创建 `packages/com.contextisles.domain/` 与 `tests/DomainTests/` 并跑通第一组 `dotnet test` 战斗数学单元测试，正式推进 **M0**。
+- 纯 C# 领域测试：`dotnet build tests/DomainCompat/ContextIsles.Domain.csproj -c Release && dotnet test tests/DomainTests/DomainTests.csproj -c Release`（当前 **37/37**）
+- Unity 无头测试（不带 `-quit`）：`-testPlatform EditMode`（当前 **7/7**）与 `-testPlatform PlayMode`（当前 **6/6**）
+- macOS 双构建菜单（`ContextIsles/Build/`）：`Public` 公开包强制校验零受限资源，`LocalDev` 本机包临时注入本地覆盖表并在 `finally` 自动清理。

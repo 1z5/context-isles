@@ -24,6 +24,8 @@ namespace ContextIsles.Runtime.CameraRig
         [SerializeField] private float _minCollisionDistance = 0.15f;
         [SerializeField] private float _collisionRecoverSpeed = 10f;
         [SerializeField] private LayerMask _collisionMask = ~0;
+        [SerializeField] private float _initialYaw;
+        [SerializeField] private bool _useExplicitInitialYaw;
 
         private float _yaw;
         private float _pitch = 16f;
@@ -34,6 +36,8 @@ namespace ContextIsles.Runtime.CameraRig
         public void SetTargetForEditor(Transform target, float initialYaw = 0f, float initialPitch = 16f, float initialDistance = 4.2f)
         {
             _target = target;
+            _initialYaw = initialYaw;
+            _useExplicitInitialYaw = true;
             _yaw = initialYaw;
             _pitch = initialPitch;
             _distance = initialDistance;
@@ -43,11 +47,7 @@ namespace ContextIsles.Runtime.CameraRig
 
         private void Start()
         {
-            if (_target != null)
-            {
-                _yaw = _target.eulerAngles.y;
-            }
-
+            _yaw = (_useExplicitInitialYaw || _target == null) ? _initialYaw : _target.eulerAngles.y;
             _currentDistance = _distance;
         }
 
@@ -158,6 +158,8 @@ namespace ContextIsles.Runtime.CameraRig
             Keyboard kb = Keyboard.current;
             Mouse mouse = Mouse.current;
 
+            // TODO(M1): Left-click cursor lock conflicts with LMB normal attack; switch to
+            // auto-lock on gameplay focus / Alt-hold cursor release before adding M1 melee input.
             if (kb != null && kb.escapeKey.wasPressedThisFrame)
             {
                 SetCursorLock(false);

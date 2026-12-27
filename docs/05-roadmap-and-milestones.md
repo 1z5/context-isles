@@ -1,4 +1,4 @@
-# 05 · 质量门禁驱动路线图（M0–M5 · v2.1 · 2026-12-26 修订）
+# 05 · 质量门禁驱动路线图（M0–M5 · v2.2 · 2026-12-27 修订）
 
 > 本项目不设死板周数截止线，采用 **「质量门禁驱动 + 慢工出细活 + 人机结对教学」** 推进。只保留一条专业防返工纪律：**M0–M2 先用灰盒/占位验证玩法与手感，M3–M5 再放开手脚死磕精品美术与演出。**
 
@@ -19,7 +19,7 @@
 
 | 里程碑 | AI 全包部分 | 人类亲手把关 / 带教学习部分 | 唯一过关标准（满意再进下一关） |
 | --- | --- | --- | --- |
-| **M0 · 精品地基与颜值验证** | 创建 `com.contextisles.domain`、`tests/DomainCompat/ContextIsles.Domain.csproj` 与 `tests/DomainTests`（跑通首批 `dotnet test`）；搭建 `EventBus`、`TimeScaleManager`、第三人称控制器、`Input System`、`Cinemachine 3` 基础镜头脚本与 EditMode 测试程序集 | ① 安装 Unity 6 LTS（ARM64，6.3 LTS 或 6.7 LTS）、OpenUPM 安装 `UniVRM` 与 `lilToon`；② 导入 `DeepSeek-chan.vrm`（走私有覆盖表）与 1 小时自捏 VRoid 占位 Claude 进 `ScaleCalibration` 校准室；③ 基础套用 `lilToon`、校验 **`Vrm10Instance` 下 `VRM10SpringBoneJoint` / `VRM10SpringBoneCollider`** 与 Humanoid 动作重定向 | **见下方 M0 客观退出清单**（勾满即进 M1；精调 `lilToon` 光影与面部 SDF 阴影统一押后至 M3！） |
+| **M0 · 精品地基与颜值验证** | 创建 `com.contextisles.domain`、`tests/DomainCompat/ContextIsles.Domain.csproj` 与 `tests/DomainTests`（跑通 `dotnet test`）；搭建 `TimeScaleManager`、第三人称控制器、`Input System`、防穿墙环绕镜头 `SimpleOrbitCameraRig`（`EventBus` 与 `Cinemachine 3` 战斗/锁敌镜头于 M1 接入）、公开/本机双构建工具与 EditMode/PlayMode 测试程序集 | ① 安装 Unity 6 LTS（ARM64，6.3 LTS 或 6.7 LTS）、OpenUPM 安装 `UniVRM` 与 `lilToon`；② 导入 `DeepSeek-chan.vrm`（走私有覆盖表）与 1 小时自捏 VRoid 占位 Claude 进 `ScaleCalibration` 校准室；③ 基础套用 `lilToon`、校验 **`Vrm10Instance` 下 `VRM10SpringBoneJoint` / `VRM10SpringBoneCollider`** 与 Humanoid 动作重定向 | **见下方 M0 客观退出清单**（勾满即进 M1；精调 `lilToon` 光影与面部 SDF 阴影统一押后至 M3！） |
 | **M1 · 独门战斗与 Boss 博弈** | **首轮收窄**：1 间竞技场 + 双人双向接力 + `Low`/`Medium` + 1 个会金光蓄力与位移的敌人（`Max` 参数补全前移出首轮）+ 提前植入几句**黄金接力与战绩预设台词**（`IDialogueProvider` 本地预设）；随后扩展 `High`、完整 4 招两阶段 Boss 与全套 `dotnet test` | ① 配置 Animator 混合树、上下半身 `Avatar Mask` 遮罩及攻击关键帧事件（判定帧/局部顿帧/刀光）；② 对照测试 `2.5s` / `2.8s` 金光窗口，记录实机手感并微调 `ScriptableObject` 参数 | **零奖励情况下**，你愿意反复挑战 Boss，能清晰体会“自然爆 vs `R` 截断打断 vs 追踪弹幕”的策略爽感与角色个性 |
 | **M2 · 最小完整闭环（`v0.0.5` 可玩 Demo）** | 营地潮汐双态切换、据点刷怪（据点 1/2 + 塔前固定保底 3 插件、可选精英第 4 插件，灰盒斜坡替代风场/宝箱）、6 核心插件、结算卡、带 `expedition_id` 幂等防重的原子 `save.json` 存档；**提前借用 M4 断桥修复变化 + M5 一句回营战绩反馈** | 完整体验两局 10～15 分钟流程，观察第二局从新断桥出发是否愿意主动再开一局 | **端到端跑通单局闭环并可交付朋友试玩**（过此门禁后再决定是否按需采购付费动作包/VFX 并全面升级美术） |
 | **M3 · 高颜值主岛、终版角色 & 大招演出** | 滑翔与上升气流物理、宝箱/隐藏碎片系统、VFX 与大招 Timeline 触发桥接代码 | ① **学 Blender 核心 20%**：精修终版 Claude 大小姐模型（权重、去死阴影、面部法线平滑/SDF 阴影）与蓝鲸娘材质优化；② **学 Unity Terrain 雕刻** + 风格化草海/水体/极光氛围打光构建 150m 立体主岛；③ **学 Timeline + Cinemachine 3** 编排 Q 大招电影级特写运镜 | 关掉战斗单纯在岛上逛街滑翔拍照、以及释放一次 Q 大招特写，都让你忍不住想录屏分享 |
@@ -30,13 +30,13 @@
 
 > **退出纪律**：精调 `lilToon` 细腻光影与面部 SDF 阴影统一押后至 **M3**；M0 勾选完下列条目后**立刻进入 M1 验证核心战斗手感**。
 
-- [ ] `DeepSeek-chan.vrm` 与自捏 VRoid 占位 Claude 零报错导入（并确认公开工程干净克隆零缺失引用）
-- [ ] `Vrm10Instance` 下 `VRM10SpringBoneJoint` 与 `VRM10SpringBoneCollider` 正常摆动无剧烈炸飞
-- [ ] `ScaleCalibration` 校准 `1.56m / 1.65m` 身高与正朝向通过
-- [ ] Humanoid 跑 / 跳 / 闪避与 Cinemachine 3 跟随镜头操作顺畅
-- [ ] 基础 `lilToon` 上色无粉红材质；**使用 macOS 独立构建（Standalone Build，非 Unity 编辑器内测）在 `1920×1080` 物理像素（非 Retina 逻辑点数）窗口、关闭 VSync（或设 `targetFrameRate = 60`）下按固定场景与镜头路线、预热后连续运行 `60 秒`，记录平均帧率、`P95` 帧时间与 `1% low`（目标 `P95 ≤ 16.7ms` 且 `1% low ≥ 50fps`；不追面部 SDF）**
-- [ ] `tests/DomainCompat/ContextIsles.Domain.csproj`（`netstandard2.1` + `C# 9.0`）编译 + `tests/DomainTests/DomainTests.csproj` 首批战斗用例全绿，且 **EditMode 无头测试（不带 `-quit`、独立 XML、执行数 `> 0`、失败 `0`，并断言私有覆盖表缺项/受限文件缺失时回落公开占位模型且零报错）** 通过
-- [ ] 提交 `unity/ProjectSettings/ProjectVersion.txt`、`unity/Packages/manifest.json`、`unity/Packages/packages-lock.json` 并记录实际 `UniVRM` 包版本
+- [ ] `DeepSeek-chan.vrm` 与自捏 VRoid 占位 Claude 零报错导入（并确认公开工程干净克隆零缺失引用）*(蓝鲸娘已完成，待补 VRoid 占位 Claude)*
+- [ ] `Vrm10Instance` 下 `VRM10SpringBoneJoint` 与 `VRM10SpringBoneCollider` 正常摆动无剧烈炸飞 *(蓝鲸娘 167 关节 / 11 碰撞体已接入，待结合实机跑跳与 Claude 占位复核)*
+- [ ] `ScaleCalibration` 校准 `1.56m / 1.65m` 身高与正朝向通过 *(蓝鲸娘精确顶点贴地与 1.56m 校准已通过，待补 Claude 人形)*
+- [ ] Humanoid 跑 / 跳 / 闪避与环绕镜头操作顺畅 *(蓝鲸娘 5 动作重定向与 30/60/80/120Hz 闪避 + 防穿墙镜头已过 PlayMode 回归，待补 Claude 复用验证)*
+- [ ] 基础 `lilToon` 上色无粉红材质；**使用 macOS 本机开发独立构建（`ContextIslesLocalDev.app`，非 Unity 编辑器内测）在 `1920×1080` 物理像素（非 Retina 逻辑点数）窗口、关闭 VSync（或设 `targetFrameRate = 60`）下按固定场景与镜头路线、预热后连续运行 `60 秒`，记录平均帧率、`P95` 帧时间与 `1% low`（目标 `P95 ≤ 16.7ms` 且 `1% low ≥ 50fps`；不追面部 SDF）**
+- [x] `tests/DomainCompat/ContextIsles.Domain.csproj`（`netstandard2.1` + `C# 9.0`）编译 + `tests/DomainTests/DomainTests.csproj` 战斗用例全绿（`37/37`），且 **EditMode（`7/7`）与 PlayMode（`6/6`）无头测试（不带 `-quit`、独立 XML、执行数 `> 0`、失败 `0`，并断言私有覆盖表缺项/受限文件缺失时回落公开占位模型且零报错）** 通过
+- [x] 提交 `unity/ProjectSettings/ProjectVersion.txt`、`unity/Packages/manifest.json`、`unity/Packages/packages-lock.json` 并记录实际 `UniVRM` 包版本（`com.vrmc.vrm 0.131.5`）
 
 ## 五、当前 M0 起步清单
 
@@ -46,5 +46,5 @@
 - [x] 在 Unity Hub 安装 Unity 6 LTS（ARM64，`6000.7.1f1`） *(VRoid Studio 待按需下载捏占位 Claude)*
 - [x] 在 Unity Hub 创建 URP 工程至 `~/dev/context-isles/unity`
 - [x] 安装 **`UniVRM` (`com.vrmc.vrm 0.131.5`)**、**`lilToon` (`jp.lilxyzw.liltoon 2.4.1`)**、**`Cinemachine 6.7.0`**、**`Timeline 6.7.0`**、**`Test Framework 1.9.0`**（`Input System 6.7.0` 随模板内置）
-- [x] 创建 `packages/com.contextisles.domain/`、`tests/DomainCompat/ContextIsles.Domain.csproj` 与 `tests/DomainTests/` 并跑通首批 `dotnet test`（`34/34`）
-- [x] `DeepSeek-chan.vrm` 导入 `AssetsRestricted/CommunityNC/` 私有覆盖层，搭建 `ScaleCalibration` / `M0Playground` 并跑通 EditMode 无头测试（`6/6`）
+- [x] 创建 `packages/com.contextisles.domain/`、`tests/DomainCompat/ContextIsles.Domain.csproj` 与 `tests/DomainTests/` 并跑通 `dotnet test`（`37/37`，含计时、回蓝防重与同场 ID 唯一性回归）
+- [x] `DeepSeek-chan.vrm` 与 Mixamo 5 个基础移动动画（`Idle/Run/Jump/Fall/Dodge`）导入 `AssetsRestricted/` 私有覆盖层，搭建 `ScaleCalibration` / `M0Playground`、公开/本机双构建闸门并跑通 EditMode（`7/7`）与 PlayMode（`6/6`）无头测试

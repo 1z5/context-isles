@@ -20,14 +20,17 @@
   dotnet test tests/DomainTests/DomainTests.csproj
   ```
   验证**实际执行用例数 > 0 且失败数 == 0**，不得跳过或忽略断言（热运行参考目标 `< 0.5s`，首次还原依赖单独计时）。
-- **运行时集成里程碑（M0/M1/M2…）**使用 Unity Headless CLI 执行专用 EditMode 测试程序集（**不要传 `-quit`**，Unity Test Framework 官方明确 `-runTests` 不支持同时使用 `-quit`）：
+- **运行时集成里程碑（M0/M1/M2…）**使用 Unity Headless CLI 执行专用 EditMode 与 PlayMode 测试程序集（**不要传 `-quit`**，Unity Test Framework 官方明确 `-runTests` 不支持同时使用 `-quit`）：
   ```bash
-  TEST_XML="test-results-editmode-$(date +%Y%m%d-%H%M%S).xml"
+  TS="$(date +%Y%m%d-%H%M%S)"
   /Applications/Unity/Hub/Editor/<version>/Unity.app/Contents/MacOS/Unity \
     -batchmode -projectPath unity -runTests -testPlatform EditMode \
-    -testResults "$TEST_XML"
+    -testResults "assets_staging/editmode-${TS}.xml"
+  /Applications/Unity/Hub/Editor/<version>/Unity.app/Contents/MacOS/Unity \
+    -batchmode -projectPath unity -runTests -testPlatform PlayMode \
+    -testResults "assets_staging/playmode-${TS}.xml"
   ```
-  每次使用独立 XML 文件名，校验**本次文件存在、实际执行数 > 0 且失败数为 0**（首次配置时应故意写入一条失败断言验证门禁确能报错，避免误读旧结果）。M0 EditMode 测试须额外断言：**私有覆盖表缺项或受限文件不存在时，角色加载自动回落公开占位模型且零报错**。M0 跑通后必须提交 `unity/ProjectSettings/ProjectVersion.txt`、`unity/Packages/manifest.json`、`unity/Packages/packages-lock.json`，并单独记录 `UniVRM` 包版本。
+  每次使用独立 XML 文件名，校验**本次文件存在、实际执行数 > 0 且失败数为 0**（首次配置时应故意写入一条失败断言验证门禁确能报错，避免误读旧结果）。M0 测试须覆盖：**私有覆盖表缺项或受限文件不存在时自动回落公开占位模型且零报错、受限目录无残留 `Resources/`、移动跳落、跨帧率（含整除步长如 80Hz）闪避距离一致、镜头防穿墙、跌落复位以及脚底贴地与动画驱动**。M0 跑通后必须提交 `unity/ProjectSettings/ProjectVersion.txt`、`unity/Packages/manifest.json`、`unity/Packages/packages-lock.json`，并单独记录 `UniVRM` 包版本。
 
 ## 3. 代码整洁与解耦纪律
 

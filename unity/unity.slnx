@@ -1,9 +1,0 @@
-﻿<Solution>
-  <Project Path="ContextIsles.Tests.PlayMode.csproj" />
-  <Project Path="Assembly-CSharp.csproj" />
-  <Project Path="ContextIsles.Runtime.csproj" />
-  <Project Path="ContextIsles.Domain.csproj" />
-  <Project Path="ContextIsles.Editor.csproj" />
-  <Project Path="ContextIsles.Tests.EditMode.csproj" />
-  <Project Path="Assembly-CSharp-Editor.csproj" />
-</Solution>
