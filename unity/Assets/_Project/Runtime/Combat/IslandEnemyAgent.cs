@@ -1,0 +1,360 @@
+using System;
+using ContextIsles.Domain.Combat;
+using UnityEngine;
+
+namespace ContextIsles.Runtime.Combat
+{
+    public enum IslandEnemyKind
+    {
+        Slime404 = 0,
+        DriftDrone = 1,
+        RuinElite = 2
+    }
+
+    /// <summary>
+    /// M2 modular non-Boss enemy implementing <see cref="ICombatTarget"/>:
+    /// - Slime404: Meadow mob pack, pullable by DeepSeek Q -> Claude R ZoneCollapse
+    /// - DriftDrone: Ruins ranged floater, weak to Claude Mark -> DeepSeek R HomingBarrage
+    /// - RuinElite: Ruins guardian with Red Slam + 2.8s Gold Charge (interruptible into OverloadBreak)
+    /// </summary>
+    public sealed class IslandEnemyAgent : MonoBehaviour, ICombatTarget
+    {
+        private static int _nextAttackId = 50000;
+
+        private int _entityId;
+        private IslandEnemyKind _kind;
+        private CombatEncounterController _encounter;
+        private Transform _player;
+        private Vector3 _homePosition;
+
+        private int _maxHp;
+        private int _currentHp;
+        private float _maxToughness;
+        private float _currentToughness;
+        private float _moveSpeed;
+        private float _aggroRadius;
+        private float _attackRange;
+        private float _attackRadius;
+        private int _attackDamage;
+
+        private Renderer _bodyRenderer;
+        private Renderer _telegraphRenderer;
+        private Material _bodyMat;
+        private Material _telegraphMat;
+        private GameObject _markHalo;
+        private Material _markMat;
+        private Color _baseColor;
+
+        private BossCombatState _state = BossCombatState.IdleMove;
+        private BossBreakKind _breakKind = BossBreakKind.None;
+        private float _stateTimer;
+        private float _stateDuration = 1.4f;
+        private float _hitFlashRemaining;
+        private float _hitstopRemaining;
+        private float _slowRemaining;
+        private int _patternIndex;
+        private Vector3 _telegraphWorldCenter;
+
+        public int EntityId => _entityId;
+        public string DisplayName => _kind == IslandEnemyKind.RuinElite ? "内存泄漏精英" : (_kind == IslandEnemyKind.DriftDrone ? "漂移浮游炮" : "404 史莱姆");
+        public IslandEnemyKind Kind => _kind;
+        public int CurrentHp => _currentHp;
+        public int MaxHp => _maxHp;
+        public bool IsAlive => gameObject.activeInHierarchy && _state != BossCombatState.Defeated;
+        public bool IsBoss => false;
+        public bool IsElite => _kind == IslandEnemyKind.RuinElite;
+        public bool IsBroken => _state == BossCombatState.Broken;
+        public BossBreakKind CurrentBreakKind => _state == BossCombatState.Broken ? _breakKind : BossBreakKind.None;
+        public bool IsInGoldTelegraph => _state == BossCombatState.GoldChargeTelegraph;
+        public Vector3 Position => transform.position;
+        public float BodyRadius => _kind == IslandEnemyKind.RuinElite ? 0.9f : 0.6f;
+        public float AimHeight => _kind == IslandEnemyKind.RuinElite ? 1.8f : 1.0f;
+        public Transform TargetTransform => transform;
+
+        public event Action<IslandEnemyAgent> Defeated;
+
+        public static IslandEnemyAgent Spawn(
+            int entityId,
+            IslandEnemyKind kind,
+            Vector3 worldPos,
+            CombatEncounterController encounter,
+            Transform player)
+        {
+            var root = new GameObject($"Enemy_{kind}_{entityId}");
+            root.transform.position = worldPos;
+            IslandEnemyAgent agent = root.AddComponent<IslandEnemyAgent>();
+            agent.Initialize(entityId, kind, worldPos, encounter, player);
+            return agent;
+        }
+
+        private void Initialize(int entityId, IslandEnemyKind kind, Vector3 homePos, CombatEncounterController encounter, Transform player)
+        {
+            _entityId = entityId;
+            _kind = kind;
+            _homePosition = homePos;
+            _encounter = encounter;
+            _player = player;
+
+            switch (kind)
+            {
+                case IslandEnemyKind.Slime404:
+                    _maxHp = 260; _maxToughness = 50f; _moveSpeed = 3.6f; _aggroRadius = 18f;
+                    _attackRange = 2.6f; _attackRadius = 2.8f; _attackDamage = 55;
+                    _baseColor = new Color(0.86f, 0.26f, 0.66f, 1f);
+                    BuildVisual(PrimitiveType.Cube, new Vector3(0.95f, 0.75f, 0.95f), 0.45f);
+                    break;
+                case IslandEnemyKind.DriftDrone:
+                    _maxHp = 340; _maxToughness = 65f; _moveSpeed = 3.2f; _aggroRadius = 22f;
+                    _attackRange = 10.5f; _attackRadius = 2.4f; _attackDamage = 70;
+                    _baseColor = new Color(0.18f, 0.72f, 0.88f, 1f);
+                    BuildVisual(PrimitiveType.Sphere, new Vector3(0.85f, 0.85f, 0.85f), 1.55f);
+                    break;
+                default:
+                    _maxHp = 1350; _maxToughness = 150f; _moveSpeed = 3.4f; _aggroRadius = 22f;
+                    _attackRange = 4.5f; _attackRadius = 4.4f; _attackDamage = 115;
+                    _baseColor = new Color(0.68f, 0.18f, 0.26f, 1f);
+                    BuildVisual(PrimitiveType.Cube, new Vector3(1.25f, 2.1f, 1.25f), 1.1f);
+                    break;
+            }
+
+            _currentHp = _maxHp;
+            _currentToughness = _maxToughness;
+            _state = BossCombatState.IdleMove;
+            _stateDuration = 1.1f + (entityId % 3) * 0.25f;
+        }
+
+        private void BuildVisual(PrimitiveType shape, Vector3 scale, float yOffset)
+        {
+            GameObject body = GameObject.CreatePrimitive(shape);
+            body.name = "Body";
+            CombatVfxPrimitives.DestroyCollider(body);
+            body.transform.SetParent(transform, false);
+            body.transform.localPosition = new Vector3(0f, yOffset, 0f);
+            body.transform.localScale = scale;
+            _bodyRenderer = body.GetComponent<Renderer>();
+            _bodyMat = CombatVfxPrimitives.CreateUrpColorMaterial(_baseColor);
+            _bodyRenderer.sharedMaterial = _bodyMat;
+
+            GameObject ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            ring.name = "Telegraph";
+            CombatVfxPrimitives.DestroyCollider(ring);
+            ring.transform.SetParent(transform, false);
+            ring.transform.localPosition = new Vector3(0f, 0.04f, 0f);
+            _telegraphRenderer = ring.GetComponent<Renderer>();
+            _telegraphMat = CombatVfxPrimitives.CreateUrpTransparentMaterial(new Color(0.95f, 0.20f, 0.22f, 0.26f));
+            _telegraphRenderer.sharedMaterial = _telegraphMat;
+            _telegraphRenderer.enabled = false;
+
+            _markHalo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            _markHalo.name = "MarkHalo";
+            CombatVfxPrimitives.DestroyCollider(_markHalo);
+            _markHalo.transform.SetParent(transform, false);
+            _markHalo.transform.localPosition = new Vector3(0f, yOffset + scale.y * 0.7f + 0.35f, 0f);
+            _markHalo.transform.localScale = Vector3.one * 0.32f;
+            _markMat = CombatVfxPrimitives.CreateUrpColorMaterial(new Color(1.0f, 0.56f, 0.16f, 1f));
+            _markHalo.GetComponent<Renderer>().sharedMaterial = _markMat;
+            _markHalo.SetActive(false);
+        }
+
+        public bool ApplyDamage(int damage, float toughnessDamage, bool interruptGoldTelegraph)
+        {
+            if (!IsAlive) return false;
+            _currentHp = Mathf.Max(0, _currentHp - Mathf.Max(0, damage));
+            _hitFlashRemaining = 0.08f;
+
+            bool broke = false;
+            if (interruptGoldTelegraph && _state == BossCombatState.GoldChargeTelegraph)
+            {
+                EnterBreak(BossBreakKind.OverloadBreak, 4.0f);
+                broke = true;
+            }
+            else if (_state != BossCombatState.Broken && toughnessDamage > 0f)
+            {
+                _currentToughness = Mathf.Max(0f, _currentToughness - toughnessDamage);
+                if (_currentToughness <= 0.01f)
+                {
+                    EnterBreak(BossBreakKind.Stagger, 2.0f);
+                    broke = true;
+                }
+            }
+
+            if (_currentHp <= 0)
+            {
+                _state = BossCombatState.Defeated;
+                if (_telegraphRenderer != null) _telegraphRenderer.enabled = false;
+                UpdateMarkVisual(0);
+                CombatVfxPrimitives.SpawnExpandingRing(transform.position + Vector3.up * 0.4f, _baseColor, 0.4f, 3.6f, 0.32f);
+                Defeated?.Invoke(this);
+                gameObject.SetActive(false);
+            }
+
+            return broke;
+        }
+
+        public void PauseVisualForHitstop(float unscaledSeconds)
+            => _hitstopRemaining = Mathf.Max(_hitstopRemaining, unscaledSeconds);
+
+        public void UpdateMarkVisual(int activeStacks)
+        {
+            if (_markHalo == null) return;
+            _markHalo.SetActive(activeStacks > 0 && IsAlive);
+            if (activeStacks > 0)
+            {
+                float s = 0.25f + Mathf.Min(10, activeStacks) * 0.04f;
+                _markHalo.transform.localScale = Vector3.one * s;
+            }
+        }
+
+        public void ApplyPull(Vector3 pullCenter, float maxPullMeters)
+        {
+            if (!IsAlive || _kind == IslandEnemyKind.RuinElite) return;
+            Vector3 toCenter = pullCenter - transform.position;
+            toCenter.y = 0f;
+            float dist = toCenter.magnitude;
+            if (dist < 0.8f) return;
+            float step = Mathf.Min(maxPullMeters, dist - 0.7f);
+            transform.position += toCenter.normalized * step;
+        }
+
+        public void ApplySlow(float durationSeconds) => _slowRemaining = Mathf.Max(_slowRemaining, durationSeconds);
+
+        private void Update()
+        {
+            if (!IsAlive) return;
+            if (_encounter != null && _encounter.IsInputPausedForUi) return;
+            if (_hitFlashRemaining > 0f) _hitFlashRemaining = Mathf.Max(0f, _hitFlashRemaining - Time.unscaledDeltaTime);
+            if (_hitstopRemaining > 0f)
+            {
+                _hitstopRemaining = Mathf.Max(0f, _hitstopRemaining - Time.unscaledDeltaTime);
+                UpdateBodyColor();
+                return;
+            }
+
+            float dt = Time.deltaTime;
+            if (_slowRemaining > 0f) _slowRemaining = Mathf.Max(0f, _slowRemaining - dt);
+            TickAi(dt);
+            UpdateBodyColor();
+        }
+
+        private void TickAi(float dt)
+        {
+            if (_player == null) return;
+            float distToPlayer = CombatTargetRegistry.FlatDistance(transform.position, _player.position);
+            if (distToPlayer > _aggroRadius && _state == BossCombatState.IdleMove) return;
+
+            _stateTimer += dt;
+            if (_state == BossCombatState.Broken)
+            {
+                if (_stateTimer >= _stateDuration)
+                {
+                    _breakKind = BossBreakKind.None;
+                    _currentToughness = _maxToughness;
+                    SetState(BossCombatState.IdleMove, 1.2f);
+                }
+
+                return;
+            }
+
+            if (_state == BossCombatState.IdleMove)
+            {
+                Vector3 toPlayer = _player.position - transform.position;
+                toPlayer.y = 0f;
+                float speed = _slowRemaining > 0f ? _moveSpeed * 0.55f : _moveSpeed;
+                float stopDist = _kind == IslandEnemyKind.DriftDrone ? 7.5f : 2.1f;
+                if (toPlayer.magnitude > stopDist)
+                {
+                    Vector3 next = transform.position + toPlayer.normalized * (speed * dt);
+                    if (CombatTargetRegistry.FlatDistance(next, _homePosition) <= 18f) transform.position = next;
+                }
+
+                if (_stateTimer >= _stateDuration && distToPlayer <= _attackRange + 1.5f)
+                {
+                    bool eliteGold = _kind == IslandEnemyKind.RuinElite && (_patternIndex++ % 2 == 1);
+                    if (eliteGold) SetState(BossCombatState.GoldChargeTelegraph, 2.8f, 9.5f);
+                    else SetState(BossCombatState.RedSlamTelegraph, _kind == IslandEnemyKind.DriftDrone ? 0.9f : 0.75f, _attackRadius);
+                }
+            }
+            else if (_state == BossCombatState.RedSlamTelegraph || _state == BossCombatState.GoldChargeTelegraph)
+            {
+                if (_telegraphRenderer != null && _kind == IslandEnemyKind.DriftDrone)
+                {
+                    _telegraphRenderer.transform.position = _telegraphWorldCenter + Vector3.up * 0.04f;
+                }
+
+                if (_stateTimer >= _stateDuration)
+                {
+                    bool isGold = _state == BossCombatState.GoldChargeTelegraph;
+                    float radius = isGold ? 9.5f : _attackRadius;
+                    Vector3 impactCenter = _kind == IslandEnemyKind.DriftDrone ? _telegraphWorldCenter : transform.position;
+                    int dmg = isGold ? 190 : _attackDamage;
+                    CombatVfxPrimitives.SpawnExpandingRing(
+                        impactCenter + Vector3.up * 0.15f,
+                        isGold ? BossVisualPresenter.GoldAlertColor : BossVisualPresenter.RedAlertColor,
+                        0.5f, radius * 2f, 0.30f);
+                    if (_encounter != null) _encounter.ResolveEnemyHazard(++_nextAttackId, impactCenter, radius, isGold, dmg);
+                    SetState(BossCombatState.IdleMove, _kind == IslandEnemyKind.RuinElite ? 1.7f : 1.5f);
+                }
+            }
+        }
+
+        private void EnterBreak(BossBreakKind kind, float duration)
+        {
+            _breakKind = kind;
+            _currentToughness = 0f;
+            SetState(BossCombatState.Broken, duration);
+        }
+
+        private void SetState(BossCombatState next, float duration, float telegraphRadius = 0f)
+        {
+            _state = next;
+            _stateTimer = 0f;
+            _stateDuration = Mathf.Max(0.1f, duration);
+            if (_telegraphRenderer == null) return;
+
+            bool show = next == BossCombatState.RedSlamTelegraph || next == BossCombatState.GoldChargeTelegraph;
+            _telegraphRenderer.enabled = show;
+            if (show)
+            {
+                float r = Mathf.Max(1.5f, telegraphRadius);
+                _telegraphRenderer.transform.localScale = new Vector3(r * 2f, 0.02f, r * 2f);
+                if (_kind == IslandEnemyKind.DriftDrone && _player != null)
+                {
+                    _telegraphWorldCenter = _player.position;
+                    _telegraphRenderer.transform.position = _telegraphWorldCenter + Vector3.up * 0.04f;
+                }
+                else
+                {
+                    _telegraphWorldCenter = transform.position;
+                    _telegraphRenderer.transform.localPosition = new Vector3(0f, 0.04f, 0f);
+                }
+                Color c = next == BossCombatState.GoldChargeTelegraph
+                    ? new Color(1.0f, 0.80f, 0.12f, 0.24f)
+                    : new Color(0.95f, 0.20f, 0.22f, 0.26f);
+                SetMatColor(_telegraphMat, c);
+            }
+        }
+
+        private void UpdateBodyColor()
+        {
+            Color c = _baseColor;
+            if (_hitFlashRemaining > 0f) c = Color.white;
+            else if (_state == BossCombatState.GoldChargeTelegraph) c = new Color(0.85f, 0.56f, 0.10f, 1f);
+            else if (_state == BossCombatState.Broken) c = _breakKind == BossBreakKind.OverloadBreak ? BossVisualPresenter.BrokenColor : BossVisualPresenter.StaggerColor;
+            SetMatColor(_bodyMat, c);
+        }
+
+        private static void SetMatColor(Material mat, Color color)
+        {
+            if (mat == null) return;
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
+            else mat.color = color;
+        }
+
+        private void OnDestroy()
+        {
+            if (_bodyMat != null) Destroy(_bodyMat);
+            if (_telegraphMat != null) Destroy(_telegraphMat);
+            if (_markMat != null) Destroy(_markMat);
+        }
+    }
+}

@@ -78,7 +78,6 @@ namespace ContextIsles.Editor
             CombatEventBus eventBus = systems.AddComponent<CombatEventBus>();
             systems.AddComponent<DevSceneHotSwap>();
             CombatAudioCuePlayer audioCues = systems.AddComponent<CombatAudioCuePlayer>();
-            audioCues.ConfigureForEditor(eventBus);
 
             // Player root (public SOs only; local VRM overrides resolve automatically in Editor / LocalDev).
             GameObject player = new GameObject("PlayerRoot");
@@ -117,18 +116,33 @@ namespace ContextIsles.Editor
             // Encounter Controller + HUD wired cleanly via serialized fields.
             CombatEncounterController encounter = systems.AddComponent<CombatEncounterController>();
             encounter.ConfigureForEditor(eventBus, timeScale, mover, switcher, spawner, loco, orbitRig, boss);
+            audioCues.ConfigureForEditor(eventBus, encounter);
 
             CombatHudController hud = systems.AddComponent<CombatHudController>();
             hud.ConfigureForEditor(eventBus, encounter);
 
             EditorSceneManager.SaveScene(scene, CombatSandboxScenePath);
 
-            EditorBuildSettings.scenes = new[]
+            bool hasMainIsland = AssetDatabase.LoadAssetAtPath<SceneAsset>(M2MainIslandSetupTool.MainIslandScenePath) != null;
+            if (hasMainIsland)
             {
-                new EditorBuildSettingsScene(M0SceneSetupTool.PlaygroundScenePath, true),
-                new EditorBuildSettingsScene(CombatSandboxScenePath, true),
-                new EditorBuildSettingsScene(M0SceneSetupTool.CalibrationScenePath, true)
-            };
+                EditorBuildSettings.scenes = new[]
+                {
+                    new EditorBuildSettingsScene(M2MainIslandSetupTool.MainIslandScenePath, true),
+                    new EditorBuildSettingsScene(CombatSandboxScenePath, true),
+                    new EditorBuildSettingsScene(M0SceneSetupTool.PlaygroundScenePath, true),
+                    new EditorBuildSettingsScene(M0SceneSetupTool.CalibrationScenePath, true)
+                };
+            }
+            else
+            {
+                EditorBuildSettings.scenes = new[]
+                {
+                    new EditorBuildSettingsScene(M0SceneSetupTool.PlaygroundScenePath, true),
+                    new EditorBuildSettingsScene(CombatSandboxScenePath, true),
+                    new EditorBuildSettingsScene(M0SceneSetupTool.CalibrationScenePath, true)
+                };
+            }
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();

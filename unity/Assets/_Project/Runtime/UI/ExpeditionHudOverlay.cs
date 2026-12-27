@@ -1,0 +1,243 @@
+using System.Collections.Generic;
+using ContextIsles.Domain.Progression;
+using ContextIsles.Domain.Save;
+using ContextIsles.Runtime.Combat;
+using ContextIsles.Runtime.World;
+using UnityEngine;
+
+namespace ContextIsles.Runtime.UI
+{
+    /// <summary>
+    /// M2 MainIsland overlay: Objective Compass, persistent Crystals & active Prompt Mod chips,
+    /// world-space mob/elite HP bars, proximity [F] prompt, 3-Choice Prompt Mod modal, and Settlement Card.
+    /// </summary>
+    public sealed class ExpeditionHudOverlay : MonoBehaviour
+    {
+        [SerializeField] private MainIslandExpeditionController _expedition;
+        [SerializeField] private Transform _playerTransform;
+
+        private Texture2D _whiteTex;
+        private Font _cjkFont;
+        private Camera _mainCam;
+        private GUIStyle _titleStyle;
+        private GUIStyle _centerBold;
+        private GUIStyle _bodyStyle;
+        private GUIStyle _buttonStyle;
+
+#if UNITY_EDITOR
+        public void ConfigureForEditor(MainIslandExpeditionController expedition, Transform playerTransform)
+        {
+            _expedition = expedition;
+            _playerTransform = playerTransform;
+        }
+#endif
+
+        private void Awake()
+        {
+            _whiteTex = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            _whiteTex.SetPixel(0, 0, Color.white);
+            _whiteTex.Apply();
+            _cjkFont = Font.CreateDynamicFontFromOSFont(
+                new[] { "PingFang SC", "Hiragino Sans GB", "Heiti SC", "STHeiti", "Arial" }, 22);
+        }
+
+        private void OnDestroy()
+        {
+            if (_whiteTex != null) Destroy(_whiteTex);
+            if (_cjkFont != null) Destroy(_cjkFont);
+        }
+
+        private void OnGUI()
+        {
+            if (_expedition == null || _whiteTex == null) return;
+            EnsureStyles();
+
+            Matrix4x4 prev = GUI.matrix;
+            GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(Screen.width / 1920f, Screen.height / 1080f, 1f));
+
+            DrawTopStatusAndCompass();
+            DrawActiveModsStrip();
+            DrawEnemyWorldBars();
+            DrawInteractPrompt();
+
+            if (_expedition.IsModDraftOpen) DrawModDraftModal();
+            else if (_expedition.IsSettlementOpen) DrawSettlementModal();
+
+            GUI.matrix = prev;
+        }
+
+        private void DrawTopStatusAndCompass()
+        {
+            SaveData save = _expedition.SaveData;
+            ExpeditionRunState run = _expedition.RunState;
+
+            // Top-right persistent profile pill.
+            DrawBox(new Rect(1520f, 18f, 380f, 74f), new Color(0.06f, 0.08f, 0.13f, 0.80f));
+            string bridgeTag = save.BridgeRepaired ? "断桥已修复" : "断桥待修复";
+            GUI.Label(new Rect(1536f, 24f, 350f, 28f), $"算力结晶: {save.TotalCrystals}   通关: {save.TotalClears} 次", _bodyStyle);
+            GUI.Label(new Rect(1536f, 54f, 350f, 28f), $"世界状态: {bridgeTag}   本局结晶: +{run.RawCrystals}", _bodyStyle);
+
+            // Top-center objective compass (hidden while Boss HP bar occupies top-center).
+            if (_expedition.BossEngaged) return;
+
+            string objective = _expedition.GetCurrentObjectiveText(out Vector3 targetPos);
+            string distSuffix = _playerTransform != null
+                ? $"  ({Vector3.Distance(_playerTransform.position, targetPos):F0}m)"
+                : string.Empty;
+            string phaseTag = run.Phase == ExpeditionPhase.TideActive ? "【算力潮汐】" : "【日常营地】";
+
+            DrawBox(new Rect(520f, 18f, 880f, 52f), new Color(0.06f, 0.09f, 0.16f, 0.84f));
+            GUI.Label(new Rect(532f, 26f, 856f, 36f), $"{phaseTag} {objective}{distSuffix}", _centerBold);
+        }
+
+        private void DrawActiveModsStrip()
+        {
+            IReadOnlyList<PromptModDefinition> mods = _expedition.RunState.Mods.ActiveMods;
+            if (mods.Count == 0) return;
+
+            float x = 20f;
+            float y = 210f;
+            DrawBox(new Rect(x, y, 336f, 36f + mods.Count * 30f), new Color(0.06f, 0.08f, 0.14f, 0.78f));
+            GUI.Label(new Rect(x + 12f, y + 6f, 312f, 26f), $"已装配提示词插件 ({mods.Count})", _bodyStyle);
+            for (int i = 0; i < mods.Count; i++)
+            {
+                GUI.Label(new Rect(x + 14f, y + 34f + i * 30f, 310f, 26f), $"• {mods[i].DisplayName} ({mods[i].ArchetypeLabel})", _bodyStyle);
+            }
+        }
+
+        private void DrawEnemyWorldBars()
+        {
+            if (_mainCam == null) _mainCam = Camera.main;
+            if (_mainCam == null) return;
+
+            IReadOnlyList<IslandEnemyAgent> enemies = _expedition.ActiveEnemies;
+            for (int i = 0; i < enemies.Count; i++)
+            {
+                IslandEnemyAgent e = enemies[i];
+                if (e == null || !e.IsAlive) continue;
+                Vector3 worldPos = e.Position + Vector3.up * (e.AimHeight + 0.85f);
+                Vector3 sp = _mainCam.WorldToScreenPoint(worldPos);
+                if (sp.z <= 0f || sp.z > 45f) continue;
+
+                float vx = (sp.x / Screen.width) * 1920f;
+                float vy = ((Screen.height - sp.y) / Screen.height) * 1080f;
+                float w = e.IsElite ? 170f : 110f;
+                DrawBox(new Rect(vx - w * 0.5f, vy - 12f, w, 12f), new Color(0.08f, 0.10f, 0.15f, 0.85f));
+                float frac = e.MaxHp > 0 ? Mathf.Clamp01((float)e.CurrentHp / e.MaxHp) : 0f;
+                Color barCol = e.IsInGoldTelegraph
+                    ? new Color(1.0f, 0.84f, 0.18f, 1f)
+                    : (e.IsElite ? new Color(0.95f, 0.34f, 0.24f, 1f) : new Color(0.90f, 0.30f, 0.62f, 1f));
+                DrawBox(new Rect(vx - w * 0.5f + 1f, vy - 11f, (w - 2f) * frac, 10f), barCol);
+                if (e.IsElite) GUI.Label(new Rect(vx - 110f, vy - 38f, 220f, 24f), e.IsInGoldTelegraph ? "★ 金光蓄力 — 按 R 打断!" : e.DisplayName, _centerBold);
+            }
+        }
+
+        private void DrawInteractPrompt()
+        {
+            if (_expedition.IsModDraftOpen || _expedition.IsSettlementOpen) return;
+            IslandWorldInteractable nearby = _expedition.NearbyInteractable;
+            if (nearby == null) return;
+
+            DrawBox(new Rect(690f, 825f, 540f, 48f), new Color(0.08f, 0.14f, 0.24f, 0.90f));
+            GUI.Label(new Rect(700f, 833f, 520f, 34f), nearby.PromptLabel, _centerBold);
+        }
+
+        private void DrawModDraftModal()
+        {
+            DrawBox(new Rect(0f, 0f, 1920f, 1080f), new Color(0.02f, 0.04f, 0.08f, 0.72f));
+            GUI.Label(new Rect(360f, 150f, 1200f, 50f), "提示词插件三选一（点击卡片 或 按键盘 1 / 2 / 3）", _titleStyle);
+
+            IReadOnlyList<PromptModDefinition> choices = _expedition.PendingModChoices;
+            float cardW = 420f;
+            float cardH = 420f;
+            float gap = 45f;
+            float totalW = choices.Count * cardW + Mathf.Max(0, choices.Count - 1) * gap;
+            float startX = (1920f - totalW) * 0.5f;
+            float y = 240f;
+
+            for (int i = 0; i < choices.Count; i++)
+            {
+                PromptModDefinition mod = choices[i];
+                float x = startX + i * (cardW + gap);
+                Color accent = GetArchetypeColor(mod.Archetype);
+
+                DrawBox(new Rect(x, y, cardW, cardH), new Color(0.08f, 0.11f, 0.18f, 0.96f));
+                DrawBox(new Rect(x, y, cardW, 10f), accent);
+                GUI.Label(new Rect(x + 24f, y + 28f, cardW - 48f, 32f), $"[{i + 1}] {mod.ArchetypeLabel}", _bodyStyle);
+                GUI.Label(new Rect(x + 24f, y + 68f, cardW - 48f, 44f), mod.DisplayName, _titleStyle);
+                GUI.Label(new Rect(x + 24f, y + 135f, cardW - 48f, 180f), mod.Description, _bodyStyle);
+
+                if (GUI.Button(new Rect(x + 50f, y + 340f, cardW - 100f, 54f), $"选择 [{i + 1}]", _buttonStyle))
+                {
+                    _expedition.SelectPromptMod(i);
+                    return;
+                }
+            }
+        }
+
+        private void DrawSettlementModal()
+        {
+            ExpeditionSettlement s = _expedition.RunState.LastSettlement;
+            if (s == null) return;
+
+            DrawBox(new Rect(0f, 0f, 1920f, 1080f), new Color(0.02f, 0.04f, 0.08f, 0.78f));
+            Rect panel = new Rect(560f, 200f, 800f, 620f);
+            DrawBox(panel, new Color(0.08f, 0.11f, 0.18f, 0.97f));
+
+            string header = s.Outcome == ExpeditionOutcome.Victory
+                ? "★ 出征凯旋 · 算力潮汐已平息！"
+                : (s.Outcome == ExpeditionOutcome.Defeat ? "出征受挫 · 保留 50% 算力结晶" : "已提前撤离 · 未保留局内结晶");
+            Color accent = s.Outcome == ExpeditionOutcome.Victory ? new Color(1.0f, 0.84f, 0.22f, 1f) : new Color(0.32f, 0.72f, 0.96f, 1f);
+            DrawBox(new Rect(panel.x, panel.y, panel.width, 10f), accent);
+            GUI.Label(new Rect(panel.x + 30f, panel.y + 34f, panel.width - 60f, 48f), header, _titleStyle);
+
+            string worldUnlock = string.Empty;
+            if (s.UnlockedBridge) worldUnlock += "• 永久变化：数据废墟断桥已修复为营地直达捷径！\n";
+            if (s.UnlockedBossMonument) worldUnlock += "• 永久变化：营地立起发光「OOM 晶体纪念碑」！\n";
+            if (string.IsNullOrEmpty(worldUnlock)) worldUnlock = "• 本局无新增世界建筑变化（击败废墟精英即可永久修桥）\n";
+
+            string stats =
+                $"本局用时：{s.ElapsedSeconds:F1} 秒\n" +
+                $"最高单段伤害：{s.MaxSingleHit}\n" +
+                $"黄金接力次数：{s.GoldenHandoffCount}   |   极限闪避：{s.PerfectDodgeCount}\n" +
+                $"装配提示词插件：{s.ActiveModCount} 件\n" +
+                $"本次结算算力结晶：+{s.AwardedCrystals}（累计持有：{_expedition.SaveData.TotalCrystals}）\n\n" +
+                worldUnlock;
+            GUI.Label(new Rect(panel.x + 60f, panel.y + 110f, panel.width - 120f, 370f), stats, _bodyStyle);
+
+            if (GUI.Button(new Rect(panel.x + 210f, panel.y + 520f, 380f, 62f), "返回营地 [Enter / 点击]", _buttonStyle))
+            {
+                _expedition.ConfirmSettlementAndReturnToCamp();
+            }
+        }
+
+        private static Color GetArchetypeColor(PromptModArchetype archetype)
+        {
+            switch (archetype)
+            {
+                case PromptModArchetype.RapidRefactor: return new Color(1.0f, 0.62f, 0.18f, 1f);
+                case PromptModArchetype.AbyssalWhale: return new Color(0.20f, 0.66f, 1.0f, 1f);
+                default: return new Color(0.26f, 0.88f, 0.78f, 1f);
+            }
+        }
+
+        private void DrawBox(Rect rect, Color color)
+        {
+            Color prev = GUI.color;
+            GUI.color = color;
+            GUI.DrawTexture(rect, _whiteTex);
+            GUI.color = prev;
+        }
+
+        private void EnsureStyles()
+        {
+            if (_titleStyle != null) return;
+            _titleStyle = new GUIStyle(GUI.skin.label) { font = _cjkFont, fontSize = 30, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+            _titleStyle.normal.textColor = Color.white;
+            _centerBold = new GUIStyle(_titleStyle) { fontSize = 21 };
+            _bodyStyle = new GUIStyle(GUI.skin.label) { font = _cjkFont, fontSize = 20, wordWrap = true };
+            _bodyStyle.normal.textColor = new Color(0.92f, 0.95f, 1f, 1f);
+            _buttonStyle = new GUIStyle(GUI.skin.button) { font = _cjkFont, fontSize = 22, fontStyle = FontStyle.Bold };
+        }
+    }
+}

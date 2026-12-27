@@ -5,15 +5,13 @@ using UnityEngine;
 namespace ContextIsles.Runtime.Combat
 {
     /// <summary>
-    /// M1 prototype Boss "OOM Construct": Red Slam, Gold Charge (2.5s / 2.8s toggle), Blink Reposition,
-    /// plus regular Toughness break. Every hazard keeps at least two valid answers (docs/01 §七).
-    /// Presentation lives in <see cref="BossVisualPresenter"/>.
+    /// M1/M2 Boss "OOM Construct" implementing <see cref="ICombatTarget"/>:
+    /// Red Slam (gap-close opener), Gold Charge (2.8s default / 2.5s F8 challenge), player-relative Blink,
+    /// and two-tier break (Stagger 2.5s/1.25x vs Gold Interrupt OverloadBreak 5.0s/1.55x).
     /// </summary>
-    public sealed class BossHallucinationController : MonoBehaviour
+    public sealed class BossHallucinationController : MonoBehaviour, ICombatTarget
     {
         public const int BossEntityId = 1001;
-
-        private static readonly float[] BlinkAngleCandidates = { 0f, 50f, -50f, 100f, -100f, 150f, -150f };
 
         [Header("References")]
         [SerializeField] private CombatEventBus _eventBus;
@@ -34,9 +32,10 @@ namespace ContextIsles.Runtime.Combat
         [SerializeField] private float _staggerBreakDurationSeconds = CombatBalanceDefaults.BossStaggerBreakDurationSeconds;
         [SerializeField] private float _overloadBreakDurationSeconds = CombatBalanceDefaults.BossOverloadBreakDurationSeconds;
 
-        [Header("Blink")]
+        [Header("Arena & Blink")]
         [SerializeField] private float _blinkDistance = 13f;
         [SerializeField] private float _arenaHalfExtent = 18.5f;
+        [SerializeField] private Vector3 _arenaCenter;
 
         private BossCombatState _state = BossCombatState.IdleMove;
         private BossBreakKind _breakKind = BossBreakKind.None;
@@ -48,9 +47,20 @@ namespace ContextIsles.Runtime.Combat
         private int _nextAttackInstanceId = 1;
         private float _hitFlashRemaining;
         private float _localHitstopRemaining;
+        private float _slowRemaining;
         private bool _aiPausedForTest;
         private Vector3 _spawnPosition;
         private BossVisualPresenter _visuals;
+
+        public int EntityId => BossEntityId;
+        public string DisplayName => "死循环哨卫 · OOM 构造体";
+        public bool IsAlive => gameObject.activeInHierarchy && _state != BossCombatState.Defeated;
+        public bool IsBoss => true;
+        public bool IsElite => false;
+        public Vector3 Position => transform.position;
+        public float BodyRadius => 1.0f;
+        public float AimHeight => 1.85f;
+        public Transform TargetTransform => transform;
 
         public BossCombatState CurrentState => _state;
         public BossBreakKind CurrentBreakKind => _state == BossCombatState.Broken ? _breakKind : BossBreakKind.None;
@@ -88,6 +98,13 @@ namespace ContextIsles.Runtime.Combat
             _orbitRing = orbitRing;
             _markPips = markPips ?? Array.Empty<Transform>();
         }
+
+        public void ConfigureArenaForEditor(Vector3 arenaCenter, float halfExtent, float blinkDistance = 11.5f)
+        {
+            _arenaCenter = arenaCenter;
+            _arenaHalfExtent = halfExtent;
+            _blinkDistance = blinkDistance;
+        }
 #endif
 
         private void Awake()
@@ -111,6 +128,7 @@ namespace ContextIsles.Runtime.Combat
             _attackPatternIndex = 0;
             _hitFlashRemaining = 0f;
             _localHitstopRemaining = 0f;
+            _slowRemaining = 0f;
             EnterState(BossCombatState.IdleMove, 1.1f);
             UpdateMarkVisual(0);
             PublishTelemetry();
@@ -151,14 +169,17 @@ namespace ContextIsles.Runtime.Combat
         }
 
         public void PauseVisualForHitstop(float unscaledSeconds)
-        {
-            _localHitstopRemaining = Mathf.Max(_localHitstopRemaining, unscaledSeconds);
-        }
+            => _localHitstopRemaining = Mathf.Max(_localHitstopRemaining, unscaledSeconds);
 
         public void UpdateMarkVisual(int activeStacks)
         {
             if (_visuals != null) _visuals.UpdateMarkPips(activeStacks);
         }
+
+        public void ApplyPull(Vector3 pullCenter, float maxPullMeters) { /* Bosses resist vortex pull. */ }
+
+        public void ApplySlow(float durationSeconds)
+            => _slowRemaining = Mathf.Max(_slowRemaining, durationSeconds);
 
         public bool ApplyDamage(int damage, float toughnessDamage, bool interruptGoldTelegraph)
         {
@@ -208,6 +229,7 @@ namespace ContextIsles.Runtime.Combat
             }
 
             float dt = Time.deltaTime;
+            if (_slowRemaining > 0f) _slowRemaining = Mathf.Max(0f, _slowRemaining - dt);
             _visuals.Spin(_state, dt);
             if (!_aiPausedForTest && _state != BossCombatState.Defeated) TickStateMachine(dt);
 
@@ -262,7 +284,8 @@ namespace ContextIsles.Runtime.Combat
             if (_playerTransform == null) return;
             Vector3 toPlayer = _playerTransform.position - transform.position;
             toPlayer.y = 0f;
-            if (toPlayer.magnitude > 3.8f) transform.position += toPlayer.normalized * (_chaseSpeed * dt);
+            float speed = _slowRemaining > 0f ? _chaseSpeed * 0.72f : _chaseSpeed;
+            if (toPlayer.magnitude > 3.8f) transform.position += toPlayer.normalized * (speed * dt);
         }
 
         private void ResolveAttack(float radius, bool isGold, Color vfxColor, float vfxSeconds)
@@ -276,17 +299,16 @@ namespace ContextIsles.Runtime.Combat
         {
             int step = _attackPatternIndex % 3;
             _attackPatternIndex++;
-            float distToPlayer = FlatDistanceToPlayer();
+            float dist = _playerTransform != null ? BossArenaNavigation.FlatDistance(transform.position, _playerTransform.position) : 0f;
 
             if (step == 0)
             {
-                // Distance-aware opener: gap-close before Red Slam so ranged stationary players must dodge or move.
-                if (distToPlayer > _redSlamRadius + 1.0f) PerformGapCloseBlink(3.2f);
+                if (dist > _redSlamRadius + 1.0f) PerformGapCloseBlink(3.2f);
                 EnterState(BossCombatState.RedSlamTelegraph, _redTelegraphSeconds);
             }
             else if (step == 1)
             {
-                if (distToPlayer > _goldBlastRadius - 0.5f) PerformGapCloseBlink(9.0f);
+                if (dist > _goldBlastRadius - 0.5f) PerformGapCloseBlink(9.0f);
                 EnterState(BossCombatState.GoldChargeTelegraph, _goldTelegraphSeconds);
             }
             else
@@ -295,69 +317,21 @@ namespace ContextIsles.Runtime.Combat
             }
         }
 
-        private float FlatDistanceToPlayer()
-        {
-            if (_playerTransform == null) return 0f;
-            Vector3 delta = _playerTransform.position - transform.position;
-            delta.y = 0f;
-            return delta.magnitude;
-        }
-
         private void PerformGapCloseBlink(float standOffMeters)
         {
             if (_playerTransform == null) return;
             CombatVfxPrimitives.SpawnExpandingRing(transform.position + Vector3.up, BossVisualPresenter.BaseCoreColor, 0.5f, 3.2f, 0.24f);
-
-            Vector3 player = _playerTransform.position;
-            player.y = 0f;
-            Vector3 towardBoss = transform.position - player;
-            towardBoss.y = 0f;
-            Vector3 dir = towardBoss.sqrMagnitude > 0.01f ? towardBoss.normalized : Vector3.forward;
-
-            Vector3 landing = player + dir * standOffMeters;
-            landing.x = Mathf.Clamp(landing.x, -_arenaHalfExtent, _arenaHalfExtent);
-            landing.z = Mathf.Clamp(landing.z, -_arenaHalfExtent, _arenaHalfExtent);
-            landing.y = 0f;
-            transform.position = landing;
-
+            transform.position = BossArenaNavigation.ComputeGapClosePosition(
+                transform.position, _playerTransform.position, _arenaCenter, standOffMeters, _arenaHalfExtent);
             CombatVfxPrimitives.SpawnExpandingRing(transform.position + Vector3.up, BossVisualPresenter.RedAlertColor, 0.5f, 3.2f, 0.24f);
         }
 
-        /// <summary>
-        /// Repositions relative to the PLAYER (not the world origin): tries the direction away from the player first,
-        /// then fans out, clamped to the arena, keeping the candidate that ends up farthest from the player.
-        /// </summary>
         private void PerformBlinkReposition()
         {
             CombatVfxPrimitives.SpawnExpandingRing(transform.position + Vector3.up, BossVisualPresenter.BaseCoreColor, 0.5f, 3.5f, 0.25f);
-
-            Vector3 player = _playerTransform != null ? _playerTransform.position : Vector3.zero;
-            player.y = 0f;
-            Vector3 away = transform.position - player;
-            away.y = 0f;
-            Vector3 baseDir = away.sqrMagnitude > 0.25f ? away.normalized : Vector3.forward;
-
-            Vector3 best = transform.position;
-            float bestDist = -1f;
-            for (int i = 0; i < BlinkAngleCandidates.Length; i++)
-            {
-                Vector3 dir = Quaternion.Euler(0f, BlinkAngleCandidates[i], 0f) * baseDir;
-                Vector3 candidate = player + dir * _blinkDistance;
-                candidate.x = Mathf.Clamp(candidate.x, -_arenaHalfExtent, _arenaHalfExtent);
-                candidate.z = Mathf.Clamp(candidate.z, -_arenaHalfExtent, _arenaHalfExtent);
-                candidate.y = 0f;
-
-                float d = Vector3.Distance(candidate, player);
-                if (d > bestDist + 0.01f)
-                {
-                    best = candidate;
-                    bestDist = d;
-                }
-
-                if (d >= _blinkDistance - 0.01f) break;
-            }
-
-            transform.position = best;
+            Vector3 playerPos = _playerTransform != null ? _playerTransform.position : _arenaCenter;
+            transform.position = BossArenaNavigation.ComputeEscapeBlinkPosition(
+                transform.position, playerPos, _arenaCenter, _blinkDistance, _arenaHalfExtent);
             CombatVfxPrimitives.SpawnExpandingRing(transform.position + Vector3.up, BossVisualPresenter.BaseCoreColor, 0.5f, 3.5f, 0.25f);
         }
 

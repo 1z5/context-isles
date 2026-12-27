@@ -16,6 +16,9 @@ namespace ContextIsles.Runtime.Characters
 
         private CharacterAvatarSpawner _spawner;
         private CharacterController _controller;
+        private bool _inputPaused;
+
+        public void SetInputPaused(bool paused) => _inputPaused = paused;
 
         public int CurrentIndex => _currentIndex;
         public int PartyCount => _partyMembers != null ? _partyMembers.Length : 0;
@@ -42,6 +45,7 @@ namespace ContextIsles.Runtime.Characters
 
         private void Update()
         {
+            if (_inputPaused) return;
             Keyboard kb = Keyboard.current;
             if (kb == null || _partyMembers == null || _partyMembers.Length < 2)
             {

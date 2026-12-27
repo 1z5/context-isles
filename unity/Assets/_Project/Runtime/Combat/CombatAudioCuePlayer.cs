@@ -15,6 +15,7 @@ namespace ContextIsles.Runtime.Combat
         private const int SampleRate = 22050;
 
         [SerializeField] private CombatEventBus _eventBus;
+        [SerializeField] private CombatEncounterController _encounter;
 
         private AudioSource _source;
         private AudioClip _goldenWindowClip;
@@ -28,7 +29,11 @@ namespace ContextIsles.Runtime.Combat
         private BossCombatState _lastBossState = BossCombatState.IdleMove;
 
 #if UNITY_EDITOR
-        public void ConfigureForEditor(CombatEventBus eventBus) => _eventBus = eventBus;
+        public void ConfigureForEditor(CombatEventBus eventBus, CombatEncounterController encounter = null)
+        {
+            _eventBus = eventBus;
+            _encounter = encounter;
+        }
 #endif
 
         private void Awake()
@@ -83,7 +88,10 @@ namespace ContextIsles.Runtime.Combat
                 return;
             }
 
-            if (payload.Type == PayloadType.ChargeOrb && payload.IsInGoldenWindow() && _lastGoldenChimePayloadId != payload.Id)
+            bool inGolden = _encounter != null && _encounter.Mods != null
+                ? payload.IsInGoldenWindow(_encounter.Mods.GoldenWindowMin, _encounter.Mods.GoldenWindowMax)
+                : payload.IsInGoldenWindow();
+            if (payload.Type == PayloadType.ChargeOrb && inGolden && _lastGoldenChimePayloadId != payload.Id)
             {
                 _lastGoldenChimePayloadId = payload.Id;
                 Play(_goldenWindowClip, 0.85f);

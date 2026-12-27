@@ -5,8 +5,8 @@ using UnityEngine;
 namespace ContextIsles.Runtime.Combat
 {
     /// <summary>
-    /// Clean URP-safe procedural VFX primitives for M1 combat feedback (zero missing shaders,
-    /// automatic Material disposal on destroy).
+    /// Clean URP-safe procedural VFX primitives for M1/M2 combat feedback (zero missing shaders,
+    /// immediate collider disable on creation, automatic Material disposal on destroy).
     /// </summary>
     public static class CombatVfxPrimitives
     {
@@ -68,13 +68,26 @@ namespace ContextIsles.Runtime.Combat
             fx.Init(mat, start, end, duration);
         }
 
-        public static ChargeOrbVisual SpawnChargeOrb(Vector3 pos, ContextPayload payload)
+        public static ChargeOrbVisual SpawnChargeOrb(
+            Vector3 pos,
+            ContextPayload payload,
+            float goldenMin = CombatBalanceDefaults.GoldenWindowMin,
+            float goldenMax = CombatBalanceDefaults.GoldenWindowMax)
         {
             GameObject root = new GameObject($"ChargeOrb_{payload.Id}");
             root.transform.position = pos;
             ChargeOrbVisual orb = root.AddComponent<ChargeOrbVisual>();
-            orb.Initialize(payload);
+            orb.Initialize(payload, goldenMin, goldenMax);
             return orb;
+        }
+
+        public static FieldZoneVisual SpawnFieldZone(Vector3 pos, ContextPayload payload, float radius)
+        {
+            GameObject root = new GameObject($"FieldZone_{payload.Id}");
+            root.transform.position = pos;
+            FieldZoneVisual zone = root.AddComponent<FieldZoneVisual>();
+            zone.Initialize(payload, radius);
+            return zone;
         }
 
         public static HomingMissileVisual SpawnHomingMissile(Vector3 startPos, Transform target, int damage, float arcSign, Action<int, Vector3> onImpact)
@@ -99,7 +112,6 @@ namespace ContextIsles.Runtime.Combat
             Collider col = go.GetComponent<Collider>();
             if (col != null)
             {
-                // Disable immediately so same-frame LateUpdate camera/cover casts never hit a doomed primitive collider.
                 col.enabled = false;
                 if (Application.isPlaying) UnityEngine.Object.Destroy(col);
                 else UnityEngine.Object.DestroyImmediate(col);
@@ -128,10 +140,7 @@ namespace ContextIsles.Runtime.Combat
             _elapsed += Time.unscaledDeltaTime;
             float t = Mathf.Clamp01(_elapsed / _duration);
             transform.localScale = Vector3.Lerp(_startScale, _endScale, t);
-            if (_elapsed >= _duration)
-            {
-                Destroy(gameObject);
-            }
+            if (_elapsed >= _duration) Destroy(gameObject);
         }
 
         private void OnDestroy()
@@ -143,6 +152,8 @@ namespace ContextIsles.Runtime.Combat
     public sealed class ChargeOrbVisual : MonoBehaviour
     {
         private ContextPayload _payload;
+        private float _goldenMin = CombatBalanceDefaults.GoldenWindowMin;
+        private float _goldenMax = CombatBalanceDefaults.GoldenWindowMax;
         private Transform _core;
         private Transform _ring;
         private Material _coreMat;
@@ -150,11 +161,16 @@ namespace ContextIsles.Runtime.Combat
 
         private static readonly Color WaterBlue = new Color(0.20f, 0.68f, 1.0f, 1f);
         private static readonly Color GoldenGlow = new Color(1.0f, 0.84f, 0.22f, 1f);
-        private static readonly Color OverMature = new Color(0.55f, 0.88f, 1.0f, 1f);
+        private static readonly Color OverMature = new Color(0.55f, 0.88f, 1f, 1f);
 
-        public void Initialize(ContextPayload payload)
+        public void Initialize(
+            ContextPayload payload,
+            float goldenMin = CombatBalanceDefaults.GoldenWindowMin,
+            float goldenMax = CombatBalanceDefaults.GoldenWindowMax)
         {
             _payload = payload;
+            _goldenMin = goldenMin;
+            _goldenMax = goldenMax;
 
             GameObject coreGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             coreGo.name = "OrbCore";
@@ -183,7 +199,7 @@ namespace ContextIsles.Runtime.Combat
             }
 
             float m = Mathf.Clamp01(_payload.Maturity);
-            bool inGolden = _payload.IsInGoldenWindow();
+            bool inGolden = _payload.IsInGoldenWindow(_goldenMin, _goldenMax);
             float coreScale = Mathf.Lerp(0.45f, 1.35f, m);
             _core.localScale = Vector3.one * coreScale;
             _core.Rotate(0f, 140f * Time.deltaTime, 0f);
@@ -191,7 +207,7 @@ namespace ContextIsles.Runtime.Combat
             float ringScale = Mathf.Lerp(2.8f, 0.9f, m);
             _ring.localScale = new Vector3(ringScale, 0.03f, ringScale);
 
-            Color activeColor = inGolden ? GoldenGlow : (m > 0.9f ? OverMature : WaterBlue);
+            Color activeColor = inGolden ? GoldenGlow : (m > _goldenMax ? OverMature : WaterBlue);
             SetMatColor(_coreMat, activeColor);
             SetMatColor(_ringMat, inGolden ? GoldenGlow : WaterBlue);
         }
@@ -207,6 +223,55 @@ namespace ContextIsles.Runtime.Combat
         {
             if (_coreMat != null) Destroy(_coreMat);
             if (_ringMat != null) Destroy(_ringMat);
+        }
+    }
+
+    public sealed class FieldZoneVisual : MonoBehaviour
+    {
+        private ContextPayload _payload;
+        private Material _fillMat;
+        private Material _rimMat;
+
+        public void Initialize(ContextPayload payload, float radius)
+        {
+            _payload = payload;
+            float r = Mathf.Max(1.5f, radius);
+
+            GameObject disc = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            disc.name = "ZoneDisc";
+            CombatVfxPrimitives.DestroyCollider(disc);
+            disc.transform.SetParent(transform, false);
+            disc.transform.localPosition = new Vector3(0f, 0.04f, 0f);
+            disc.transform.localScale = new Vector3(r * 2f, 0.02f, r * 2f);
+            _fillMat = CombatVfxPrimitives.CreateUrpTransparentMaterial(new Color(0.16f, 0.68f, 1.0f, 0.22f));
+            disc.GetComponent<Renderer>().sharedMaterial = _fillMat;
+
+            var rimGo = new GameObject("ZoneBorder");
+            rimGo.transform.SetParent(transform, false);
+            LineRenderer lr = rimGo.AddComponent<LineRenderer>();
+            lr.useWorldSpace = false;
+            lr.loop = true;
+            lr.positionCount = 40;
+            lr.startWidth = 0.16f;
+            lr.endWidth = 0.16f;
+            _rimMat = CombatVfxPrimitives.CreateUrpColorMaterial(new Color(0.30f, 0.86f, 1.0f, 1f));
+            lr.sharedMaterial = _rimMat;
+            for (int i = 0; i < 40; i++)
+            {
+                float rad = (i / 40f) * Mathf.PI * 2f;
+                lr.SetPosition(i, new Vector3(Mathf.Cos(rad) * r, 0.09f, Mathf.Sin(rad) * r));
+            }
+        }
+
+        private void Update()
+        {
+            if (_payload == null || !_payload.IsActive) Destroy(gameObject);
+        }
+
+        private void OnDestroy()
+        {
+            if (_fillMat != null) Destroy(_fillMat);
+            if (_rimMat != null) Destroy(_rimMat);
         }
     }
 
@@ -252,8 +317,7 @@ namespace ContextIsles.Runtime.Combat
 
             Vector3 aimPoint = _target.position + Vector3.up * 1.4f;
             Vector3 toTarget = aimPoint - transform.position;
-            float dist = toTarget.magnitude;
-            if (dist < 0.9f)
+            if (toTarget.magnitude < 0.9f)
             {
                 Action<int, Vector3> impact = _onImpact;
                 _onImpact = null;

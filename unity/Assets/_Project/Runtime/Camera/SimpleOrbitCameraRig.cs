@@ -38,12 +38,14 @@ namespace ContextIsles.Runtime.CameraRig
         private bool _cursorLocked;
         private bool _externalOrbitEnabled;
         private bool _isTargetLocked;
+        private bool _isUiPaused;
         private float _shakeAmplitude;
         private float _shakeRemainingUnscaled;
 
-        public bool IsTargetLocked => _isTargetLocked && _lockOnCandidate != null;
+        public bool IsTargetLocked => _isTargetLocked && _lockOnCandidate != null && _lockOnCandidate.gameObject.activeInHierarchy;
         public bool IsCursorLocked => Cursor.lockState == CursorLockMode.Locked;
-        public bool RequiresClickToRelock => _lockCursorOnStart && !Application.isBatchMode && Cursor.lockState != CursorLockMode.Locked;
+        public bool RequiresClickToRelock => !_isUiPaused && _lockCursorOnStart && !Application.isBatchMode && Cursor.lockState != CursorLockMode.Locked;
+        public bool IsUiPaused { get => _isUiPaused; set => _isUiPaused = value; }
         public bool ScreenShakeEnabled
         {
             get => _enableScreenShake;
@@ -51,6 +53,17 @@ namespace ContextIsles.Runtime.CameraRig
         }
 
         public void LockCursor() => SetCursorLock(true);
+        public void UnlockCursor() => SetCursorLock(false);
+
+        public void SetLockOnCandidate(Transform candidate)
+        {
+            if (_lockOnCandidate == candidate) return;
+            _lockOnCandidate = candidate;
+            if (_lockOnCandidate == null || !_lockOnCandidate.gameObject.activeInHierarchy)
+            {
+                _isTargetLocked = false;
+            }
+        }
 
         public void TriggerShake(float amplitude, float durationUnscaled)
         {
@@ -116,7 +129,7 @@ namespace ContextIsles.Runtime.CameraRig
                 return;
             }
 
-            if (!_externalOrbitEnabled)
+            if (!_externalOrbitEnabled && !_isUiPaused)
             {
                 HandleCursorToggle();
                 HandleLockOnToggle();
@@ -124,7 +137,7 @@ namespace ContextIsles.Runtime.CameraRig
             }
 
             Vector3 pivot = _target.position + _pivotOffset;
-            if (!_externalOrbitEnabled && _isTargetLocked && _lockOnCandidate != null)
+            if (!_externalOrbitEnabled && IsTargetLocked)
             {
                 Vector3 toLock = _lockOnCandidate.position - _target.position;
                 toLock.y = 0f;
@@ -168,7 +181,7 @@ namespace ContextIsles.Runtime.CameraRig
             }
 
             transform.position = pivot + rayDir * _currentDistance + shakeOffset;
-            Vector3 lookPoint = (_isTargetLocked && _lockOnCandidate != null)
+            Vector3 lookPoint = IsTargetLocked
                 ? Vector3.Lerp(pivot, _lockOnCandidate.position + Vector3.up * 1.1f, 0.35f)
                 : pivot;
             transform.LookAt(lookPoint);

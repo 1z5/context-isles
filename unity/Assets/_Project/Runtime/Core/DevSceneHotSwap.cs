@@ -54,9 +54,10 @@ namespace ContextIsles.Runtime.Core
             if (kb != null && kb.f6Key.wasPressedThisFrame)
             {
                 string active = SceneManager.GetActiveScene().name;
-                string target = string.Equals(active, "CombatSandbox", StringComparison.Ordinal)
-                    ? "M0Playground"
-                    : "CombatSandbox";
+                string target;
+                if (string.Equals(active, "MainIsland", StringComparison.Ordinal)) target = "CombatSandbox";
+                else if (string.Equals(active, "CombatSandbox", StringComparison.Ordinal)) target = "M0Playground";
+                else target = "MainIsland";
                 SceneManager.LoadScene(target);
             }
         }

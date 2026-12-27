@@ -143,30 +143,82 @@ namespace ContextIsles.Editor
             Debug.Log($"[ContextIsles Build] LocalDevCombat report: packedAssets={CountTotalPackedAssets(report)}, DeepSeekVrm={deepSeekCount}, ClaudeVrm={claudeCount}, LocomotionController={controllerCount}, Warnings={report.summary.totalWarnings}");
         }
 
+        [MenuItem("ContextIsles/Build/LocalDev MainIsland macOS (M2 Full Playable Loop)")]
+        public static void BuildLocalDevMainIslandStandalone()
+        {
+            bool vrmOk = LocalVrmIntegrityGuard.EnsureLocalVrmHealthy(allowAutoReimport: true);
+            if (!vrmOk)
+            {
+                throw new InvalidOperationException("Local VRM integrity check failed before LocalDev MainIsland build.");
+            }
+
+            if (!File.Exists(CharacterAvatarSpawner.LocalOverridesAssetPath))
+            {
+                throw new InvalidOperationException($"Missing local override registry at '{CharacterAvatarSpawner.LocalOverridesAssetPath}'.");
+            }
+
+            EditorSceneManager.OpenScene(M2MainIslandSetupTool.MainIslandScenePath, OpenSceneMode.Single);
+            string outputPath = Path.GetFullPath(Path.Combine(Application.dataPath, "../../assets_staging/Builds/LocalDevMainIsland/ContextIslesMainIslandDemo.app"));
+            Directory.CreateDirectory(Path.GetDirectoryName(outputPath));
+
+            BuildReport report;
+            try
+            {
+                CleanupTempLocalResources();
+                EnsureFolder(TempLocalResourcesDir);
+                if (!AssetDatabase.CopyAsset(CharacterAvatarSpawner.LocalOverridesAssetPath, TempLocalOverrideAssetPath))
+                {
+                    throw new InvalidOperationException("Failed to copy local override registry into temporary Resources directory.");
+                }
+
+                AssetDatabase.Refresh();
+                report = BuildStandalone(outputPath, firstScenePath: M2MainIslandSetupTool.MainIslandScenePath);
+            }
+            finally
+            {
+                CleanupTempLocalResources();
+            }
+
+            EnsureBuildSucceeded(report, "LocalDevMainIsland");
+            int deepSeekCount = CountPackedPathsContaining(report, "DeepSeek-chan.vrm");
+            int claudeCount = CountPackedPathsContaining(report, "ClaudePlaceholder.vrm");
+            int controllerCount = CountPackedPathsContaining(report, "Locomotion_Local.controller");
+            Debug.Log($"[ContextIsles Build] LocalDevMainIsland report: packedAssets={CountTotalPackedAssets(report)}, DeepSeekVrm={deepSeekCount}, ClaudeVrm={claudeCount}, LocomotionController={controllerCount}, Warnings={report.summary.totalWarnings}");
+        }
+
         private static void OpenPlaygroundScene()
         {
             // Prevents lilToon build preprocessor from attempting to open an empty active scene path.
             EditorSceneManager.OpenScene(M0SceneSetupTool.PlaygroundScenePath, OpenSceneMode.Single);
         }
 
-        private static BuildReport BuildStandalone(string outputPath, bool combatFirst = false)
+        private static BuildReport BuildStandalone(string outputPath, bool combatFirst = false, string firstScenePath = null)
         {
             var sceneList = new System.Collections.Generic.List<string>();
-            if (combatFirst && File.Exists(M1CombatSandboxSetupTool.CombatSandboxScenePath))
+            if (!string.IsNullOrEmpty(firstScenePath) && File.Exists(firstScenePath))
+            {
+                sceneList.Add(firstScenePath);
+            }
+            else if (combatFirst && File.Exists(M1CombatSandboxSetupTool.CombatSandboxScenePath))
             {
                 sceneList.Add(M1CombatSandboxSetupTool.CombatSandboxScenePath);
-                sceneList.Add(M0SceneSetupTool.PlaygroundScenePath);
-            }
-            else
-            {
-                sceneList.Add(M0SceneSetupTool.PlaygroundScenePath);
-                if (File.Exists(M1CombatSandboxSetupTool.CombatSandboxScenePath))
-                {
-                    sceneList.Add(M1CombatSandboxSetupTool.CombatSandboxScenePath);
-                }
             }
 
-            sceneList.Add(M0SceneSetupTool.CalibrationScenePath);
+            string[] candidates =
+            {
+                M0SceneSetupTool.PlaygroundScenePath,
+                M1CombatSandboxSetupTool.CombatSandboxScenePath,
+                M2MainIslandSetupTool.MainIslandScenePath,
+                M0SceneSetupTool.CalibrationScenePath
+            };
+
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                if (File.Exists(candidates[i]) && !sceneList.Contains(candidates[i]))
+                {
+                    sceneList.Add(candidates[i]);
+                }
+            }
 
             var options = new BuildPlayerOptions
             {

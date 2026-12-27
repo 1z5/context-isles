@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using ContextIsles.Domain.Combat;
 using ContextIsles.Domain.Dialogue;
 using ContextIsles.Runtime.CameraRig;
@@ -9,24 +10,23 @@ using UnityEngine;
 namespace ContextIsles.Runtime.Combat
 {
     /// <summary>
-    /// Executes the zero-deadlock R key Context Handoff (docs/01 §二): resolves the Domain HandoffResult, swaps the
-    /// active character when required, and plays the Transformer outcome — Refactor Detonate (guaranteed teleport
-    /// strike that can interrupt Gold Charge), Homing Barrage (tracking missiles), or Zone Collapse.
+    /// Executes the zero-deadlock R key Context Handoff against any <see cref="ICombatTarget"/>:
+    /// Refactor Detonate (teleport strike + optional EchoRefactorBlades / WideGoldenWindow mod hooks),
+    /// Homing Barrage (multi-target missile distribution), and Zone Collapse (AoE vortex pull + nuke).
     /// </summary>
     public sealed class CombatHandoffExecutor
     {
         private static readonly float[] TeleportAngleCandidates = { 0f, 45f, -45f, 90f, -90f, 135f, -135f, 180f };
         private const float TeleportStandOffMeters = 2.1f;
-        private const float ArenaHalfExtent = 18.5f;
 
         private readonly CombatEncounterController _host;
         private readonly CombatEventBus _bus;
         private readonly TimeScaleManager _timeScale;
         private readonly ThirdPersonMover _mover;
         private readonly SimpleOrbitCameraRig _cameraRig;
-        private readonly BossHallucinationController _boss;
         private readonly CombatOrbVisualTracker _orbs;
         private readonly CharacterLocomotionAnimator _animator;
+        private readonly List<ICombatTarget> _hitBuffer = new List<ICombatTarget>(16);
 
         public CombatHandoffExecutor(
             CombatEncounterController host,
@@ -34,7 +34,6 @@ namespace ContextIsles.Runtime.Combat
             TimeScaleManager timeScale,
             ThirdPersonMover mover,
             SimpleOrbitCameraRig cameraRig,
-            BossHallucinationController boss,
             CombatOrbVisualTracker orbs,
             CharacterLocomotionAnimator animator)
         {
@@ -43,22 +42,29 @@ namespace ContextIsles.Runtime.Combat
             _timeScale = timeScale;
             _mover = mover;
             _cameraRig = cameraRig;
-            _boss = boss;
             _orbs = orbs;
             _animator = animator;
         }
 
         public HandoffResult Execute()
         {
-            if (_boss == null || _boss.IsDefeated || _mover == null) return HandoffResult.Failed();
+            ICombatTarget primary = _host.GetPrimaryTarget();
+            if (primary == null || !primary.IsAlive || _mover == null) return HandoffResult.Failed();
 
             ContextPayload preview = _host.ContextManager.GetEligiblePayload();
             if (preview == null) return HandoffResult.Failed();
 
             EffortTier tier = preview.EffortTier;
             float maturity = preview.Maturity;
+            var markTargets = new List<int>(preview.TargetEntityIds);
+
             HandoffResult result = _host.ContextManager.TryExecuteHandoff(
-                _host.ActiveCharacterId, _host.PartnerCharacterId, _host.TokenPool, _boss.IsInGoldTelegraph);
+                _host.ActiveCharacterId,
+                _host.PartnerCharacterId,
+                _host.TokenPool,
+                primary.IsInGoldTelegraph,
+                _host.Mods.GoldenWindowMin,
+                _host.Mods.GoldenWindowMax);
             if (!result.Succeeded) return result;
 
             _host.CancelPendingActionsForHandoff();
@@ -74,16 +80,13 @@ namespace ContextIsles.Runtime.Combat
             switch (result.ActionType)
             {
                 case HandoffActionType.RefactorDetonate:
-                    totalDamage = ResolveRefactorDetonate(result, tier, maturity);
+                    totalDamage = ResolveRefactorDetonate(result, primary, tier, maturity);
                     break;
                 case HandoffActionType.HomingBarrage:
-                    totalDamage = LaunchHomingBarrage(result, tier);
+                    totalDamage = LaunchHomingBarrage(result, primary, tier, markTargets);
                     break;
                 case HandoffActionType.ZoneCollapse:
-                    totalDamage = CombatDamageCalculator.ComputeRefactorDetonateDamage(EffortTier.Medium, 0.8f, false, _boss.CurrentBreakKind);
-                    _host.ApplyBossDamage(totalDamage, 25f, false, DamagePopKind.Skill);
-                    CombatVfxPrimitives.SpawnExpandingRing(_boss.transform.position + Vector3.up * 0.2f, new Color(1.0f, 0.62f, 0.20f, 1f), 6.0f, 0.5f, 0.32f);
-                    Banner($"领域坍缩爆发！({totalDamage})");
+                    totalDamage = ResolveZoneCollapse(result, primary);
                     break;
             }
 
@@ -91,58 +94,77 @@ namespace ContextIsles.Runtime.Combat
             return result;
         }
 
-        private int ResolveRefactorDetonate(HandoffResult result, EffortTier tier, float maturity)
+        private int ResolveRefactorDetonate(HandoffResult result, ICombatTarget target, EffortTier tier, float maturity)
         {
-            Vector3 burstPos = _orbs.Consume(result.ConsumedPayloadId, _boss.transform.position + Vector3.up);
-            Vector3 bossPos = _boss.transform.position;
-            Vector3 toBoss = bossPos - _mover.transform.position;
-            toBoss.y = 0f;
+            Vector3 targetPos = target.Position;
+            Vector3 burstPos = _orbs.Consume(result.ConsumedPayloadId, targetPos + Vector3.up);
+            Vector3 toTarget = targetPos - _mover.transform.position;
+            toTarget.y = 0f;
 
-            // True teleport strike (docs/01: 瞬移劈核必中): blink Claude right beside the Boss even after a 13m Boss
-            // blink so visual impact matches and an immediate Break -> Q burst is always in melee range.
-            if (toBoss.magnitude > 2.4f)
+            if (toTarget.magnitude > 2.4f)
             {
-                Vector3 landing = ComputeSafeTeleportPosition(bossPos, _mover.transform.position);
-                _mover.TeleportTo(landing, bossPos - landing);
+                Vector3 landing = ComputeSafeTeleportPosition(targetPos, _mover.transform.position, target.TargetTransform);
+                _mover.TeleportTo(landing, targetPos - landing);
             }
             else
             {
-                _mover.ForceFaceDirection(toBoss);
+                _mover.ForceFaceDirection(toTarget);
             }
 
             _host.LockMovementBriefly(0.14f);
 
-            // Record golden stat BEFORE ApplyBossDamage so a killing Golden Handoff is reflected in BossDefeated lines.
             if (result.IsGolden) _host.RecordGoldenHandoff();
 
-            int damage = CombatDamageCalculator.ComputeRefactorDetonateDamage(tier, maturity, result.IsGolden, _boss.CurrentBreakKind);
-            bool broke = _host.ApplyBossDamage(
+            int damage = CombatDamageCalculator.ComputeRefactorDetonateDamage(tier, maturity, result.IsGolden, target.CurrentBreakKind);
+            bool broke = _host.ApplyDamageToTarget(
+                target,
                 damage,
                 result.IsGolden ? 45f : 32f,
                 result.InterruptedBoss,
                 result.IsGolden ? DamagePopKind.GoldenHandoff : DamagePopKind.Skill,
                 suppressBreakDialogue: result.IsGolden);
 
+            // Splash nearby mobs within 4.2m on Refactor Detonate.
+            int nearby = _host.Targets.FindAliveInRadius(targetPos, 4.2f, _hitBuffer);
+            for (int i = 0; i < nearby; i++)
+            {
+                ICombatTarget extra = _hitBuffer[i];
+                if (extra == target) continue;
+                int splash = Mathf.RoundToInt(damage * 0.75f);
+                _host.ApplyDamageToTarget(extra, splash, 24f, extra.IsInGoldTelegraph, DamagePopKind.Skill);
+            }
+
+            int extraGoldenRefund = 0;
+            if (result.IsGolden && _host.Mods.GoldenHandoffExtraHitRefund > 0
+                && _host.TokenPool.TryGainFromOrbRefund(result.ConsumedPayloadId, true, _host.Mods.GoldenHandoffExtraHitRefund))
+            {
+                extraGoldenRefund = _host.Mods.GoldenHandoffExtraHitRefund;
+            }
+
+            if (_host.Mods.HasEchoRefactorBlades)
+            {
+                _host.ScheduleEchoRefactorBlades(target, damage);
+                _mover.TriggerSpeedBoost(1.30f, 2.0f);
+            }
+
             Color ringCol = result.IsGolden ? new Color(1.0f, 0.84f, 0.18f, 1f) : new Color(1.0f, 0.50f, 0.20f, 1f);
-            Vector3 bossBurstPos = bossPos + Vector3.up * 0.45f;
             CombatVfxPrimitives.SpawnExpandingRing(burstPos, new Color(0.24f, 0.72f, 1.0f, 1f), 0.5f, 3.6f, 0.26f);
-            CombatVfxPrimitives.SpawnExpandingRing(bossBurstPos, ringCol, 0.6f, 6.2f, 0.34f);
-            CombatVfxPrimitives.SpawnSlashArc(bossPos + Vector3.up * 1.15f, _mover.transform.rotation, ringCol, 3.2f, 0.22f);
+            CombatVfxPrimitives.SpawnExpandingRing(targetPos + Vector3.up * 0.45f, ringCol, 0.6f, 6.2f, 0.34f);
+            CombatVfxPrimitives.SpawnSlashArc(targetPos + Vector3.up * 1.15f, _mover.transform.rotation, ringCol, 3.2f, 0.22f);
 
             if (_timeScale != null) _timeScale.TriggerHitstop(0.08f, broke ? 0.095f : (result.IsGolden ? 0.075f : 0.045f));
             if (_cameraRig != null) _cameraRig.TriggerShake(result.IsGolden ? 0.24f : 0.14f, 0.16f);
 
-            // Keep Golden timing reward and Gold Charge interrupt messaging strictly distinct so a late handoff
-            // after taking Gold Blast damage never misleads the player into thinking the Boss was interrupted.
+            int totalToken = result.TokenAwarded + extraGoldenRefund;
             if (result.IsGolden && result.InterruptedBoss)
             {
-                Banner($"★ 黄金接力 · 完美打断金光！+{result.TokenAwarded} Token ({damage})");
-                if (!_boss.IsDefeated) _host.TryPublishDialogue(DialogueTrigger.GoldenHandoff);
+                Banner($"★ 黄金接力 · 完美打断金光！+{totalToken} Token ({damage})");
+                if (target.IsAlive) _host.TryPublishDialogue(DialogueTrigger.GoldenHandoff);
             }
             else if (result.IsGolden)
             {
-                Banner($"★ 黄金接力！+{result.TokenAwarded} Token ({damage})");
-                if (!_boss.IsDefeated) _host.TryPublishDialogue(DialogueTrigger.GoldenHandoff);
+                Banner($"★ 黄金接力！+{totalToken} Token ({damage})");
+                if (target.IsAlive) _host.TryPublishDialogue(DialogueTrigger.GoldenHandoff);
             }
             else if (result.InterruptedBoss)
             {
@@ -156,61 +178,115 @@ namespace ContextIsles.Runtime.Combat
             return damage;
         }
 
-        private int LaunchHomingBarrage(HandoffResult result, EffortTier tier)
+        private int ResolveZoneCollapse(HandoffResult result, ICombatTarget primary)
+        {
+            Vector3 zoneCenter = _orbs.Consume(result.ConsumedPayloadId, primary.Position);
+            float pullRadius = CombatModEffectRunner.FieldZoneRadius * 1.25f;
+
+            Vector3 landing = ComputeSafeTeleportPosition(zoneCenter, _mover.transform.position, primary.TargetTransform);
+            _mover.TeleportTo(landing, zoneCenter - landing);
+            _host.LockMovementBriefly(0.16f);
+
+            int count = _host.Targets.FindAliveInRadius(zoneCenter, pullRadius, _hitBuffer);
+            int total = 0;
+            for (int i = 0; i < count; i++)
+            {
+                ICombatTarget t = _hitBuffer[i];
+                t.ApplyPull(zoneCenter, 5.2f);
+                int dmg = CombatDamageCalculator.ComputeRefactorDetonateDamage(EffortTier.Medium, 0.85f, false, t.CurrentBreakKind);
+                total += dmg;
+                _host.ApplyDamageToTarget(t, dmg, 28f, t.IsInGoldTelegraph, DamagePopKind.GoldenHandoff);
+            }
+
+            if (count == 0 && primary.IsAlive)
+            {
+                int dmg = CombatDamageCalculator.ComputeRefactorDetonateDamage(EffortTier.Medium, 0.8f, false, primary.CurrentBreakKind);
+                total = dmg;
+                _host.ApplyDamageToTarget(primary, dmg, 25f, false, DamagePopKind.Skill);
+            }
+
+            CombatVfxPrimitives.SpawnExpandingRing(zoneCenter + Vector3.up * 0.25f, new Color(1.0f, 0.62f, 0.20f, 1f), pullRadius * 1.6f, 0.6f, 0.34f);
+            CombatVfxPrimitives.SpawnExpandingRing(zoneCenter + Vector3.up * 0.35f, new Color(0.24f, 0.82f, 1.0f, 1f), 0.8f, pullRadius * 1.4f, 0.36f);
+            if (_timeScale != null) _timeScale.TriggerHitstop(0.08f, 0.07f);
+            if (_cameraRig != null) _cameraRig.TriggerShake(0.24f, 0.18f);
+            Banner($"★ 领域坍缩聚怪斩杀！命中 {Mathf.Max(1, count)} 目标 ({total})");
+            return total;
+        }
+
+        private int LaunchHomingBarrage(HandoffResult result, ICombatTarget primary, EffortTier tier, List<int> markTargetIds)
         {
             _host.LockMovementBriefly(0.14f);
-            int perMissile = CombatDamageCalculator.ComputeHomingMissileDamage(tier, _boss.CurrentBreakKind);
+            var validTargets = new List<ICombatTarget>(4);
+            for (int i = 0; i < markTargetIds.Count; i++)
+            {
+                ICombatTarget candidate = _host.Targets.FindByEntityId(markTargetIds[i]);
+                if (candidate != null && candidate.IsAlive) validTargets.Add(candidate);
+            }
+
+            if (validTargets.Count == 0 && primary.IsAlive) validTargets.Add(primary);
+            if (validTargets.Count == 0) return 0;
+
+            float dmgMult = _host.Mods.HomingMissileDamageMultiplier;
             int consumedPayloadId = result.ConsumedPayloadId;
             int missileCount = result.MissileCount;
             Vector3 launchOrigin = _mover.transform.position + Vector3.up * 1.4f;
+            int totalEst = 0;
+
             for (int i = 0; i < missileCount; i++)
             {
+                ICombatTarget target = validTargets[i % validTargets.Count];
+                int perMissile = Mathf.RoundToInt(CombatDamageCalculator.ComputeHomingMissileDamage(tier, target.CurrentBreakKind) * dmgMult);
+                totalEst += perMissile;
                 float sign = (i % 2 == 0 ? 1f : -1f) * (0.6f + 0.25f * i);
                 HomingMissileVisual missile = CombatVfxPrimitives.SpawnHomingMissile(
                     launchOrigin,
-                    _boss.transform,
+                    target.TargetTransform,
                     perMissile,
                     sign,
                     (dmg, hitPos) =>
                     {
-                        _host.ApplyBossDamage(dmg, 6f, false, DamagePopKind.Skill, hitPos);
-                        _host.TryGrantHomingBarrageTokenRefund(consumedPayloadId, missileCount);
+                        if (target != null && target.IsAlive)
+                        {
+                            _host.ApplyDamageToTarget(target, dmg, 6f, false, DamagePopKind.Skill, hitPos);
+                            _host.TryGrantHomingBarrageTokenRefund(consumedPayloadId, missileCount);
+                        }
                     });
                 _orbs.TrackMissile(missile);
             }
 
             Banner($"深度推演 · 升维追踪！发射 {missileCount} 发蓝鲸导弹");
-            return perMissile * missileCount;
+            return totalEst;
         }
 
-        private Vector3 ComputeSafeTeleportPosition(Vector3 bossPos, Vector3 playerPos)
+        private Vector3 ComputeSafeTeleportPosition(Vector3 targetPos, Vector3 playerPos, Transform targetTransform)
         {
-            Vector3 towardPlayer = playerPos - bossPos;
+            Vector3 towardPlayer = playerPos - targetPos;
             towardPlayer.y = 0f;
             Vector3 baseDir = towardPlayer.sqrMagnitude > 0.01f ? towardPlayer.normalized : Vector3.back;
-            float baseY = Mathf.Max(0.05f, playerPos.y);
+            float baseY = Mathf.Max(0.05f, targetPos.y + 0.05f);
 
-            Vector3 fallback = bossPos + baseDir * TeleportStandOffMeters;
-            fallback.x = Mathf.Clamp(fallback.x, -ArenaHalfExtent, ArenaHalfExtent);
-            fallback.z = Mathf.Clamp(fallback.z, -ArenaHalfExtent, ArenaHalfExtent);
+            Vector3 fallback = targetPos + baseDir * TeleportStandOffMeters;
             fallback.y = baseY;
 
             for (int i = 0; i < TeleportAngleCandidates.Length; i++)
             {
                 Vector3 dir = Quaternion.Euler(0f, TeleportAngleCandidates[i], 0f) * baseDir;
-                Vector3 candidate = bossPos + dir * TeleportStandOffMeters;
-                candidate.x = Mathf.Clamp(candidate.x, -ArenaHalfExtent, ArenaHalfExtent);
-                candidate.z = Mathf.Clamp(candidate.z, -ArenaHalfExtent, ArenaHalfExtent);
+                Vector3 candidate = targetPos + dir * TeleportStandOffMeters;
                 candidate.y = baseY;
 
-                if (IsLandingSpotClear(candidate)) return candidate;
+                if (IsLandingSpotClear(candidate, targetTransform)) return candidate;
             }
 
             return fallback;
         }
 
-        private bool IsLandingSpotClear(Vector3 point)
+        private bool IsLandingSpotClear(Vector3 point, Transform targetTransform)
         {
+            if (!Physics.Raycast(point + Vector3.up * 1.6f, Vector3.down, 4.0f, ~0, QueryTriggerInteraction.Ignore))
+            {
+                return false;
+            }
+
             Collider[] overlaps = Physics.OverlapCapsule(
                 point + Vector3.up * 0.35f,
                 point + Vector3.up * 1.45f,
@@ -222,7 +298,7 @@ namespace ContextIsles.Runtime.Combat
             {
                 Transform t = overlaps[i].transform;
                 if (t == _mover.transform || t.IsChildOf(_mover.transform)) continue;
-                if (t == _boss.transform || t.IsChildOf(_boss.transform)) continue;
+                if (targetTransform != null && (t == targetTransform || t.IsChildOf(targetTransform))) continue;
                 return false;
             }
 

@@ -22,6 +22,8 @@ namespace ContextIsles.Runtime.Characters
         [SerializeField] private float _rotationSpeed = 14f;
         [SerializeField] private float _jumpVelocity = 7.2f;
         [SerializeField] private float _gravity = -20f;
+        [SerializeField] private float _glideMaxFallSpeed = -2.4f;
+        [SerializeField] private float _glideHorizontalSpeed = 7.4f;
 
         [Header("Dodge")]
         [SerializeField] private float _dodgeSpeed = 11.5f;
@@ -47,6 +49,9 @@ namespace ContextIsles.Runtime.Characters
         private Vector3 _dodgeDirection;
         private bool _attackMovementPaused;
         private Vector3 _queuedLungeDisplacement;
+        private float _speedBoostMultiplier = 1f;
+        private float _speedBoostRemaining;
+        private bool _isGliding;
         private bool _externalInputEnabled;
         private Vector2 _externalMoveInput;
         private bool _externalJumpQueued;
@@ -54,6 +59,7 @@ namespace ContextIsles.Runtime.Characters
 
         public float NormalizedSpeed { get; private set; }
         public bool IsGrounded => _controller != null && _controller.isGrounded;
+        public bool IsGliding => _isGliding;
         public float VerticalVelocity => _verticalVelocity;
         public bool IsDodging => _dodgeRemaining > 0f;
         public bool IsInvulnerable => _dodgeIFramesRemaining > 0f;
@@ -83,6 +89,19 @@ namespace ContextIsles.Runtime.Characters
             Vector3 dir = worldDirection.normalized;
             transform.rotation = Quaternion.LookRotation(dir, Vector3.up);
             _queuedLungeDisplacement += dir * distanceMeters;
+        }
+
+        public void TriggerSpeedBoost(float multiplier, float durationSeconds)
+        {
+            if (durationSeconds <= 0f || multiplier <= 1f) return;
+            _speedBoostMultiplier = Mathf.Max(_speedBoostMultiplier, multiplier);
+            _speedBoostRemaining = Mathf.Max(_speedBoostRemaining, durationSeconds);
+        }
+
+        public void SetSpawnPoint(Vector3 pos, Quaternion rot)
+        {
+            _spawnPosition = pos;
+            _spawnRotation = rot;
         }
 
         public void ForceFaceDirection(Vector3 worldDirection)
@@ -186,6 +205,12 @@ namespace ContextIsles.Runtime.Characters
                 _perfectDodgeRemaining = Mathf.Max(0f, _perfectDodgeRemaining - dt);
             }
 
+            if (_speedBoostRemaining > 0f)
+            {
+                _speedBoostRemaining = Mathf.Max(0f, _speedBoostRemaining - dt);
+                if (_speedBoostRemaining <= 0f) _speedBoostMultiplier = 1f;
+            }
+
             Vector2 moveInput = _externalInputEnabled ? _externalMoveInput : ReadMoveInput();
             Vector3 desiredWorldDir = ComputeCameraRelativeDirection(moveInput);
 
@@ -233,7 +258,8 @@ namespace ContextIsles.Runtime.Characters
             }
             else
             {
-                Vector3 targetHorizontalVelocity = desiredWorldDir * _moveSpeed;
+                float activeSpeed = (_isGliding ? _glideHorizontalSpeed : _moveSpeed) * _speedBoostMultiplier;
+                Vector3 targetHorizontalVelocity = desiredWorldDir * activeSpeed;
                 float accel = desiredWorldDir.sqrMagnitude > 0.0001f ? _groundAcceleration : _groundDeceleration;
                 _currentHorizontalVelocity = Vector3.MoveTowards(_currentHorizontalVelocity, targetHorizontalVelocity, accel * dt);
                 horizontalDisplacement = _currentHorizontalVelocity * dt;
@@ -253,16 +279,26 @@ namespace ContextIsles.Runtime.Characters
             if (_controller.isGrounded && _verticalVelocity < 0f)
             {
                 _verticalVelocity = -2f;
+                _isGliding = false;
             }
 
             bool jumpPressed = _externalInputEnabled ? ConsumeExternalJump() : ReadJumpPressed();
             if (_controller.isGrounded && jumpPressed)
             {
                 _verticalVelocity = _jumpVelocity;
+                _isGliding = false;
                 Jumped?.Invoke();
             }
 
             _verticalVelocity += _gravity * dt;
+
+            // Floating-island glider: holding Space while falling gently caps descent for smooth traversal.
+            bool holdGlide = !_externalInputEnabled && !_controller.isGrounded && _verticalVelocity < -0.5f && ReadJumpHeld();
+            _isGliding = holdGlide && _dodgeRemaining <= 0f;
+            if (_isGliding && _verticalVelocity < _glideMaxFallSpeed)
+            {
+                _verticalVelocity = _glideMaxFallSpeed;
+            }
 
             Vector3 displacement = horizontalDisplacement + Vector3.up * (_verticalVelocity * dt);
             _controller.Move(displacement);
@@ -377,6 +413,12 @@ namespace ContextIsles.Runtime.Characters
         {
             Keyboard kb = Keyboard.current;
             return kb != null && kb.spaceKey.wasPressedThisFrame;
+        }
+
+        private static bool ReadJumpHeld()
+        {
+            Keyboard kb = Keyboard.current;
+            return kb != null && kb.spaceKey.isPressed;
         }
 
         private static bool ReadDodgePressed()

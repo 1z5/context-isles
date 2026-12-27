@@ -42,6 +42,7 @@ namespace ContextIsles.Runtime.Combat
         public int MaxHp { get; }
         public int CurrentHp { get; private set; }
         public int PerfectDodgeCount { get; private set; }
+        public bool AutoReviveOnZeroHp { get; set; } = true;
 
         public event Action PerfectDodged;
         public event Action PlayerDowned;
@@ -53,14 +54,14 @@ namespace ContextIsles.Runtime.Combat
         }
 
         /// <returns>True when the player actually took damage.</returns>
-        public bool Resolve(int attackId, Vector3 bossPos, float radius, bool isGoldBlast)
+        public bool Resolve(int attackId, Vector3 attackerPos, float radius, bool isGoldBlast, int customDamage = -1)
         {
             if (_mover == null) return false;
 
             Vector3 playerPos = _mover.transform.position;
-            if (HorizontalDistance(bossPos, playerPos) > radius) return false;
+            if (HorizontalDistance(attackerPos, playerPos) > radius) return false;
 
-            if (isGoldBlast && IsBlockedByCover(bossPos, playerPos))
+            if (isGoldBlast && IsBlockedByCover(attackerPos, playerPos))
             {
                 if (_bus != null) _bus.PublishStatusBanner("掩体成功挡下金光冲击！");
                 return false;
@@ -74,7 +75,7 @@ namespace ContextIsles.Runtime.Combat
 
             if (_mover.IsInvulnerable) return false;
 
-            int dmg = isGoldBlast ? GoldBlastDamage : RedSlamDamage;
+            int dmg = customDamage > 0 ? customDamage : (isGoldBlast ? GoldBlastDamage : RedSlamDamage);
             CurrentHp = Mathf.Max(0, CurrentHp - dmg);
             if (_bus != null) _bus.PublishDamagePop(playerPos + Vector3.up * 1.6f, dmg, DamagePopKind.PlayerHit);
             if (_cameraRig != null) _cameraRig.TriggerShake(0.22f, 0.18f);
@@ -82,8 +83,11 @@ namespace ContextIsles.Runtime.Combat
             if (CurrentHp <= 0)
             {
                 PlayerDowned?.Invoke();
-                CurrentHp = MaxHp;
-                if (_bus != null) _bus.PublishStatusBanner("生命归零，自动复活继续练招（按 F5 完整重置）");
+                if (AutoReviveOnZeroHp)
+                {
+                    CurrentHp = MaxHp;
+                    if (_bus != null) _bus.PublishStatusBanner("生命归零，自动复活继续练招（按 F5 完整重置）");
+                }
             }
 
             return true;

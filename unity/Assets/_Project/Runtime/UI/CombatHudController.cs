@@ -41,6 +41,16 @@ namespace ContextIsles.Runtime.UI
         private GUIStyle _centerBoldStyle;
         private GUIStyle _damageStyle;
         private GUIStyle _smallStyle;
+        private bool _bossBarVisible = true;
+        private bool _showF8Badge = true;
+        private bool _compactModeForIsland;
+
+        public void ConfigureVisibility(bool bossBarVisible, bool showF8Badge, bool compactModeForIsland = false)
+        {
+            _bossBarVisible = bossBarVisible;
+            _showF8Badge = showF8Badge;
+            _compactModeForIsland = compactModeForIsland;
+        }
 
 #if UNITY_EDITOR
         public void ConfigureForEditor(CombatEventBus eventBus, CombatEncounterController encounter)
@@ -112,7 +122,7 @@ namespace ContextIsles.Runtime.UI
             float scaleY = Screen.height / 1080f;
             GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(scaleX, scaleY, 1f));
 
-            DrawBossBar();
+            if (_bossBarVisible) DrawBossBar();
             DrawBottomCombatCluster();
             DrawKeybindLegend();
             DrawBanner();
@@ -154,10 +164,13 @@ namespace ContextIsles.Runtime.UI
                 GUI.Label(alertRect, GetBossActionPrompt(_bossSnap, hasOrb), _centerBoldStyle);
             }
 
-            // Compact top-right mode badge keeps F8 out of the Boss title line.
-            string goldMode = _bossSnap.GoldTelegraphDurationSeconds > 2.65f ? "2.8s 默认" : "2.5s 挑战";
-            DrawBox(new Rect(1676f, 18f, 222f, 34f), new Color(0.06f, 0.08f, 0.13f, 0.76f));
-            GUI.Label(new Rect(1676f, 20f, 222f, 30f), $"[F8] 金光: {goldMode}", _centerBoldStyle);
+            if (_showF8Badge)
+            {
+                // Compact top-right mode badge keeps F8 out of the Boss title line.
+                string goldMode = _bossSnap.GoldTelegraphDurationSeconds > 2.65f ? "2.8s 默认" : "2.5s 挑战";
+                DrawBox(new Rect(1676f, 18f, 222f, 34f), new Color(0.06f, 0.08f, 0.13f, 0.76f));
+                GUI.Label(new Rect(1676f, 20f, 222f, 30f), $"[F8] 金光: {goldMode}", _centerBoldStyle);
+            }
         }
 
         private void DrawBottomCombatCluster()
@@ -173,7 +186,9 @@ namespace ContextIsles.Runtime.UI
             {
                 if (_eligiblePayload.Type == PayloadType.ChargeOrb)
                 {
-                    bool golden = _eligiblePayload.IsInGoldenWindow();
+                    float gMin = _encounter.Mods.GoldenWindowMin;
+                    float gMax = _encounter.Mods.GoldenWindowMax;
+                    bool golden = _eligiblePayload.IsInGoldenWindow(gMin, gMax);
                     if (golden)
                     {
                         float pulse = 0.65f + 0.35f * Mathf.Sin(Time.unscaledTime * 16f);
@@ -182,9 +197,9 @@ namespace ContextIsles.Runtime.UI
                     }
 
                     DrawBar(ctxRect, _eligiblePayload.Maturity, golden ? new Color(1.0f, 0.84f, 0.18f, 1f) : new Color(0.22f, 0.68f, 1.0f, 1f));
-                    DrawBox(new Rect(ctxRect.x + ctxRect.width * 0.65f, ctxRect.y, ctxRect.width * 0.25f, 4f), new Color(1f, 0.96f, 0.35f, 1f));
+                    DrawBox(new Rect(ctxRect.x + ctxRect.width * gMin, ctxRect.y, ctxRect.width * (gMax - gMin), 4f), new Color(1f, 0.96f, 0.35f, 1f));
                     string msg = golden
-                        ? $"★ 黄金窗 ({_eligiblePayload.Maturity * 100f:F0}%) — 立刻按 [R] (+10 Token)"
+                        ? $"★ 黄金窗 ({_eligiblePayload.Maturity * 100f:F0}%) — 立刻按 [R] (+{10 + _encounter.Mods.GoldenHandoffExtraHitRefund} Token)"
                         : $"DeepSeek [{_eligiblePayload.EffortTier}] 水核 {_eligiblePayload.Maturity * 100f:F0}% — [R] 瞬移引爆";
                     GUI.Label(ctxRect, msg, _centerBoldStyle);
                 }
@@ -228,7 +243,7 @@ namespace ContextIsles.Runtime.UI
 
             bool isDeep = _encounter.ActiveCharacterId == CharacterIds.DeepSeek;
             DrawBox(new Rect(x + 380f, y + 78f, 165f, 32f), isDeep ? new Color(0.18f, 0.54f, 0.96f, 0.95f) : new Color(0.16f, 0.20f, 0.28f, 0.8f));
-            GUI.Label(new Rect(x + 380f, y + 80f, 165f, 28f), $"[1] 蓝鲸娘 ({_encounter.DeepSeekChainFocusStacks}/3)", _centerBoldStyle);
+            GUI.Label(new Rect(x + 380f, y + 80f, 165f, 28f), $"[1] 蓝鲸娘 ({_encounter.DeepSeekChainFocusStacks}/{_encounter.Mods.MaxChainFocusStacks})", _centerBoldStyle);
 
             DrawBox(new Rect(x + 555f, y + 78f, 165f, 32f), !isDeep ? new Color(0.95f, 0.50f, 0.20f, 0.95f) : new Color(0.16f, 0.20f, 0.28f, 0.8f));
             GUI.Label(new Rect(x + 555f, y + 80f, 165f, 28f), "[2] Claude", _centerBoldStyle);
@@ -236,16 +251,23 @@ namespace ContextIsles.Runtime.UI
 
         private void DrawKeybindLegend()
         {
-            DrawBox(new Rect(20f, 18f, 336f, 198f), new Color(0.06f, 0.08f, 0.13f, 0.72f));
-            GUI.Label(new Rect(34f, 26f, 312f, 184f),
-                "M1 战斗键位\n" +
-                "WASD 移动 · Space 跳\n" +
-                "左键 普攻 · 右键/Shift 闪避\n" +
-                "E 点/长按蓄力 · R 接力 · Q 大招\n" +
-                "1/2 切人 · Tab 锁敌\n" +
-                "Esc/Alt 放/锁鼠 (左键回锁)\n" +
-                "F5 重开 · F6 切场 · F9 震屏",
-                _smallStyle);
+            string legend = _compactModeForIsland
+                ? "算力群岛键位\n" +
+                  "WASD 移动 · Space 跳/空中滑翔\n" +
+                  "左键 普攻 · 右键/Shift 闪避\n" +
+                  "E 蓄力 · R 接力 · Q 大招\n" +
+                  "1/2 切人 · F 互动 · Tab 锁敌\n" +
+                  "Esc/Alt 放/锁鼠 · F6 切场"
+                : "M1 战斗键位\n" +
+                  "WASD 移动 · Space 跳/滑翔\n" +
+                  "左键 普攻 · 右键/Shift 闪避\n" +
+                  "E 点/长按蓄力 · R 接力 · Q 大招\n" +
+                  "1/2 切人 · Tab 锁敌\n" +
+                  "Esc/Alt 放/锁鼠 (左键回锁)\n" +
+                  "F5 重开 · F6 切场 · F9 震屏";
+            float h = _compactModeForIsland ? 174f : 198f;
+            DrawBox(new Rect(20f, 18f, 336f, h), new Color(0.06f, 0.08f, 0.13f, 0.72f));
+            GUI.Label(new Rect(34f, 26f, 312f, h - 14f), legend, _smallStyle);
         }
 
         private void DrawBanner()
