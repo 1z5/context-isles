@@ -29,7 +29,7 @@ namespace ContextIsles.Editor
         private static readonly LocalVrmSlot[] Slots =
         {
             new LocalVrmSlot("deepseek", LocalDeepSeekVrmPath, requireSpringBones: true),
-            new LocalVrmSlot("claude", LocalClaudeVrmPath, requireSpringBones: false)
+            new LocalVrmSlot("claude", LocalClaudeVrmPath, requireSpringBones: true)
         };
 
         [MenuItem("ContextIsles/M0/Verify & Repair Local VRM Imports")]

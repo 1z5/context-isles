@@ -131,6 +131,7 @@ namespace ContextIsles.Runtime.Characters
         {
             if (_animator != null && _hasParameters)
             {
+                _animator.ResetTrigger(DodgeTriggerHash);
                 _animator.SetTrigger(DodgeTriggerHash);
             }
         }

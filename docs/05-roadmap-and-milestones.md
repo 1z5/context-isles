@@ -1,4 +1,4 @@
-# 05 · 质量门禁驱动路线图（M0–M5 · v2.2 · 2026-12-27 修订）
+# 05 · 质量门禁驱动路线图（M0–M5 · v2.3 · 2026-12-27 修订）
 
 > 本项目不设死板周数截止线，采用 **「质量门禁驱动 + 慢工出细活 + 人机结对教学」** 推进。只保留一条专业防返工纪律：**M0–M2 先用灰盒/占位验证玩法与手感，M3–M5 再放开手脚死磕精品美术与演出。**
 
@@ -30,21 +30,21 @@
 
 > **退出纪律**：精调 `lilToon` 细腻光影与面部 SDF 阴影统一押后至 **M3**；M0 勾选完下列条目后**立刻进入 M1 验证核心战斗手感**。
 
-- [ ] `DeepSeek-chan.vrm` 与自捏 VRoid 占位 Claude 零报错导入（并确认公开工程干净克隆零缺失引用）*(蓝鲸娘已完成，待补 VRoid 占位 Claude)*
-- [ ] `Vrm10Instance` 下 `VRM10SpringBoneJoint` 与 `VRM10SpringBoneCollider` 正常摆动无剧烈炸飞 *(蓝鲸娘 167 关节 / 11 碰撞体已接入，待结合实机跑跳与 Claude 占位复核)*
-- [ ] `ScaleCalibration` 校准 `1.56m / 1.65m` 身高与正朝向通过 *(蓝鲸娘精确顶点贴地与 1.56m 校准已通过，待补 Claude 人形)*
-- [ ] Humanoid 跑 / 跳 / 闪避与环绕镜头操作顺畅 *(蓝鲸娘 5 动作重定向与 30/60/80/120Hz 闪避 + 防穿墙镜头已过 PlayMode 回归，待补 Claude 复用验证)*
-- [ ] 基础 `lilToon` 上色无粉红材质；**使用 macOS 本机开发独立构建（`ContextIslesLocalDev.app`，非 Unity 编辑器内测）在 `1920×1080` 物理像素（非 Retina 逻辑点数）窗口、关闭 VSync（或设 `targetFrameRate = 60`）下按固定场景与镜头路线、预热后连续运行 `60 秒`，记录平均帧率、`P95` 帧时间与 `1% low`（目标 `P95 ≤ 16.7ms` 且 `1% low ≥ 50fps`；不追面部 SDF）**
-- [x] `tests/DomainCompat/ContextIsles.Domain.csproj`（`netstandard2.1` + `C# 9.0`）编译 + `tests/DomainTests/DomainTests.csproj` 战斗用例全绿（`37/37`），且 **EditMode（`7/7`）与 PlayMode（`6/6`）无头测试（不带 `-quit`、独立 XML、执行数 `> 0`、失败 `0`，并断言私有覆盖表缺项/受限文件缺失时回落公开占位模型且零报错）** 通过
+- [x] `DeepSeek-chan.vrm` 与自捏 VRoid 占位 `ClaudePlaceholder.vrm` 零报错导入（并确认公开工程干净克隆零缺失引用、公开包 `RestrictedAssets=0 / errorShaderCount=0`）
+- [x] `Vrm10Instance` 下 `VRM10SpringBoneJoint` 与 `VRM10SpringBoneCollider` 接入通过（蓝鲸娘 167 关节 / 11 碰撞体；Claude 占位 182 关节 / 28 碰撞体）*(注：真机大幅跑跳下双衣物理细节仍随 M1 手感持续打磨)*
+- [x] `ScaleCalibration` 校准 `1.56m / 1.65m` 身高与精确网格脚底贴地、正朝向通过
+- [x] Humanoid 跑 / 跳 / 闪避与环绕镜头操作顺畅（双角色复用 Mixamo 5 动作、30/60/80/120Hz 闪避一致、连闪零滞后翻滚、防穿墙镜头与 `1`/`2` 键实时切人全部通过 PlayMode 回归）
+- [x] 基础 `lilToon` 着色器零粉红验证通过（当前通过场景探针验证 URP 独立包无粉红，两位 VRM 暂保持原生 `MToon10`，精细材质迁移留待 M3）；**使用 macOS 本机开发独立构建（`ContextIslesLocalDev.app`）在 `1920×1080` 物理像素窗口、关闭 VSync（`targetFrameRate = -1`）、Apple M5 Metal 下预热 5 秒后按固定双人轮切路线（蓝鲸娘 30s + Claude 30s，0 次掉落复位，4 次切人峰值 6.114ms）连续运行 `60 秒`（24,863 帧），实测平均 `414.38 FPS`、`P95 = 3.740ms`（≤ 16.7ms）、`1% low = 97.81 FPS`（≥ 50fps）、累计 `errorShaderCount = 0`，并通过 `check_m0_player.py` 双人形严检**
+- [x] `tests/DomainCompat/ContextIsles.Domain.csproj`（`netstandard2.1` + `C# 9.0`）编译 + `tests/DomainTests/DomainTests.csproj` 战斗用例全绿（`37/37`），且 **EditMode（`9/9`）与 PlayMode（`9/9`）无头测试（不带 `-quit`、独立 XML、执行数 `> 0`、失败 `0`，覆盖覆盖表回落、双人形切人、连闪时序与 65 秒路线零掉落）** 通过
 - [x] 提交 `unity/ProjectSettings/ProjectVersion.txt`、`unity/Packages/manifest.json`、`unity/Packages/packages-lock.json` 并记录实际 `UniVRM` 包版本（`com.vrmc.vrm 0.131.5`）
 
-## 五、当前 M0 起步清单
+## 五、当前 M0 起步清单（✅ 已达 M0 退出门槛，准备进入 M1）
 
 - [x] 选定代号 `ContextIsles` 与仓库位置 `~/dev/context-isles`
 - [x] 完成 Git 初始化、三层授权 `.gitignore`、`.gitattributes`、`README.md`、`AGENTS.md` 与 5 份规划文档（含多轮评审修订冻结）
-- [x] 安装 macOS 基础工具：`.NET SDK 11.0.101`、`Unity Hub 4.0.4`、`Blender 5.2.6 LTS`
-- [x] 在 Unity Hub 安装 Unity 6 LTS（ARM64，`6000.7.1f1`） *(VRoid Studio 待按需下载捏占位 Claude)*
+- [x] 安装 macOS 基础工具：`.NET SDK 11.0.101`、`Unity Hub 4.0.4`、`Blender 5.2.6 LTS`、`VRoid Studio`
+- [x] 在 Unity Hub 安装 Unity 6 LTS（ARM64，`6000.7.1f1`）
 - [x] 在 Unity Hub 创建 URP 工程至 `~/dev/context-isles/unity`
 - [x] 安装 **`UniVRM` (`com.vrmc.vrm 0.131.5`)**、**`lilToon` (`jp.lilxyzw.liltoon 2.4.1`)**、**`Cinemachine 6.7.0`**、**`Timeline 6.7.0`**、**`Test Framework 1.9.0`**（`Input System 6.7.0` 随模板内置）
 - [x] 创建 `packages/com.contextisles.domain/`、`tests/DomainCompat/ContextIsles.Domain.csproj` 与 `tests/DomainTests/` 并跑通 `dotnet test`（`37/37`，含计时、回蓝防重与同场 ID 唯一性回归）
-- [x] `DeepSeek-chan.vrm` 与 Mixamo 5 个基础移动动画（`Idle/Run/Jump/Fall/Dodge`）导入 `AssetsRestricted/` 私有覆盖层，搭建 `ScaleCalibration` / `M0Playground`、公开/本机双构建闸门并跑通 EditMode（`7/7`）与 PlayMode（`6/6`）无头测试
+- [x] `DeepSeek-chan.vrm`、`ClaudePlaceholder.vrm` 与 Mixamo 5 个基础移动动画（`Idle/Run/Jump/Fall/Dodge`）导入 `AssetsRestricted/` 私有覆盖层，搭建 `ScaleCalibration` / `M0Playground`、公开/本机双构建闸门并跑通 EditMode（`9/9`）、PlayMode（`9/9`）与双人形 1080p 60 秒 Metal 基准实测

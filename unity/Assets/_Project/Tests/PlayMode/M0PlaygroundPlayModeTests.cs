@@ -242,15 +242,27 @@ namespace ContextIsles.Tests.PlayMode
             Assert.That(spawner.CharacterData.CharacterId, Is.EqualTo("claude"));
             Assert.That(_controller.height, Is.EqualTo(1.65f).Within(0.01f));
             Assert.That(spawner.SpawnedInstance, Is.Not.Null);
+
+            // Verify zero error shaders on Claude's visual too (catches placeholder ForwardVisor URP shader bugs).
+            foreach (Renderer r in spawner.SpawnedInstance.GetComponentsInChildren<Renderer>(true))
+            {
+                if (!r.enabled) continue;
+                foreach (Material mat in r.sharedMaterials)
+                {
+                    Assert.That(mat, Is.Not.Null, $"Null material on Claude renderer {r.name}");
+                    Assert.That(mat.shader, Is.Not.Null, $"Null shader on Claude renderer {r.name}");
+                    Assert.That(mat.shader.name, Is.Not.EqualTo("Hidden/InternalErrorShader"), $"Error shader on Claude renderer {r.name}");
+                }
+            }
 #if UNITY_EDITOR
             string claudePath = Path.Combine(Application.dataPath,
-                "AssetsRestricted/CommunityNC/ClaudePlaceholder/Claude-placeholder.vrm");
+                "AssetsRestricted/CommunityNC/ClaudePlaceholder/ClaudePlaceholder.vrm");
             string ctrlPath = Path.Combine(Application.dataPath,
                 "AssetsRestricted/FreeLicensed/Mixamo/Locomotion_Local.controller");
             if (File.Exists(claudePath))
             {
                 Assert.That(spawner.SpawnedInstance.GetComponentInChildren<Vrm10Instance>(true), Is.Not.Null,
-                    "Claude-placeholder.vrm exists on disk but was not spawned.");
+                    "ClaudePlaceholder.vrm exists on disk but was not spawned.");
                 Assert.That(CharacterAvatarSpawner.TryMeasureExactMeshVerticalSpan(spawner.SpawnedInstance, out float claudeMinY, out float claudeMaxY), Is.True);
                 Assert.That(Mathf.Abs(claudeMinY), Is.LessThanOrEqualTo(0.08f), $"Claude feet not grounded: minY={claudeMinY:F4}m.");
                 Assert.That(claudeMaxY - claudeMinY, Is.EqualTo(1.65f).Within(0.18f), $"Claude height mismatch: {(claudeMaxY - claudeMinY):F4}m.");

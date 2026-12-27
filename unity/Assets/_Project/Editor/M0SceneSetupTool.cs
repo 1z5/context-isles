@@ -25,7 +25,7 @@ namespace ContextIsles.Editor
         public const string PlaygroundScenePath = ScenesDir + "/M0Playground.unity";
         public const string LilToonCheckMaterialPath = MaterialsDir + "/M0_LilToonCheck.mat";
         public const string LocalDeepSeekVrmPath = "Assets/AssetsRestricted/CommunityNC/DeepSeekChan/DeepSeek-chan.vrm";
-        public const string LocalClaudeVrmPath = "Assets/AssetsRestricted/CommunityNC/ClaudePlaceholder/Claude-placeholder.vrm";
+        public const string LocalClaudeVrmPath = "Assets/AssetsRestricted/CommunityNC/ClaudePlaceholder/ClaudePlaceholder.vrm";
 
         [MenuItem("ContextIsles/M0/Rebuild Calibration & Playground Scenes")]
         public static void BuildM0AssetsAndScenes()
@@ -83,7 +83,7 @@ namespace ContextIsles.Editor
             }
 
             LogVrmIfPresent("DeepSeek-chan.vrm", LocalDeepSeekVrmPath);
-            LogVrmIfPresent("Claude-placeholder.vrm", LocalClaudeVrmPath);
+            LogVrmIfPresent("ClaudePlaceholder.vrm", LocalClaudeVrmPath);
         }
 
         private static void LogVrmIfPresent(string label, string assetPath)

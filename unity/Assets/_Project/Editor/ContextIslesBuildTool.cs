@@ -80,7 +80,7 @@ namespace ContextIsles.Editor
             bool expectsClaude = File.Exists(M0SceneSetupTool.LocalClaudeVrmPath);
             bool expectsController = File.Exists(MixamoLocomotionSetupTool.ControllerPath);
             int deepSeekCount = CountPackedPathsContaining(report, "DeepSeek-chan.vrm");
-            int claudeCount = CountPackedPathsContaining(report, "Claude-placeholder.vrm");
+            int claudeCount = CountPackedPathsContaining(report, "ClaudePlaceholder.vrm");
             int controllerCount = CountPackedPathsContaining(report, "Locomotion_Local.controller");
             Debug.Log($"[ContextIsles Build] LocalDev report: packedAssets={CountTotalPackedAssets(report)}, DeepSeekVrm={deepSeekCount}, ClaudeVrm={claudeCount}, LocomotionController={controllerCount}, Warnings={report.summary.totalWarnings}");
 
@@ -91,7 +91,7 @@ namespace ContextIsles.Editor
 
             if (expectsClaude && claudeCount == 0)
             {
-                throw new InvalidOperationException("LocalDev build did not include Claude-placeholder.vrm!");
+                throw new InvalidOperationException("LocalDev build did not include ClaudePlaceholder.vrm!");
             }
 
             if (expectsController && controllerCount == 0)

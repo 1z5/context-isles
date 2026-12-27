@@ -156,18 +156,18 @@ namespace ContextIsles.Tests.EditMode
         {
             if (!File.Exists(M0SceneSetupTool.LocalClaudeVrmPath))
             {
-                Assert.Pass("Restricted Claude-placeholder.vrm not present yet (clean-clone / pre-VRoid pass).");
+                Assert.Pass("Restricted ClaudePlaceholder.vrm not present yet (clean-clone / pre-VRoid pass).");
                 return;
             }
 
             Assert.That(
-                LocalVrmIntegrityGuard.IsImportedVrmHealthy(M0SceneSetupTool.LocalClaudeVrmPath, out string reason, requireSpringBones: false),
+                LocalVrmIntegrityGuard.IsImportedVrmHealthy(M0SceneSetupTool.LocalClaudeVrmPath, out string reason, requireSpringBones: true),
                 Is.True,
-                "Claude-placeholder.vrm integrity check failed: " + reason);
+                "ClaudePlaceholder.vrm integrity check failed: " + reason);
 
             CharacterOverrideRegistrySO registry = AssetDatabase.LoadAssetAtPath<CharacterOverrideRegistrySO>(
                 CharacterAvatarSpawner.LocalOverridesAssetPath);
-            Assert.That(registry, Is.Not.Null, "LocalCharacterOverrides.asset missing while Claude-placeholder.vrm exists.");
+            Assert.That(registry, Is.Not.Null, "LocalCharacterOverrides.asset missing while ClaudePlaceholder.vrm exists.");
             Assert.That(registry.FindModelPrefab("claude"), Is.Not.Null, "LocalCharacterOverrides.asset missing 'claude' prefab binding.");
         }
 

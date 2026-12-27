@@ -20,7 +20,7 @@ context-isles/
 │   ├── 02-art-and-assets.md             # 美术与资产可行性方案 v1.2
 │   ├── 03-gameplay-loop-and-progression.md # 15 分钟单局体验流与三层成长 v1.2
 │   ├── 04-architecture-and-ai-workflow.md  # Unity 6 工程架构与 AI 结对规范 v2.2
-│   └── 05-roadmap-and-milestones.md     # 质量门禁驱动路线图（M0–M5）v2.2
+│   └── 05-roadmap-and-milestones.md     # 质量门禁驱动路线图（M0–M5）v2.3
 ├── packages/com.contextisles.domain/    # 纯 C# 领域逻辑本地 UPM 包（零 UnityEngine 依赖，无 .csproj 防 bin/obj 污染）
 ├── tests/
 │   ├── DomainCompat/                    # ContextIsles.Domain.csproj（netstandard2.1 + C# 9.0 编译门禁）
@@ -72,5 +72,5 @@ brew install --cask unity-hub dotnet-sdk blender
 ### 4. 验证门禁与本地构建
 
 - 纯 C# 领域测试：`dotnet build tests/DomainCompat/ContextIsles.Domain.csproj -c Release && dotnet test tests/DomainTests/DomainTests.csproj -c Release`（当前 **37/37**）
-- Unity 无头测试（不带 `-quit`）：`-testPlatform EditMode`（当前 **7/7**）与 `-testPlatform PlayMode`（当前 **6/6**）
-- macOS 双构建菜单（`ContextIsles/Build/`）：`Public` 公开包强制校验零受限资源，`LocalDev` 本机包临时注入本地覆盖表并在 `finally` 自动清理。
+- Unity 无头测试（不带 `-quit`）：`-testPlatform EditMode`（当前 **9/9**）与 `-testPlatform PlayMode`（当前 **9/9**）
+- macOS 双构建菜单（`ContextIsles/Build/`）：`Public` 公开包强制校验零受限资源且零错误着色器，`LocalDev` 本机包临时注入本地覆盖表并在 `finally` 自动清理；本地带私有模型冷缓存首次测试前可先运行 `ContextIsles/M0/Verify & Repair Local VRM Imports`。

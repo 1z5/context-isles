@@ -206,12 +206,15 @@ namespace ContextIsles.Editor
 
             AnimatorState dodgeState = sm.AddState("Dodge", new Vector3(320f, 180f, 0f));
             dodgeState.motion = dodgeClip;
+            // Play 1.167s roll at 2.4x (~0.486s, exit ~0.41s) so consecutive dodges (0.60s cooldown)
+            // complete cleanly before re-triggering and never leave a delayed phantom roll.
+            dodgeState.speed = 2.4f;
 
             // AnyState -> Dodge
             AnimatorStateTransition anyToDodge = sm.AddAnyStateTransition(dodgeState);
             anyToDodge.hasExitTime = false;
             anyToDodge.duration = 0.05f;
-            anyToDodge.canTransitionToSelf = false;
+            anyToDodge.canTransitionToSelf = true;
             anyToDodge.AddCondition(AnimatorConditionMode.If, 0f, "DodgeTrigger");
 
             // AnyState -> Jump

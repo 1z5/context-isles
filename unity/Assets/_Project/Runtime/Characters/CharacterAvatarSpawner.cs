@@ -244,6 +244,18 @@ namespace ContextIsles.Runtime.Characters
             visor.transform.localScale = new Vector3(0.24f, 0.08f, 0.14f);
             visor.transform.localPosition = new Vector3(0f, bodyHeight * 0.84f, 0.18f);
 
+            Renderer visorRenderer = visor.GetComponent<Renderer>();
+            if (visorRenderer != null)
+            {
+                Shader shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+                if (shader != null)
+                {
+                    Material visorMat = new Material(shader) { color = new Color(0.18f, 0.22f, 0.28f, 1f) };
+                    _ownedRuntimeMaterials.Add(visorMat);
+                    visorRenderer.sharedMaterial = visorMat;
+                }
+            }
+
             return root;
         }
 
