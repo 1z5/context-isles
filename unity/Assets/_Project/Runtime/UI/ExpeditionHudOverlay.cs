@@ -77,17 +77,17 @@ namespace ContextIsles.Runtime.UI
             GUI.Label(new Rect(1536f, 24f, 350f, 28f), $"算力结晶: {save.TotalCrystals}   通关: {save.TotalClears} 次", _bodyStyle);
             GUI.Label(new Rect(1536f, 54f, 350f, 28f), $"世界状态: {bridgeTag}   本局结晶: +{run.RawCrystals}", _bodyStyle);
 
-            // Top-center objective compass (hidden while Boss HP bar occupies top-center).
-            if (_expedition.BossEngaged) return;
+            // Top-center objective compass (hidden while Boss HP bar occupies top-center or modal is open).
+            if (_expedition.BossEngaged || _expedition.IsModDraftOpen || _expedition.IsSettlementOpen) return;
 
             string objective = _expedition.GetCurrentObjectiveText(out Vector3 targetPos);
             string distSuffix = _playerTransform != null
-                ? $"  ({Vector3.Distance(_playerTransform.position, targetPos):F0}m)"
+                ? $" ({Vector3.Distance(_playerTransform.position, targetPos):F0}m)"
                 : string.Empty;
             string phaseTag = run.Phase == ExpeditionPhase.TideActive ? "【算力潮汐】" : "【日常营地】";
 
-            DrawBox(new Rect(520f, 18f, 880f, 52f), new Color(0.06f, 0.09f, 0.16f, 0.84f));
-            GUI.Label(new Rect(532f, 26f, 856f, 36f), $"{phaseTag} {objective}{distSuffix}", _centerBold);
+            DrawBox(new Rect(450f, 18f, 1020f, 52f), new Color(0.06f, 0.09f, 0.16f, 0.84f));
+            GUI.Label(new Rect(462f, 26f, 996f, 36f), $"{phaseTag} {objective}{distSuffix}", _centerBold);
         }
 
         private void DrawActiveModsStrip()
@@ -145,7 +145,7 @@ namespace ContextIsles.Runtime.UI
         private void DrawModDraftModal()
         {
             DrawBox(new Rect(0f, 0f, 1920f, 1080f), new Color(0.02f, 0.04f, 0.08f, 0.72f));
-            GUI.Label(new Rect(360f, 150f, 1200f, 50f), "提示词插件三选一（点击卡片 或 按键盘 1 / 2 / 3）", _titleStyle);
+            GUI.Label(new Rect(360f, 178f, 1200f, 50f), "提示词插件三选一（点击卡片 或 按键盘 1 / 2 / 3）", _titleStyle);
 
             IReadOnlyList<PromptModDefinition> choices = _expedition.PendingModChoices;
             float cardW = 420f;
@@ -153,7 +153,7 @@ namespace ContextIsles.Runtime.UI
             float gap = 45f;
             float totalW = choices.Count * cardW + Mathf.Max(0, choices.Count - 1) * gap;
             float startX = (1920f - totalW) * 0.5f;
-            float y = 240f;
+            float y = 248f;
 
             for (int i = 0; i < choices.Count; i++)
             {

@@ -263,8 +263,8 @@ namespace ContextIsles.Runtime.World
             if (_runState.Phase == ExpeditionPhase.CampCasual)
             {
                 return _saveData.BridgeRepaired
-                    ? "日常营地：断桥捷径已就绪！按 [F] 摸潮汐锚点再开一局，或和队友聊天"
-                    : "日常营地：按 [F] 与身旁 AI 娘聊天，或前往发光潮汐锚点开启出征";
+                    ? "断桥捷径已就绪！按 [F] 摸潮汐锚点再开一局，或和队友聊天"
+                    : "按 [F] 与身旁 AI 娘聊天，或前往发光潮汐锚点开启出征";
             }
 
             if (_runState.Phase == ExpeditionPhase.Settled) return "出征已结算，返回营地查看世界变化";
@@ -278,7 +278,7 @@ namespace ContextIsles.Runtime.World
             if (!_runState.IsNodeCleared(ExpeditionNodeIds.RuinsElite))
             {
                 targetPos = _ruinsSpawnAnchor != null ? _ruinsSpawnAnchor.position : new Vector3(-22f, 6f, 18f);
-                return $"据点 2/3：击败废墟精英「内存泄漏守卫」（首胜永久修复断桥，剩余 {CountAlive(_ruinsEnemies)}）";
+                return $"据点 2/3：击败废墟精英修桥（剩余 {CountAlive(_ruinsEnemies)}）";
             }
 
             if (!_runState.IsNodeCleared(ExpeditionNodeIds.TowerShrine) && _towerShrine != null && _towerShrine.IsAvailable)

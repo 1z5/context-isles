@@ -161,15 +161,18 @@ namespace ContextIsles.Runtime.UI
                 Color alertBg = GetBossAlertColor(_bossSnap.State, _bossSnap.BreakKind, hasOrb);
                 Rect alertRect = new Rect(x, 102f, barW, 34f);
                 DrawBox(alertRect, alertBg);
-                GUI.Label(alertRect, GetBossActionPrompt(_bossSnap, hasOrb), _centerBoldStyle);
+                GUI.Label(alertRect, GetBossActionPrompt(_bossSnap, hasOrb, _compactModeForIsland), _centerBoldStyle);
             }
 
             if (_showF8Badge)
             {
-                // Compact top-right mode badge keeps F8 out of the Boss title line.
+                // On MainIsland stack neatly below the top-right crystals pill (y=18..92) to avoid overlap.
                 string goldMode = _bossSnap.GoldTelegraphDurationSeconds > 2.65f ? "2.8s 默认" : "2.5s 挑战";
-                DrawBox(new Rect(1676f, 18f, 222f, 34f), new Color(0.06f, 0.08f, 0.13f, 0.76f));
-                GUI.Label(new Rect(1676f, 20f, 222f, 30f), $"[F8] 金光: {goldMode}", _centerBoldStyle);
+                Rect f8Rect = _compactModeForIsland
+                    ? new Rect(1520f, 98f, 380f, 34f)
+                    : new Rect(1676f, 18f, 222f, 34f);
+                DrawBox(f8Rect, new Color(0.06f, 0.08f, 0.13f, 0.78f));
+                GUI.Label(new Rect(f8Rect.x, f8Rect.y + 2f, f8Rect.width, 30f), $"[F8] 金光: {goldMode}", _centerBoldStyle);
             }
         }
 
@@ -251,20 +254,21 @@ namespace ContextIsles.Runtime.UI
 
         private void DrawKeybindLegend()
         {
+            string f6Hint = (Application.isEditor || Debug.isDebugBuild) ? " · F6 切场" : string.Empty;
             string legend = _compactModeForIsland
                 ? "算力群岛键位\n" +
                   "WASD 移动 · Space 跳/空中滑翔\n" +
                   "左键 普攻 · 右键/Shift 闪避\n" +
                   "E 蓄力 · R 接力 · Q 大招\n" +
                   "1/2 切人 · F 互动 · Tab 锁敌\n" +
-                  "Esc/Alt 放/锁鼠 · F6 切场"
+                  $"Esc/Alt 放/锁鼠{f6Hint}"
                 : "M1 战斗键位\n" +
                   "WASD 移动 · Space 跳/滑翔\n" +
                   "左键 普攻 · 右键/Shift 闪避\n" +
                   "E 点/长按蓄力 · R 接力 · Q 大招\n" +
                   "1/2 切人 · Tab 锁敌\n" +
                   "Esc/Alt 放/锁鼠 (左键回锁)\n" +
-                  "F5 重开 · F6 切场 · F9 震屏";
+                  $"F5 重开{f6Hint} · F9 震屏";
             float h = _compactModeForIsland ? 174f : 198f;
             DrawBox(new Rect(20f, 18f, 336f, h), new Color(0.06f, 0.08f, 0.13f, 0.72f));
             GUI.Label(new Rect(34f, 26f, 312f, h - 14f), legend, _smallStyle);
@@ -272,14 +276,14 @@ namespace ContextIsles.Runtime.UI
 
         private void DrawBanner()
         {
-            if (_bannerRemaining <= 0f || string.IsNullOrEmpty(_bannerText)) return;
+            if (_encounter.IsInputPausedForUi || _bannerRemaining <= 0f || string.IsNullOrEmpty(_bannerText)) return;
             DrawBox(new Rect(560f, 160f, 800f, 38f), new Color(0.08f, 0.11f, 0.18f, 0.88f));
             GUI.Label(new Rect(560f, 162f, 800f, 34f), _bannerText, _centerBoldStyle);
         }
 
         private void DrawDialogueBubble()
         {
-            if (_dialogueRemaining <= 0f || _activeDialogue == null) return;
+            if (_encounter.IsInputPausedForUi || _dialogueRemaining <= 0f || _activeDialogue == null) return;
             Color accent = _activeDialogue.SpeakerId == CharacterIds.Claude
                 ? new Color(0.95f, 0.52f, 0.22f, 1f)
                 : new Color(0.22f, 0.66f, 1.0f, 1f);
@@ -334,7 +338,7 @@ namespace ContextIsles.Runtime.UI
             _damageStyle = new GUIStyle(_labelStyle) { alignment = TextAnchor.MiddleCenter, fontSize = 30 };
         }
 
-        private static string GetBossActionPrompt(in BossTelemetrySnapshot snap, bool hasOrb)
+        private static string GetBossActionPrompt(in BossTelemetrySnapshot snap, bool hasOrb, bool compactModeForIsland)
         {
             switch (snap.State)
             {
@@ -349,7 +353,7 @@ namespace ContextIsles.Runtime.UI
                         ? $"★ 过载破防 {snap.StateRemainingSeconds:F1}s (1.55x 易伤) — 倾泻 [Q] 或满蓄力水核！"
                         : $"失衡破韧 {snap.StateRemainingSeconds:F1}s (1.25x 易伤)";
                 case BossCombatState.Defeated:
-                    return "已击败 — 按 [F5] 立即重开";
+                    return compactModeForIsland ? "★ OOM 构造体已击破！" : "已击败 — 按 [F5] 立即重开";
                 default:
                     return string.Empty;
             }

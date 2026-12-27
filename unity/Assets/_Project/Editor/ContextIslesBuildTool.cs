@@ -25,6 +25,7 @@ namespace ContextIsles.Editor
 
             BuildReport report = BuildStandalone(outputPath);
             EnsureBuildSucceeded(report, "Public");
+            LogBuildReportWarnings(report, "Public");
 
             int restrictedCount = CountPackedPathsContaining(report, "Assets/AssetsRestricted/");
             int vrmCount = CountPackedPathsEndingWith(report, ".vrm");
@@ -180,6 +181,7 @@ namespace ContextIsles.Editor
             }
 
             EnsureBuildSucceeded(report, "LocalDevMainIsland");
+            LogBuildReportWarnings(report, "LocalDevMainIsland");
             int deepSeekCount = CountPackedPathsContaining(report, "DeepSeek-chan.vrm");
             int claudeCount = CountPackedPathsContaining(report, "ClaudePlaceholder.vrm");
             int controllerCount = CountPackedPathsContaining(report, "Locomotion_Local.controller");
@@ -238,6 +240,27 @@ namespace ContextIsles.Editor
                 string result = report != null ? report.summary.result.ToString() : "NULL";
                 int errors = report != null ? report.summary.totalErrors : -1;
                 throw new InvalidOperationException($"{label} standalone build failed: result={result}, errors={errors}");
+            }
+        }
+
+        private static void LogBuildReportWarnings(BuildReport report, string label)
+        {
+            if (report == null || report.steps == null) return;
+            int idx = 0;
+            for (int i = 0; i < report.steps.Length; i++)
+            {
+                BuildStep step = report.steps[i];
+                if (step.messages == null) continue;
+                for (int m = 0; m < step.messages.Length; m++)
+                {
+                    BuildStepMessage msg = step.messages[m];
+                    if (msg.type == LogType.Warning)
+                    {
+                        idx++;
+                        string firstLine = (msg.content ?? string.Empty).Replace("\r", "").Split('\n')[0];
+                        Debug.Log($"[ContextIsles BuildWarning][{label}] #{idx} ({step.name}): {firstLine}");
+                    }
+                }
             }
         }
 

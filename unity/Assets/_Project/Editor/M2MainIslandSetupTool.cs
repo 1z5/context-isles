@@ -2,6 +2,7 @@ using ContextIsles.Runtime.CameraRig;
 using ContextIsles.Runtime.Characters;
 using ContextIsles.Runtime.Combat;
 using ContextIsles.Runtime.Core;
+using ContextIsles.Runtime.Diagnostics;
 using ContextIsles.Runtime.UI;
 using ContextIsles.Runtime.World;
 using UnityEditor;
@@ -38,6 +39,7 @@ namespace ContextIsles.Editor
             Material summitMat = CreateOrUpdateMat("M2_SummitAltar", new Color(0.30f, 0.34f, 0.46f, 1f));
             Material bridgeGlowMat = CreateOrUpdateMat("M2_HardLightBridge", new Color(0.24f, 0.84f, 1.0f, 1f));
             Material accentGoldMat = CreateOrUpdateMat("M2_GoldAccent", new Color(1.0f, 0.72f, 0.22f, 1f));
+            Material telegraphTransMat = CreateOrUpdateTransparentMat("M2_TelegraphTransparent", new Color(1.0f, 0.78f, 0.10f, 0.20f));
             Material pillarMat = AssetDatabase.LoadAssetAtPath<Material>(M0SceneSetupTool.MaterialsDir + "/M0_Platform.mat");
 
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -174,9 +176,10 @@ namespace ContextIsles.Editor
             TimeScaleManager timeScale = systems.AddComponent<TimeScaleManager>();
             CombatEventBus eventBus = systems.AddComponent<CombatEventBus>();
             systems.AddComponent<DevSceneHotSwap>();
+            systems.AddComponent<MainIslandVerificationHarness>();
             CombatAudioCuePlayer audioCues = systems.AddComponent<CombatAudioCuePlayer>();
 
-            BossHallucinationController boss = CreateSummitBoss(eventBus, player.transform, accentGoldMat);
+            BossHallucinationController boss = CreateSummitBoss(eventBus, player.transform, accentGoldMat, telegraphTransMat);
 
             SimpleOrbitCameraRig orbitRig = camGo.AddComponent<SimpleOrbitCameraRig>();
             orbitRig.SetTargetForEditor(player.transform, 0f, 17f, 5.0f);
@@ -214,7 +217,8 @@ namespace ContextIsles.Editor
             Debug.Log("[ContextIsles M2] MainIsland floating-island scene built and registered in Build Settings.");
         }
 
-        private static BossHallucinationController CreateSummitBoss(CombatEventBus eventBus, Transform playerTransform, Material pipMat)
+        private static BossHallucinationController CreateSummitBoss(
+            CombatEventBus eventBus, Transform playerTransform, Material pipMat, Material telegraphTransMat)
         {
             GameObject bossGo = new GameObject("Boss_OOMConstruct");
             bossGo.transform.position = new Vector3(0f, 14.0f, 60f);
@@ -249,6 +253,7 @@ namespace ContextIsles.Editor
             telegraphRing.transform.localPosition = new Vector3(0f, 0.03f, 0f);
             telegraphRing.transform.localScale = new Vector3(10f, 0.02f, 10f);
             Renderer telegraphRenderer = telegraphRing.GetComponent<Renderer>();
+            AssignMat(telegraphRing, telegraphTransMat);
 
             Transform[] pips = new Transform[6];
             for (int i = 0; i < 6; i++)
@@ -327,6 +332,34 @@ namespace ContextIsles.Editor
 
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
             else mat.color = color;
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        private static Material CreateOrUpdateTransparentMat(string name, Color color)
+        {
+            string path = $"{M0SceneSetupTool.MaterialsDir}/{name}.mat";
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                Shader shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Standard");
+                mat = new Material(shader);
+                AssetDatabase.CreateAsset(mat, path);
+            }
+
+            mat.SetOverrideTag("RenderType", "Transparent");
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
+            else mat.color = color;
+            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
+            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 0f);
+            if (mat.HasProperty("_SrcBlend")) mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (mat.HasProperty("_DstBlend")) mat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            if (mat.HasProperty("_SrcBlendAlpha")) mat.SetFloat("_SrcBlendAlpha", (float)UnityEngine.Rendering.BlendMode.One);
+            if (mat.HasProperty("_DstBlendAlpha")) mat.SetFloat("_DstBlendAlpha", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            if (mat.HasProperty("_ZWrite")) mat.SetFloat("_ZWrite", 0f);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
             EditorUtility.SetDirty(mat);
             return mat;
         }
