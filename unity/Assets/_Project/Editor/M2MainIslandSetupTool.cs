@@ -1,3 +1,4 @@
+using ContextIsles.Runtime.Audio;
 using ContextIsles.Runtime.CameraRig;
 using ContextIsles.Runtime.Characters;
 using ContextIsles.Runtime.Combat;
@@ -33,39 +34,38 @@ namespace ContextIsles.Editor
                 claudeSo = AssetDatabase.LoadAssetAtPath<CharacterBaseSO>(M0SceneSetupTool.ClaudeAssetPath);
             }
 
-            Material campStoneMat = CreateOrUpdateMat("M2_CampStone", new Color(0.76f, 0.78f, 0.82f, 1f));
-            Material meadowMat = CreateOrUpdateMat("M2_MeadowGrass", new Color(0.36f, 0.68f, 0.44f, 1f));
-            Material ruinsMat = CreateOrUpdateMat("M2_DataRuins", new Color(0.46f, 0.50f, 0.60f, 1f));
-            Material summitMat = CreateOrUpdateMat("M2_SummitAltar", new Color(0.30f, 0.34f, 0.46f, 1f));
-            Material bridgeGlowMat = CreateOrUpdateMat("M2_HardLightBridge", new Color(0.24f, 0.84f, 1.0f, 1f));
-            Material accentGoldMat = CreateOrUpdateMat("M2_GoldAccent", new Color(1.0f, 0.72f, 0.22f, 1f));
-            Material telegraphTransMat = CreateOrUpdateTransparentMat("M2_TelegraphTransparent", new Color(1.0f, 0.78f, 0.10f, 0.20f));
-            Material pillarMat = AssetDatabase.LoadAssetAtPath<Material>(M0SceneSetupTool.MaterialsDir + "/M0_Platform.mat");
+            M3IslandEnvironmentBuilder.Palette pal = M3IslandEnvironmentBuilder.EnsurePalette();
+            Material campStoneMat = pal.CampStone;
+            Material meadowMat = pal.MeadowGrass;
+            Material ruinsMat = pal.DataRuins;
+            Material summitMat = pal.SummitAltar;
+            Material bridgeGlowMat = pal.HoloCyan;
+            Material accentGoldMat = pal.HoloGold;
+            Material telegraphTransMat = pal.TelegraphTransparent;
 
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.62f, 0.80f, 0.98f, 1f);
-            RenderSettings.ambientEquatorColor = new Color(0.72f, 0.78f, 0.86f, 1f);
-            RenderSettings.ambientGroundColor = new Color(0.36f, 0.42f, 0.48f, 1f);
+            RenderSettings.ambientSkyColor = new Color(0.60f, 0.80f, 1.00f, 1f);
+            RenderSettings.ambientEquatorColor = new Color(0.76f, 0.82f, 0.88f, 1f);
+            RenderSettings.ambientGroundColor = new Color(0.36f, 0.44f, 0.48f, 1f);
 
             GameObject lightGo = new GameObject("Directional Light");
             Light sun = lightGo.AddComponent<Light>();
             sun.type = LightType.Directional;
-            sun.intensity = 1.25f;
-            sun.color = new Color(1.0f, 0.96f, 0.90f);
+            sun.intensity = 1.32f;
+            sun.color = new Color(1.0f, 0.95f, 0.86f);
             sun.shadows = LightShadows.Soft;
-            lightGo.transform.rotation = Quaternion.Euler(46f, -32f, 0f);
+            lightGo.transform.rotation = Quaternion.Euler(44f, -34f, 0f);
 
             GameObject camGo = new GameObject("Main Camera");
             camGo.tag = "MainCamera";
             Camera cam = camGo.AddComponent<Camera>();
             cam.fieldOfView = 55f;
             cam.nearClipPlane = 0.1f;
-            cam.farClipPlane = 300f;
-            cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(0.46f, 0.72f, 0.96f, 1f);
+            cam.farClipPlane = 360f;
             camGo.AddComponent<AudioListener>();
+            M3IslandEnvironmentBuilder.ConfigureCameraAndPostProcess(cam, pal);
 
             // === Floating Island Multi-Elevation Terrain (all ramps <= 26.6 deg for smooth walking) ===
             GameObject world = new GameObject("FloatingIslandGeometry");
@@ -100,32 +100,39 @@ namespace ContextIsles.Editor
             CreateRamp(repairedBridge.transform, "HardLightDeck", new Vector3(0f, 8.0f, -23.5f), new Vector3(0f, 9.0f, 14.5f), 5.4f, bridgeGlowMat);
             repairedBridge.SetActive(false);
 
-            // 5. Summit Boss Altar (+14m, 32m x 32m with 2 CombatCover pillars)
+            // 5. Summit Boss Altar (+14m, 32m x 32m with 2 sculpted CombatCover pillars)
             CreateBlock(world.transform, "SummitBossPlaza", new Vector3(0f, 13.5f, 56f), new Vector3(32f, 1f, 32f), summitMat);
             // Ramp: Tower (+9m, z=29.5) to Summit (+14m, z=41) -> 23.5 deg
             CreateRamp(world.transform, "Ramp_TowerToSummit", new Vector3(0f, 9.0f, 29.5f), new Vector3(0f, 14.0f, 41.0f), 6.2f, summitMat);
-            CreateBlock(world.transform, "SummitCover_Left", new Vector3(-7.5f, 15.8f, 53f), new Vector3(2.4f, 3.6f, 2.4f), pillarMat).AddComponent<CombatCover>();
-            CreateBlock(world.transform, "SummitCover_Right", new Vector3(7.5f, 15.8f, 53f), new Vector3(2.4f, 3.6f, 2.4f), pillarMat).AddComponent<CombatCover>();
+            M3IslandEnvironmentBuilder.BuildSculptedCoverPillar(world.transform, "SummitCover_Left", new Vector3(-7.5f, 15.8f, 53f), pal);
+            M3IslandEnvironmentBuilder.BuildSculptedCoverPillar(world.transform, "SummitCover_Right", new Vector3(7.5f, 15.8f, 53f), pal);
+
+            // === M3a Floating-Island Environment Details (underspires, sky-sea, trees, wildflowers, ruins, sky motes) ===
+            M3IslandEnvironmentBuilder.DecorateFloatingIslandWorld(world.transform, pal);
 
             // === Camp Landmarks & Interactables ===
-            CreateBlock(world.transform, "CampfireTerminal", new Vector3(0f, 8.6f, -33f), new Vector3(1.2f, 1.2f, 1.2f), accentGoldMat);
-            IslandWorldInteractable tideAnchor = CreateInteractable(
-                world.transform, "TideAnchor", new Vector3(-4.5f, 9.2f, -30f), new Vector3(1.1f, 2.4f, 1.1f),
-                bridgeGlowMat, WorldInteractableKind.TideAnchor, "tide_anchor", "[F] 开启算力潮汐出征", 3.8f);
+            M3IslandEnvironmentBuilder.BuildCampfireTerminal(world.transform, new Vector3(0f, 8.0f, -33f), pal);
 
-            IslandWorldInteractable towerShrine = CreateInteractable(
-                world.transform, "TowerModShrine", new Vector3(0f, 10.0f, 22f), new Vector3(1.4f, 2.0f, 1.4f),
-                accentGoldMat, WorldInteractableKind.TowerModShrine, "tower_shrine", "[F] 领取塔前保底插件（三选一）", 3.8f);
+            GameObject tideAnchorGo = M3IslandEnvironmentBuilder.BuildGlowingObelisk(world.transform, "TideAnchor", new Vector3(-4.5f, 8.0f, -30f), bridgeGlowMat, pal.TrimStone);
+            IslandWorldInteractable tideAnchor = tideAnchorGo.AddComponent<IslandWorldInteractable>();
+            tideAnchor.ConfigureForEditor(WorldInteractableKind.TideAnchor, "tide_anchor", "[F] 开启算力潮汐出征", 3.8f);
+
+            GameObject towerShrineGo = M3IslandEnvironmentBuilder.BuildGlowingObelisk(world.transform, "TowerModShrine", new Vector3(0f, 9.0f, 22f), accentGoldMat, pal.TrimStone);
+            IslandWorldInteractable towerShrine = towerShrineGo.AddComponent<IslandWorldInteractable>();
+            towerShrine.ConfigureForEditor(WorldInteractableKind.TowerModShrine, "tower_shrine", "[F] 领取塔前保底插件（三选一）", 3.8f);
             towerShrine.gameObject.SetActive(false);
 
             IslandWorldInteractable shard1 = CreateInteractable(
                 world.transform, "Shard_MeadowOverlook", new Vector3(-13f, 1.1f, -10f), new Vector3(0.6f, 1.2f, 0.6f),
                 bridgeGlowMat, WorldInteractableKind.ComputeShard, "shard_meadow_01", "[F] 收集隐藏算力碎片 (+15 结晶)", 3.2f);
+            shard1.gameObject.AddComponent<FloatingAccentMotion>().Configure(55f, 0.22f, 2.2f);
             IslandWorldInteractable shard2 = CreateInteractable(
                 world.transform, "Shard_RuinsArch", new Vector3(-32f, 5.1f, 22f), new Vector3(0.6f, 1.2f, 0.6f),
                 bridgeGlowMat, WorldInteractableKind.ComputeShard, "shard_ruins_01", "[F] 收集隐藏算力碎片 (+15 结晶)", 3.2f);
+            shard2.gameObject.AddComponent<FloatingAccentMotion>().Configure(55f, 0.22f, 2.2f);
 
-            GameObject victoryMonument = CreateBlock(world.transform, "OOMVictoryMonument", new Vector3(5.5f, 9.8f, -35.5f), new Vector3(1.4f, 3.6f, 1.4f), accentGoldMat);
+            GameObject victoryMonument = M3IslandEnvironmentBuilder.BuildGlowingObelisk(world.transform, "OOMVictoryMonument", new Vector3(5.5f, 8.0f, -35.5f), accentGoldMat, pal.TrimStone);
+            victoryMonument.transform.localScale = Vector3.one * 1.35f;
             victoryMonument.SetActive(false);
 
             // Spawn Anchors
@@ -178,8 +185,11 @@ namespace ContextIsles.Editor
             systems.AddComponent<DevSceneHotSwap>();
             systems.AddComponent<MainIslandVerificationHarness>();
             CombatAudioCuePlayer audioCues = systems.AddComponent<CombatAudioCuePlayer>();
+            IslandAtmosphereController atmosphere = systems.AddComponent<IslandAtmosphereController>();
+            atmosphere.ConfigureForEditor(pal.SkyboxAurora, sun, cam);
+            IslandAudioDirector audioDirector = systems.AddComponent<IslandAudioDirector>();
 
-            BossHallucinationController boss = CreateSummitBoss(eventBus, player.transform, accentGoldMat, telegraphTransMat);
+            BossHallucinationController boss = CreateSummitBoss(eventBus, player.transform, accentGoldMat, telegraphTransMat, bridgeGlowMat);
 
             SimpleOrbitCameraRig orbitRig = camGo.AddComponent<SimpleOrbitCameraRig>();
             orbitRig.SetTargetForEditor(player.transform, 0f, 17f, 5.0f);
@@ -197,7 +207,7 @@ namespace ContextIsles.Editor
                 encounter, eventBus, combatHud, timeScale, mover, orbitRig, cam, sun, boss, campNpc,
                 brokenBridge, repairedBridge, victoryMonument,
                 tideAnchor, campNpcInteract, towerShrine, new[] { shard1, shard2 },
-                campSpawn, meadowSpawn, ruinsSpawn);
+                campSpawn, meadowSpawn, ruinsSpawn, atmosphere, audioDirector);
 
             ExpeditionHudOverlay expeditionHud = systems.AddComponent<ExpeditionHudOverlay>();
             expeditionHud.ConfigureForEditor(expedition, player.transform);
@@ -218,7 +228,7 @@ namespace ContextIsles.Editor
         }
 
         private static BossHallucinationController CreateSummitBoss(
-            CombatEventBus eventBus, Transform playerTransform, Material pipMat, Material telegraphTransMat)
+            CombatEventBus eventBus, Transform playerTransform, Material pipMat, Material telegraphTransMat, Material haloMat)
         {
             GameObject bossGo = new GameObject("Boss_OOMConstruct");
             bossGo.transform.position = new Vector3(0f, 14.0f, 60f);
@@ -226,24 +236,33 @@ namespace ContextIsles.Editor
             GameObject core = GameObject.CreatePrimitive(PrimitiveType.Cube);
             core.name = "BossCore";
             core.transform.SetParent(bossGo.transform, false);
-            core.transform.localPosition = new Vector3(0f, 1.85f, 0f);
+            core.transform.localPosition = new Vector3(0f, 2.05f, 0f);
             core.transform.localRotation = Quaternion.Euler(45f, 45f, 0f);
-            core.transform.localScale = new Vector3(1.45f, 1.45f, 1.45f);
+            core.transform.localScale = new Vector3(1.65f, 1.65f, 1.65f);
             Renderer coreRenderer = core.GetComponent<Renderer>();
+
+            GameObject halo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            halo.name = "BossCrownHalo";
+            CombatVfxPrimitives.DestroyCollider(halo);
+            halo.transform.SetParent(bossGo.transform, false);
+            halo.transform.localPosition = new Vector3(0f, 3.65f, 0f);
+            halo.transform.localScale = new Vector3(2.8f, 0.06f, 2.8f);
+            AssignMat(halo, haloMat);
 
             GameObject orbitRing = new GameObject("OrbitRing");
             orbitRing.transform.SetParent(bossGo.transform, false);
-            orbitRing.transform.localPosition = new Vector3(0f, 1.85f, 0f);
-            for (int i = 0; i < 4; i++)
+            orbitRing.transform.localPosition = new Vector3(0f, 2.05f, 0f);
+            for (int i = 0; i < 6; i++)
             {
-                float a = i * 90f * Mathf.Deg2Rad;
+                float a = i * 60f * Mathf.Deg2Rad;
                 GameObject shard = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 shard.name = $"OrbitShard_{i}";
                 CombatVfxPrimitives.DestroyCollider(shard);
                 shard.transform.SetParent(orbitRing.transform, false);
-                shard.transform.localPosition = new Vector3(Mathf.Cos(a) * 1.9f, 0f, Mathf.Sin(a) * 1.9f);
-                shard.transform.localScale = new Vector3(0.35f, 0.9f, 0.35f);
-                AssignMat(shard, pipMat);
+                shard.transform.localPosition = new Vector3(Mathf.Cos(a) * 2.35f, (i % 2 == 0 ? 0.25f : -0.25f), Mathf.Sin(a) * 2.35f);
+                shard.transform.localRotation = Quaternion.Euler(20f, i * 60f, 15f);
+                shard.transform.localScale = new Vector3(0.36f, 1.25f, 0.36f);
+                AssignMat(shard, i % 2 == 0 ? pipMat : haloMat);
             }
 
             GameObject telegraphRing = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -317,51 +336,6 @@ namespace ContextIsles.Editor
             go.transform.SetParent(parent, false);
             go.transform.position = pos;
             return go.transform;
-        }
-
-        private static Material CreateOrUpdateMat(string name, Color color)
-        {
-            string path = $"{M0SceneSetupTool.MaterialsDir}/{name}.mat";
-            Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
-            if (mat == null)
-            {
-                Shader shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-                mat = new Material(shader);
-                AssetDatabase.CreateAsset(mat, path);
-            }
-
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
-            else mat.color = color;
-            EditorUtility.SetDirty(mat);
-            return mat;
-        }
-
-        private static Material CreateOrUpdateTransparentMat(string name, Color color)
-        {
-            string path = $"{M0SceneSetupTool.MaterialsDir}/{name}.mat";
-            Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
-            if (mat == null)
-            {
-                Shader shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Standard");
-                mat = new Material(shader);
-                AssetDatabase.CreateAsset(mat, path);
-            }
-
-            mat.SetOverrideTag("RenderType", "Transparent");
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
-            else mat.color = color;
-            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
-            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 0f);
-            if (mat.HasProperty("_SrcBlend")) mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
-            if (mat.HasProperty("_DstBlend")) mat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-            if (mat.HasProperty("_SrcBlendAlpha")) mat.SetFloat("_SrcBlendAlpha", (float)UnityEngine.Rendering.BlendMode.One);
-            if (mat.HasProperty("_DstBlendAlpha")) mat.SetFloat("_DstBlendAlpha", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-            if (mat.HasProperty("_ZWrite")) mat.SetFloat("_ZWrite", 0f);
-            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
-            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
-            EditorUtility.SetDirty(mat);
-            return mat;
         }
 
         private static void AssignMat(GameObject go, Material mat)

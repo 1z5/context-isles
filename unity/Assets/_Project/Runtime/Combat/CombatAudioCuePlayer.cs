@@ -21,11 +21,17 @@ namespace ContextIsles.Runtime.Combat
         private AudioClip _goldenWindowClip;
         private AudioClip _goldTelegraphClip;
         private AudioClip _goldenHandoffClip;
+        private AudioClip _normalHandoffClip;
+        private AudioClip _zoneCollapseClip;
+        private AudioClip _orbCastClip;
+        private AudioClip _hitConfirmClip;
+        private AudioClip _heavyHitClip;
         private AudioClip _overloadBreakClip;
         private AudioClip _staggerBreakClip;
         private AudioClip _perfectDodgeClip;
 
         private int _lastGoldenChimePayloadId = -1;
+        private int _lastCastPayloadId = -1;
         private BossCombatState _lastBossState = BossCombatState.IdleMove;
 
 #if UNITY_EDITOR
@@ -46,7 +52,12 @@ namespace ContextIsles.Runtime.Combat
 
             _goldenWindowClip = CreateTwoToneChime("Cue_GoldenWindow", 880f, 1318.5f, 0.22f, 0.42f);
             _goldTelegraphClip = CreateSweepTone("Cue_GoldTelegraph", 330f, 523.25f, 0.28f, 0.30f);
-            _goldenHandoffClip = CreateImpactChime("Cue_GoldenHandoff", 150f, 1046.5f, 0.26f, 0.50f);
+            _goldenHandoffClip = CreateImpactChime("Cue_GoldenHandoff", 150f, 1046.5f, 0.28f, 0.52f);
+            _normalHandoffClip = CreateSweepTone("Cue_NormalHandoff", 280f, 760f, 0.16f, 0.34f);
+            _zoneCollapseClip = CreateImpactChime("Cue_ZoneCollapse", 95f, 620f, 0.36f, 0.52f);
+            _orbCastClip = CreateTwoToneChime("Cue_OrbCast", 440f, 659.25f, 0.18f, 0.28f);
+            _hitConfirmClip = CreateImpactChime("Cue_HitConfirm", 190f, 520f, 0.09f, 0.24f);
+            _heavyHitClip = CreateImpactChime("Cue_HeavyHit", 125f, 680f, 0.16f, 0.36f);
             _overloadBreakClip = CreateImpactChime("Cue_OverloadBreak", 110f, 784f, 0.34f, 0.55f);
             _staggerBreakClip = CreateSweepTone("Cue_StaggerBreak", 260f, 150f, 0.20f, 0.36f);
             _perfectDodgeClip = CreateSweepTone("Cue_PerfectDodge", 660f, 1174.6f, 0.16f, 0.38f);
@@ -59,6 +70,7 @@ namespace ContextIsles.Runtime.Combat
             _eventBus.BossTelemetryUpdated += HandleBossTelemetry;
             _eventBus.HandoffExecuted += HandleHandoffExecuted;
             _eventBus.PerfectDodgeTriggered += HandlePerfectDodge;
+            _eventBus.DamagePopRequested += HandleDamagePop;
         }
 
         private void OnDisable()
@@ -68,6 +80,7 @@ namespace ContextIsles.Runtime.Combat
             _eventBus.BossTelemetryUpdated -= HandleBossTelemetry;
             _eventBus.HandoffExecuted -= HandleHandoffExecuted;
             _eventBus.PerfectDodgeTriggered -= HandlePerfectDodge;
+            _eventBus.DamagePopRequested -= HandleDamagePop;
         }
 
         private void OnDestroy()
@@ -75,6 +88,11 @@ namespace ContextIsles.Runtime.Combat
             DestroyClip(ref _goldenWindowClip);
             DestroyClip(ref _goldTelegraphClip);
             DestroyClip(ref _goldenHandoffClip);
+            DestroyClip(ref _normalHandoffClip);
+            DestroyClip(ref _zoneCollapseClip);
+            DestroyClip(ref _orbCastClip);
+            DestroyClip(ref _hitConfirmClip);
+            DestroyClip(ref _heavyHitClip);
             DestroyClip(ref _overloadBreakClip);
             DestroyClip(ref _staggerBreakClip);
             DestroyClip(ref _perfectDodgeClip);
@@ -86,6 +104,12 @@ namespace ContextIsles.Runtime.Combat
             {
                 _lastGoldenChimePayloadId = -1;
                 return;
+            }
+
+            if (_lastCastPayloadId != payload.Id)
+            {
+                _lastCastPayloadId = payload.Id;
+                Play(_orbCastClip, 0.72f);
             }
 
             bool inGolden = _encounter != null && _encounter.Mods != null
@@ -112,7 +136,16 @@ namespace ContextIsles.Runtime.Combat
 
         private void HandleHandoffExecuted(HandoffResult result, int _)
         {
-            if (result != null && result.IsGolden) Play(_goldenHandoffClip, 0.95f);
+            if (result == null) return;
+            if (result.ActionType == HandoffActionType.ZoneCollapse) Play(_zoneCollapseClip, 0.92f);
+            else if (result.IsGolden) Play(_goldenHandoffClip, 0.95f);
+            else Play(_normalHandoffClip, 0.82f);
+        }
+
+        private void HandleDamagePop(Vector3 _, int __, DamagePopKind kind)
+        {
+            if (kind == DamagePopKind.Normal) Play(_hitConfirmClip, 0.65f);
+            else if (kind == DamagePopKind.MeleeFinisher || kind == DamagePopKind.BurstQ || kind == DamagePopKind.NaturalDetonation) Play(_heavyHitClip, 0.85f);
         }
 
         private void HandlePerfectDodge(int _) => Play(_perfectDodgeClip, 0.80f);

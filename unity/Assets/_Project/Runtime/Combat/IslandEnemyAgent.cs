@@ -40,9 +40,11 @@ namespace ContextIsles.Runtime.Combat
         private Renderer _bodyRenderer;
         private Renderer _telegraphRenderer;
         private Material _bodyMat;
+        private Material _accentMat;
         private Material _telegraphMat;
         private GameObject _markHalo;
         private Material _markMat;
+        private Transform _visualRoot;
         private Color _baseColor;
 
         private BossCombatState _state = BossCombatState.IdleMove;
@@ -100,20 +102,20 @@ namespace ContextIsles.Runtime.Combat
                 case IslandEnemyKind.Slime404:
                     _maxHp = 260; _maxToughness = 50f; _moveSpeed = 3.6f; _aggroRadius = 18f;
                     _attackRange = 2.6f; _attackRadius = 2.8f; _attackDamage = 55;
-                    _baseColor = new Color(0.86f, 0.26f, 0.66f, 1f);
-                    BuildVisual(PrimitiveType.Cube, new Vector3(0.95f, 0.75f, 0.95f), 0.45f);
+                    _baseColor = new Color(0.92f, 0.30f, 0.68f, 1f);
+                    BuildStylizedSlimeVisual();
                     break;
                 case IslandEnemyKind.DriftDrone:
                     _maxHp = 340; _maxToughness = 65f; _moveSpeed = 3.2f; _aggroRadius = 22f;
                     _attackRange = 10.5f; _attackRadius = 2.4f; _attackDamage = 70;
-                    _baseColor = new Color(0.18f, 0.72f, 0.88f, 1f);
-                    BuildVisual(PrimitiveType.Sphere, new Vector3(0.85f, 0.85f, 0.85f), 1.55f);
+                    _baseColor = new Color(0.18f, 0.72f, 0.92f, 1f);
+                    BuildStylizedDroneVisual();
                     break;
                 default:
                     _maxHp = 1350; _maxToughness = 150f; _moveSpeed = 3.4f; _aggroRadius = 22f;
                     _attackRange = 4.5f; _attackRadius = 4.4f; _attackDamage = 115;
-                    _baseColor = new Color(0.68f, 0.18f, 0.26f, 1f);
-                    BuildVisual(PrimitiveType.Cube, new Vector3(1.25f, 2.1f, 1.25f), 1.1f);
+                    _baseColor = new Color(0.62f, 0.16f, 0.32f, 1f);
+                    BuildStylizedEliteVisual();
                     break;
             }
 
@@ -123,17 +125,52 @@ namespace ContextIsles.Runtime.Combat
             _stateDuration = 1.1f + (entityId % 3) * 0.25f;
         }
 
-        private void BuildVisual(PrimitiveType shape, Vector3 scale, float yOffset)
+        private void BuildStylizedSlimeVisual()
         {
-            GameObject body = GameObject.CreatePrimitive(shape);
-            body.name = "Body";
-            CombatVfxPrimitives.DestroyCollider(body);
-            body.transform.SetParent(transform, false);
-            body.transform.localPosition = new Vector3(0f, yOffset, 0f);
-            body.transform.localScale = scale;
-            _bodyRenderer = body.GetComponent<Renderer>();
+            BuildCommonScaffold(1.45f);
+            _bodyMat = CombatVfxPrimitives.CreateUrpTransparentMaterial(new Color(_baseColor.r, _baseColor.g, _baseColor.b, 0.86f));
+            _accentMat = CombatVfxPrimitives.CreateUrpColorMaterial(new Color(1.0f, 0.94f, 0.98f, 1f));
+
+            GameObject shell = AddPart(_visualRoot, PrimitiveType.Sphere, "SlimeDome", new Vector3(0f, 0.48f, 0f), new Vector3(1.15f, 0.86f, 1.15f), _bodyMat);
+            _bodyRenderer = shell.GetComponent<Renderer>();
+            AddPart(_visualRoot, PrimitiveType.Cube, "GlitchCore", new Vector3(0f, 0.44f, 0f), new Vector3(0.36f, 0.36f, 0.36f), _accentMat).transform.localRotation = Quaternion.Euler(45f, 45f, 0f);
+            AddPart(_visualRoot, PrimitiveType.Sphere, "EyeL", new Vector3(-0.22f, 0.54f, 0.48f), Vector3.one * 0.14f, _accentMat);
+            AddPart(_visualRoot, PrimitiveType.Sphere, "EyeR", new Vector3(0.22f, 0.54f, 0.48f), Vector3.one * 0.14f, _accentMat);
+        }
+
+        private void BuildStylizedDroneVisual()
+        {
+            BuildCommonScaffold(2.45f);
             _bodyMat = CombatVfxPrimitives.CreateUrpColorMaterial(_baseColor);
-            _bodyRenderer.sharedMaterial = _bodyMat;
+            _accentMat = CombatVfxPrimitives.CreateUrpColorMaterial(new Color(1.0f, 0.86f, 0.28f, 1f));
+
+            GameObject chassis = AddPart(_visualRoot, PrimitiveType.Cube, "DroneCore", new Vector3(0f, 1.55f, 0f), new Vector3(0.75f, 0.75f, 0.75f), _bodyMat);
+            chassis.transform.localRotation = Quaternion.Euler(45f, 45f, 0f);
+            _bodyRenderer = chassis.GetComponent<Renderer>();
+            AddPart(_visualRoot, PrimitiveType.Sphere, "OpticEye", new Vector3(0f, 1.55f, 0.48f), Vector3.one * 0.28f, _accentMat);
+            AddPart(_visualRoot, PrimitiveType.Cube, "WingL", new Vector3(-0.78f, 1.55f, 0f), new Vector3(0.45f, 0.14f, 0.75f), _bodyMat);
+            AddPart(_visualRoot, PrimitiveType.Cube, "WingR", new Vector3(0.78f, 1.55f, 0f), new Vector3(0.45f, 0.14f, 0.75f), _bodyMat);
+        }
+
+        private void BuildStylizedEliteVisual()
+        {
+            BuildCommonScaffold(3.05f);
+            _bodyMat = CombatVfxPrimitives.CreateUrpColorMaterial(_baseColor);
+            _accentMat = CombatVfxPrimitives.CreateUrpColorMaterial(new Color(1.0f, 0.76f, 0.22f, 1f));
+
+            GameObject torso = AddPart(_visualRoot, PrimitiveType.Cube, "SentinelTorso", new Vector3(0f, 1.35f, 0f), new Vector3(1.1f, 1.65f, 0.95f), _bodyMat);
+            _bodyRenderer = torso.GetComponent<Renderer>();
+            AddPart(_visualRoot, PrimitiveType.Cube, "CoreDiamond", new Vector3(0f, 1.45f, 0.45f), new Vector3(0.46f, 0.46f, 0.28f), _accentMat).transform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            AddPart(_visualRoot, PrimitiveType.Cube, "ShoulderL", new Vector3(-0.92f, 1.88f, 0f), new Vector3(0.58f, 0.52f, 0.72f), _bodyMat);
+            AddPart(_visualRoot, PrimitiveType.Cube, "ShoulderR", new Vector3(0.92f, 1.88f, 0f), new Vector3(0.58f, 0.52f, 0.72f), _bodyMat);
+            AddPart(_visualRoot, PrimitiveType.Cylinder, "RuneCrown", new Vector3(0f, 2.48f, 0f), new Vector3(1.15f, 0.05f, 1.15f), _accentMat);
+        }
+
+        private void BuildCommonScaffold(float markY)
+        {
+            var vr = new GameObject("VisualRoot");
+            vr.transform.SetParent(transform, false);
+            _visualRoot = vr.transform;
 
             GameObject ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             ring.name = "Telegraph";
@@ -149,11 +186,23 @@ namespace ContextIsles.Runtime.Combat
             _markHalo.name = "MarkHalo";
             CombatVfxPrimitives.DestroyCollider(_markHalo);
             _markHalo.transform.SetParent(transform, false);
-            _markHalo.transform.localPosition = new Vector3(0f, yOffset + scale.y * 0.7f + 0.35f, 0f);
+            _markHalo.transform.localPosition = new Vector3(0f, markY, 0f);
             _markHalo.transform.localScale = Vector3.one * 0.32f;
             _markMat = CombatVfxPrimitives.CreateUrpColorMaterial(new Color(1.0f, 0.56f, 0.16f, 1f));
             _markHalo.GetComponent<Renderer>().sharedMaterial = _markMat;
             _markHalo.SetActive(false);
+        }
+
+        private static GameObject AddPart(Transform parent, PrimitiveType shape, string name, Vector3 localPos, Vector3 scale, Material mat)
+        {
+            GameObject go = GameObject.CreatePrimitive(shape);
+            go.name = name;
+            CombatVfxPrimitives.DestroyCollider(go);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localScale = scale;
+            go.GetComponent<Renderer>().sharedMaterial = mat;
+            return go;
         }
 
         public bool ApplyDamage(int damage, float toughnessDamage, bool interruptGoldTelegraph)
@@ -233,7 +282,35 @@ namespace ContextIsles.Runtime.Combat
             float dt = Time.deltaTime;
             if (_slowRemaining > 0f) _slowRemaining = Mathf.Max(0f, _slowRemaining - dt);
             TickAi(dt);
+            AnimateVisualSilhouette();
             UpdateBodyColor();
+        }
+
+        private void AnimateVisualSilhouette()
+        {
+            if (_visualRoot == null) return;
+            float t = Time.time + _entityId * 0.61f;
+            if (_kind == IslandEnemyKind.Slime404)
+            {
+                float bounce = Mathf.Abs(Mathf.Sin(t * 3.8f));
+                _visualRoot.localPosition = new Vector3(0f, bounce * 0.14f, 0f);
+                _visualRoot.localScale = new Vector3(1f + (1f - bounce) * 0.10f, 0.92f + bounce * 0.14f, 1f + (1f - bounce) * 0.10f);
+            }
+            else if (_kind == IslandEnemyKind.DriftDrone)
+            {
+                _visualRoot.localPosition = new Vector3(0f, Mathf.Sin(t * 2.6f) * 0.22f, 0f);
+            }
+            else
+            {
+                _visualRoot.localPosition = new Vector3(0f, Mathf.Sin(t * 1.8f) * 0.10f, 0f);
+            }
+
+            if (_player != null)
+            {
+                Vector3 toP = _player.position - transform.position;
+                toP.y = 0f;
+                if (toP.sqrMagnitude > 0.05f) _visualRoot.rotation = Quaternion.LookRotation(toP.normalized, Vector3.up);
+            }
         }
 
         private void TickAi(float dt)
@@ -353,6 +430,7 @@ namespace ContextIsles.Runtime.Combat
         private void OnDestroy()
         {
             if (_bodyMat != null) Destroy(_bodyMat);
+            if (_accentMat != null) Destroy(_accentMat);
             if (_telegraphMat != null) Destroy(_telegraphMat);
             if (_markMat != null) Destroy(_markMat);
         }

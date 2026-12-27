@@ -175,8 +175,26 @@ namespace ContextIsles.Editor
 
         private static void EnsureLocalOverrideBinding(string characterId, string vrmAssetPath)
         {
-            GameObject vrmPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(vrmAssetPath);
-            if (vrmPrefab == null)
+            // Prefer the M3a lilToon Prefab Variant when present and healthy so integrity checks never revert lilToon -> MToon10.
+            string variantPath = string.Equals(characterId, "deepseek", System.StringComparison.OrdinalIgnoreCase)
+                ? LocalVrmLilToonMigrationTool.DeepSeekLilToonVariantPath
+                : (string.Equals(characterId, "claude", System.StringComparison.OrdinalIgnoreCase)
+                    ? LocalVrmLilToonMigrationTool.ClaudeLilToonVariantPath
+                    : null);
+
+            GameObject targetPrefab = null;
+            if (!string.IsNullOrEmpty(variantPath) && File.Exists(variantPath)
+                && IsImportedVrmHealthy(variantPath, out _, requireSpringBones: true))
+            {
+                targetPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(variantPath);
+            }
+
+            if (targetPrefab == null)
+            {
+                targetPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(vrmAssetPath);
+            }
+
+            if (targetPrefab == null)
             {
                 return;
             }
@@ -189,9 +207,9 @@ namespace ContextIsles.Editor
                 AssetDatabase.CreateAsset(registry, CharacterAvatarSpawner.LocalOverridesAssetPath);
             }
 
-            if (registry.FindModelPrefab(characterId) != vrmPrefab)
+            if (registry.FindModelPrefab(characterId) != targetPrefab)
             {
-                registry.SetOverrideForEditor(characterId, vrmPrefab);
+                registry.SetOverrideForEditor(characterId, targetPrefab);
                 EditorUtility.SetDirty(registry);
                 AssetDatabase.SaveAssets();
             }

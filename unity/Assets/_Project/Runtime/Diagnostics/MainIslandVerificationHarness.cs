@@ -111,15 +111,24 @@ namespace ContextIsles.Runtime.Diagnostics
             yield return WaitUnscaled(0.5f);
             ScanSceneErrorShaders();
 
-            // 1. Camp Overview (Player DeepSeek + Camp Partner Claude + Tide Anchor + Camp HUD).
+            // 1. Camp Overview (Player DeepSeek + Camp Partner Claude + Tide Anchor + Camp HUD + Anime Sky/Trees).
             if (_mover != null && _cameraRig != null)
             {
                 _mover.TeleportTo(new Vector3(-1.4f, 8.08f, -35.6f), new Vector3(1.6f, 0f, 1.4f));
-                _cameraRig.SetExternalOrbit(true, 34f, 16f, 5.6f);
+                _cameraRig.SetExternalOrbit(true, 34f, 11f, 6.2f);
             }
 
             yield return WaitUnscaled(0.35f);
             yield return CaptureShot("01_camp_overview.png");
+
+            // 1b. Front-facing portrait of DeepSeek & Claude together at Camp to verify lilToon faces/eyes/hair/outlines.
+            if (_mover != null && _cameraRig != null)
+            {
+                _mover.TeleportTo(new Vector3(1.55f, 8.08f, -32.6f), Vector3.back);
+                _cameraRig.SetExternalOrbit(true, 355f, 6f, 3.0f);
+                yield return WaitUnscaled(0.35f);
+                yield return CaptureShot("06_duo_liltoon_closeup.png");
+            }
 
             // 2. Meadow Compute Tide Combat + HUD + Active ChargeOrb & Slimes.
             if (_expedition != null && _encounter != null && _mover != null)
@@ -140,7 +149,7 @@ namespace ContextIsles.Runtime.Diagnostics
                 _encounter.SoftResetCombatState();
                 Vector3 bossPos = _encounter.Boss.transform.position;
                 _mover.TeleportTo(bossPos + new Vector3(0f, 0.08f, -7.5f), Vector3.forward);
-                if (_cameraRig != null) _cameraRig.SetExternalOrbit(true, 12f, 24f, 7.0f);
+                if (_cameraRig != null) _cameraRig.SetExternalOrbit(true, 12f, 15f, 7.2f);
                 yield return WaitUnscaled(0.2f);
                 _encounter.TokenPool.ResetToBaseline();
                 _encounter.Boss.ForceTelegraphForTest(BossCombatState.GoldChargeTelegraph, 3.2f);

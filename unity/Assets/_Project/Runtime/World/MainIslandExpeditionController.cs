@@ -5,6 +5,7 @@ using ContextIsles.Domain.Combat;
 using ContextIsles.Domain.Dialogue;
 using ContextIsles.Domain.Progression;
 using ContextIsles.Domain.Save;
+using ContextIsles.Runtime.Audio;
 using ContextIsles.Runtime.CameraRig;
 using ContextIsles.Runtime.Characters;
 using ContextIsles.Runtime.Combat;
@@ -33,6 +34,8 @@ namespace ContextIsles.Runtime.World
         [SerializeField] private Light _sunLight;
         [SerializeField] private BossHallucinationController _summitBoss;
         [SerializeField] private CampPartnerNpc _campPartnerNpc;
+        [SerializeField] private IslandAtmosphereController _atmosphere;
+        [SerializeField] private IslandAudioDirector _audioDirector;
 
         [Header("World Evolution Objects")]
         [SerializeField] private GameObject _brokenBridgeVisual;
@@ -91,7 +94,9 @@ namespace ContextIsles.Runtime.World
             IslandWorldInteractable[] shards,
             Transform campSpawnAnchor,
             Transform meadowSpawnAnchor,
-            Transform ruinsSpawnAnchor)
+            Transform ruinsSpawnAnchor,
+            IslandAtmosphereController atmosphere = null,
+            IslandAudioDirector audioDirector = null)
         {
             _encounter = encounter;
             _eventBus = eventBus;
@@ -103,6 +108,8 @@ namespace ContextIsles.Runtime.World
             _sunLight = sunLight;
             _summitBoss = summitBoss;
             _campPartnerNpc = campPartnerNpc;
+            _atmosphere = atmosphere;
+            _audioDirector = audioDirector;
             _brokenBridgeVisual = brokenBridgeVisual;
             _repairedBridgeRoot = repairedBridgeRoot;
             _victoryMonumentRoot = victoryMonumentRoot;
@@ -213,6 +220,7 @@ namespace ContextIsles.Runtime.World
             _runState.Mods.AddMod(picked.Id);
             _pendingModChoices.Clear();
             ResumeFromModal();
+            if (_audioDirector != null) _audioDirector.PlayModPick();
             PublishBanner($"已装配插件【{picked.DisplayName}】({picked.ArchetypeLabel})！");
             return true;
         }
@@ -250,6 +258,7 @@ namespace ContextIsles.Runtime.World
                         SaveService.SaveAtomic(_saveFilePath, _saveData);
                         target.IsAvailable = false;
                         target.gameObject.SetActive(false);
+                        if (_audioDirector != null) _audioDirector.PlayShardCollect();
                         CombatVfxPrimitives.SpawnExpandingRing(target.transform.position, new Color(0.25f, 0.90f, 1.0f, 1f), 0.4f, 4.0f, 0.35f);
                         PublishBanner($"收集隐藏算力碎片！永久 +{SaveService.ShardCrystalReward} 结晶（总计 {_saveData.TotalCrystals}）");
                     }
@@ -444,6 +453,7 @@ namespace ContextIsles.Runtime.World
                     _saveData.BridgeRepaired = true;
                     SaveService.SaveAtomic(_saveFilePath, _saveData);
                     ApplyPersistentWorldVisuals();
+                    if (_audioDirector != null) _audioDirector.PlayBridgeRepaired();
                     if (_repairedBridgeRoot != null)
                     {
                         CombatVfxPrimitives.SpawnExpandingRing(_repairedBridgeRoot.transform.position + Vector3.up, new Color(0.24f, 0.90f, 1.0f, 1f), 1.0f, 12.0f, 0.6f);
@@ -483,6 +493,7 @@ namespace ContextIsles.Runtime.World
 
             _pendingModChoices.Clear();
             _isSettlementOpen = true;
+            if (outcome == ExpeditionOutcome.Victory && _audioDirector != null) _audioDirector.PlayVictoryFanfare();
             if (_encounter != null) _encounter.SetInputPausedForUi(true);
             if (_cameraRig != null && !Application.isBatchMode) _cameraRig.UnlockCursor();
         }
@@ -504,6 +515,13 @@ namespace ContextIsles.Runtime.World
 
         private void ApplyAtmosphere(bool isTide)
         {
+            if (_audioDirector != null) _audioDirector.SetTideMode(isTide);
+            if (_atmosphere != null)
+            {
+                _atmosphere.SetTideMode(isTide);
+                return;
+            }
+
             if (_mainCamera != null)
             {
                 _mainCamera.backgroundColor = isTide ? new Color(0.11f, 0.16f, 0.32f, 1f) : new Color(0.46f, 0.72f, 0.96f, 1f);
