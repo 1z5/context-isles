@@ -58,13 +58,13 @@ namespace ContextIsles.Domain.Combat
             switch (swingIndex)
             {
                 case 1:
-                    baseDmg = isClaude ? 42f : 48f;
+                    baseDmg = isClaude ? 52f : 38f;
                     break;
                 case 2:
-                    baseDmg = isClaude ? 48f : 56f;
+                    baseDmg = isClaude ? 60f : 44f;
                     break;
                 case 3:
-                    baseDmg = isClaude ? 76f : 86f;
+                    baseDmg = isClaude ? 92f : 68f;
                     break;
                 default:
                     throw new ArgumentOutOfRangeException(nameof(swingIndex), swingIndex, "Swing index must be 1, 2, or 3.");
@@ -172,6 +172,16 @@ namespace ContextIsles.Domain.Combat
             }
 
             return ApplyBreakMultiplier(perMissile, isBossBroken);
+        }
+
+        /// <summary>
+        /// Hit-confirmed small Token refund for Claude -> DeepSeek HomingBarrage (docs/01 §六.1: 延迟轰爆并小额回蓝).
+        /// Granted at most once per consumed TargetMark payload via <see cref="TokenPool.TryGainFromOrbRefund"/>.
+        /// </summary>
+        public static int ComputeHomingBarrageTokenRefund(int missileCount)
+        {
+            int clampedCount = Math.Max(1, missileCount);
+            return Math.Min(12, clampedCount * 2);
         }
 
         public static int ComputeBurstQDamage(string characterId, bool isBossBroken)

@@ -101,5 +101,45 @@ namespace ContextIsles.Domain.Tests
             // GoldenHandoff has 1.0 probability -> always passes.
             Assert.That(neverLowProb.TryProduceLine(DialogueTrigger.GoldenHandoff, ctx, 5.0d), Is.Not.Null);
         }
+
+        [Test]
+        public void MeleeClaudeNormalsOutDamageRangedDeepSeek_AndHomingRefundIsBounded()
+        {
+            for (int step = 1; step <= 3; step++)
+            {
+                int claudeDmg = CombatDamageCalculator.ComputeNormalSwingDamage(CharacterIds.Claude, step, isBossBroken: false);
+                int deepSeekDmg = CombatDamageCalculator.ComputeNormalSwingDamage(CharacterIds.DeepSeek, step, isBossBroken: false);
+                Assert.That(claudeDmg, Is.GreaterThan(deepSeekDmg), $"Claude melee swing {step} must out-damage safe ranged DeepSeek.");
+            }
+
+            Assert.That(CombatDamageCalculator.ComputeHomingBarrageTokenRefund(1), Is.EqualTo(2));
+            Assert.That(CombatDamageCalculator.ComputeHomingBarrageTokenRefund(6), Is.EqualTo(12));
+            Assert.That(CombatDamageCalculator.ComputeHomingBarrageTokenRefund(10), Is.EqualTo(12));
+        }
+
+        [Test]
+        public void LocalPresetDialogueProvider_MatchesActiveSpeakerForOnFieldTriggers()
+        {
+            var provider = new LocalPresetDialogueProvider(() => 0.0d);
+
+            var onDeepSeek = new DialogueContext { ActiveCharacterId = CharacterIds.DeepSeek };
+            var onClaude = new DialogueContext { ActiveCharacterId = CharacterIds.Claude };
+
+            DialogueLine switchToDeepSeek = provider.TryProduceLine(DialogueTrigger.CharacterSwitch, onDeepSeek, 10.0d);
+            Assert.That(switchToDeepSeek, Is.Not.Null);
+            Assert.That(switchToDeepSeek.SpeakerId, Is.EqualTo(CharacterIds.DeepSeek));
+
+            DialogueLine switchToClaude = provider.TryProduceLine(DialogueTrigger.CharacterSwitch, onClaude, 25.0d);
+            Assert.That(switchToClaude, Is.Not.Null);
+            Assert.That(switchToClaude.SpeakerId, Is.EqualTo(CharacterIds.Claude));
+
+            DialogueLine lowOnClaude = provider.TryProduceLine(DialogueTrigger.LowToken, onClaude, 30.0d);
+            Assert.That(lowOnClaude, Is.Not.Null);
+            Assert.That(lowOnClaude.SpeakerId, Is.EqualTo(CharacterIds.Claude));
+
+            DialogueLine dodgeOnDeepSeek = provider.TryProduceLine(DialogueTrigger.PerfectDodge, onDeepSeek, 40.0d);
+            Assert.That(dodgeOnDeepSeek, Is.Not.Null);
+            Assert.That(dodgeOnDeepSeek.SpeakerId, Is.EqualTo(CharacterIds.DeepSeek));
+        }
     }
 }

@@ -65,17 +65,20 @@ namespace ContextIsles.Domain.Dialogue
             public readonly double CooldownSeconds;
             public readonly double Probability;
             public readonly float DisplaySeconds;
+            public readonly bool MatchActiveSpeaker;
             public readonly (string SpeakerId, string SpeakerName, string Template)[] Templates;
 
             public TriggerRule(
                 double cooldownSeconds,
                 double probability,
                 float displaySeconds,
+                bool matchActiveSpeaker,
                 (string, string, string)[] templates)
             {
                 CooldownSeconds = cooldownSeconds;
                 Probability = probability;
                 DisplaySeconds = displaySeconds;
+                MatchActiveSpeaker = matchActiveSpeaker;
                 Templates = templates;
             }
         }
@@ -84,7 +87,7 @@ namespace ContextIsles.Domain.Dialogue
         {
             {
                 DialogueTrigger.GoldenHandoff,
-                new TriggerRule(8.0d, 1.0d, 3.2f, new[]
+                new TriggerRule(8.0d, 1.0d, 3.2f, false, new[]
                 {
                     (CharacterIds.Claude, "Claude 大小姐", "思维链铺得刚好——我来帮你收尾重构！"),
                     (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "漂亮！这波上下文接力直接命中黄金窗！"),
@@ -93,7 +96,7 @@ namespace ContextIsles.Domain.Dialogue
             },
             {
                 DialogueTrigger.BossBreak,
-                new TriggerRule(10.0d, 1.0d, 3.4f, new[]
+                new TriggerRule(10.0d, 1.0d, 3.4f, false, new[]
                 {
                     (CharacterIds.Claude, "Claude 大小姐", "它的金光链路断掉了，五秒破防窗口——全功率倾泻！"),
                     (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "破防啦！Token 够的话快按 Q，或者让我砸一颗大鲸涡！")
@@ -101,7 +104,7 @@ namespace ContextIsles.Domain.Dialogue
             },
             {
                 DialogueTrigger.PerfectDodge,
-                new TriggerRule(9.0d, 0.75d, 2.6f, new[]
+                new TriggerRule(9.0d, 0.75d, 2.6f, true, new[]
                 {
                     (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "好险好险，差点被砸扁！顺手捞回 25 Token~"),
                     (CharacterIds.Claude, "Claude 大小姐", "多余的攻击轨迹，看穿了。")
@@ -109,7 +112,7 @@ namespace ContextIsles.Domain.Dialogue
             },
             {
                 DialogueTrigger.LowToken,
-                new TriggerRule(12.0d, 0.85d, 2.8f, new[]
+                new TriggerRule(12.0d, 0.85d, 2.8f, true, new[]
                 {
                     (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "呜哇，Token 池见底啦！换 Claude 上来连斩回蓝吧！"),
                     (CharacterIds.Claude, "Claude 大小姐", "预算告急了？交给我，三刀之内补回上下文。")
@@ -117,7 +120,7 @@ namespace ContextIsles.Domain.Dialogue
             },
             {
                 DialogueTrigger.CharacterSwitch,
-                new TriggerRule(11.0d, 0.55d, 2.4f, new[]
+                new TriggerRule(11.0d, 0.55d, 2.4f, true, new[]
                 {
                     (CharacterIds.Claude, "Claude 大小姐", "前线交给我，你在后排安心推演。"),
                     (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "我来接班！大鲸鱼准备进场~")
@@ -125,7 +128,7 @@ namespace ContextIsles.Domain.Dialogue
             },
             {
                 DialogueTrigger.BossDefeated,
-                new TriggerRule(0.0d, 1.0d, 5.5f, new[]
+                new TriggerRule(0.0d, 1.0d, 5.5f, false, new[]
                 {
                     (CharacterIds.Claude, "Claude 大小姐", "OOM 构造体已回收。本次最高单段 {max_damage}，黄金接力 {golden_count} 次，还算优雅。"),
                     (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "耶！{clear_seconds} 秒拿下！最高一发打了 {max_damage}，这波配合满分！")
@@ -166,7 +169,7 @@ namespace ContextIsles.Domain.Dialogue
             }
 
             _cursorByTrigger.TryGetValue(trigger, out int idx);
-            var entry = rule.Templates[idx % rule.Templates.Length];
+            var entry = SelectTemplate(rule, context.ActiveCharacterId, idx);
             _cursorByTrigger[trigger] = idx + 1;
             _lastTriggerTimes[trigger] = unscaledNowSeconds;
 
@@ -177,6 +180,44 @@ namespace ContextIsles.Domain.Dialogue
                 .Replace("{clear_seconds}", context.ClearSeconds.ToString("F1", CultureInfo.InvariantCulture));
 
             return new DialogueLine(entry.SpeakerId, entry.SpeakerName, text, rule.DisplaySeconds);
+        }
+
+        private static (string SpeakerId, string SpeakerName, string Template) SelectTemplate(
+            TriggerRule rule,
+            string activeCharacterId,
+            int cursor)
+        {
+            if (rule.MatchActiveSpeaker && !string.IsNullOrEmpty(activeCharacterId))
+            {
+                int matchCount = 0;
+                for (int i = 0; i < rule.Templates.Length; i++)
+                {
+                    if (string.Equals(rule.Templates[i].SpeakerId, activeCharacterId, StringComparison.Ordinal))
+                    {
+                        matchCount++;
+                    }
+                }
+
+                if (matchCount > 0)
+                {
+                    int targetMatch = cursor % matchCount;
+                    int seen = 0;
+                    for (int i = 0; i < rule.Templates.Length; i++)
+                    {
+                        if (string.Equals(rule.Templates[i].SpeakerId, activeCharacterId, StringComparison.Ordinal))
+                        {
+                            if (seen == targetMatch)
+                            {
+                                return rule.Templates[i];
+                            }
+
+                            seen++;
+                        }
+                    }
+                }
+            }
+
+            return rule.Templates[cursor % rule.Templates.Length];
         }
 
         public void ResetCooldowns()
