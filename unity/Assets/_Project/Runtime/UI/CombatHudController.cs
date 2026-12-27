@@ -36,6 +36,7 @@ namespace ContextIsles.Runtime.UI
 
         private Texture2D _whiteTex;
         private Font _cjkFont;
+        private Camera _mainCamera;
         private GUIStyle _labelStyle;
         private GUIStyle _centerBoldStyle;
         private GUIStyle _damageStyle;
@@ -224,7 +225,7 @@ namespace ContextIsles.Runtime.UI
                 "R: 零死锁上下文接力\n" +
                 "Q: 爆发终结技 (-60)\n" +
                 "1/2: 切人   Tab: 锁定Boss\n" +
-                "Alt: 锁/放鼠标(进场自动锁)  F5: 重置  F6: 切场景",
+                "Esc/Alt: 放/锁鼠标(左键回锁)  F5: 重置  F6: 切场景",
                 _smallStyle);
         }
 
@@ -250,12 +251,12 @@ namespace ContextIsles.Runtime.UI
 
         private void DrawDamageNumbers()
         {
-            Camera cam = Camera.main;
-            if (cam == null) return;
+            if (_mainCamera == null) _mainCamera = Camera.main;
+            if (_mainCamera == null) return;
             for (int i = 0; i < _damagePops.Count; i++)
             {
                 FloatingDamage pop = _damagePops[i];
-                Vector3 sp = cam.WorldToScreenPoint(pop.WorldPos);
+                Vector3 sp = _mainCamera.WorldToScreenPoint(pop.WorldPos);
                 if (sp.z <= 0f) continue;
                 float vx = (sp.x / Screen.width) * 1920f;
                 float vy = ((Screen.height - sp.y) / Screen.height) * 1080f;

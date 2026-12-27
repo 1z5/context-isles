@@ -42,12 +42,15 @@ namespace ContextIsles.Runtime.CameraRig
         private float _shakeRemainingUnscaled;
 
         public bool IsTargetLocked => _isTargetLocked && _lockOnCandidate != null;
-        public bool IsCursorLocked => _cursorLocked;
+        public bool IsCursorLocked => Cursor.lockState == CursorLockMode.Locked;
+        public bool RequiresClickToRelock => _lockCursorOnStart && !Application.isBatchMode && Cursor.lockState != CursorLockMode.Locked;
         public bool ScreenShakeEnabled
         {
             get => _enableScreenShake;
             set => _enableScreenShake = value;
         }
+
+        public void LockCursor() => SetCursorLock(true);
 
         public void TriggerShake(float amplitude, float durationUnscaled)
         {
@@ -245,6 +248,8 @@ namespace ContextIsles.Runtime.CameraRig
 
         private void HandleCursorToggle()
         {
+            // Keep internal flag synced with OS focus / Cmd+Tab unlocks so Alt never requires a double press.
+            _cursorLocked = Cursor.lockState == CursorLockMode.Locked;
             Keyboard kb = Keyboard.current;
             Mouse mouse = Mouse.current;
 
@@ -252,7 +257,7 @@ namespace ContextIsles.Runtime.CameraRig
             {
                 SetCursorLock(false);
             }
-            else if (kb != null && kb.leftAltKey.wasPressedThisFrame)
+            else if (kb != null && (kb.leftAltKey.wasPressedThisFrame || kb.rightAltKey.wasPressedThisFrame))
             {
                 SetCursorLock(!_cursorLocked);
             }

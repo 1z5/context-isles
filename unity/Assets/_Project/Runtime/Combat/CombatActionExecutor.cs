@@ -8,19 +8,27 @@ using UnityEngine;
 namespace ContextIsles.Runtime.Combat
 {
     /// <summary>
-    /// Executes concrete M1 player combat actions (3-hit normals, EffortTier E skills, Q bursts, natural orb
-    /// detonations) on behalf of <see cref="CombatEncounterController"/>; R handoffs live in <see cref="CombatHandoffExecutor"/>.
-    /// Range rules: Claude E/Q require the Boss within lunge range; natural orb detonation only hits inside its
-    /// blast radius; R "Refactor Detonate" is a guaranteed teleport strike (docs/01: 瞬发必中); homing missiles track.
+    /// Executes concrete M1 player combat actions (strike-frame-synced 3-hit normals, EffortTier E skills, Q bursts,
+    /// natural orb detonations) on behalf of <see cref="CombatEncounterController"/>; R handoffs live in
+    /// <see cref="CombatHandoffExecutor"/>.
+    /// Range rules: Claude normals evaluate reach at the impact frame (post-lunge); Claude E/Q require the Boss within
+    /// lunge range; natural orb detonation only hits inside its blast radius; R "Refactor Detonate" teleports to Boss.
     /// </summary>
     public sealed class CombatActionExecutor
     {
         public const float ClaudeNormalReach = 4.4f;
+        public const float ClaudeMaxLunge = 1.6f;
         public const float DeepSeekNormalReach = 12.5f;
         public const float ClaudeSkillMaxRange = 8.0f;
         public const float ClaudeBurstMaxRange = 9.0f;
         public const float OrbBlastRadius = 4.0f;
         public const float BossBodyRadius = 1.0f;
+
+        // Aligned with MixamoCombatLayerBuilder strike latency (0.11s / 0.14s melee, 0.12s cast) so damage,
+        // slash VFX, post-lunge reach, and local Animator.speed=0 hitstop all land on the true impact pose.
+        public const float ClaudeStrike12Delay = 0.11f;
+        public const float ClaudeStrike3Delay = 0.14f;
+        public const float DeepSeekStrikeDelay = 0.12f;
 
         private readonly CombatEncounterController _host;
         private readonly CombatEventBus _bus;
@@ -30,6 +38,11 @@ namespace ContextIsles.Runtime.Combat
         private readonly BossHallucinationController _boss;
         private readonly CombatOrbVisualTracker _orbs;
         private readonly CharacterLocomotionAnimator _animator;
+
+        private bool _hasPendingStrike;
+        private string _pendingStrikeCharacterId;
+        private int _pendingStrikeComboStep;
+        private float _pendingStrikeRemaining;
 
         public CombatActionExecutor(
             CombatEncounterController host,
@@ -51,16 +64,39 @@ namespace ContextIsles.Runtime.Combat
             _animator = animator;
         }
 
+        public bool HasPendingNormalStrike => _hasPendingStrike;
+        public bool LastNormalStrikeHit { get; private set; }
+
         private bool BossAlive => _boss != null && !_boss.IsDefeated;
         private bool ActiveIsClaude => string.Equals(_host.ActiveCharacterId, CharacterIds.Claude, StringComparison.Ordinal);
 
-        public bool ExecuteNormalSwing(int comboStep, out float attackLockSeconds)
+        public void CancelPendingStrike() => _hasPendingStrike = false;
+
+        public void Tick(float scaledDt)
+        {
+            if (!_hasPendingStrike || scaledDt <= 0f) return;
+
+            _pendingStrikeRemaining -= scaledDt;
+            if (_pendingStrikeRemaining > 0f) return;
+
+            _hasPendingStrike = false;
+            ResolvePendingNormalStrike(_pendingStrikeCharacterId, _pendingStrikeComboStep);
+        }
+
+        public bool ExecuteNormalSwing(int comboStep, out float attackLockSeconds, out float movementLockSeconds)
         {
             attackLockSeconds = 0f;
+            movementLockSeconds = 0f;
             if (!BossAlive || _mover == null) return false;
 
             bool isClaude = ActiveIsClaude;
-            attackLockSeconds = isClaude ? (comboStep == 3 ? 0.30f : 0.20f) : (comboStep == 3 ? 0.36f : 0.26f);
+            float strikeDelay = isClaude
+                ? (comboStep == 3 ? ClaudeStrike3Delay : ClaudeStrike12Delay)
+                : DeepSeekStrikeDelay;
+            // Movement unlocks shortly after the impact frame so WASD genuinely cancels the animation tail;
+            // Claude's faster 3-hit cadence (0.68s vs DeepSeek 0.94s) yields ~38% higher Token/s (docs/01 §六.2).
+            movementLockSeconds = isClaude ? (comboStep == 3 ? 0.18f : 0.15f) : (comboStep == 3 ? 0.18f : 0.16f);
+            attackLockSeconds = isClaude ? (comboStep == 3 ? 0.28f : 0.20f) : (comboStep == 3 ? 0.38f : 0.28f);
 
             Vector3 toBoss = FlatToBoss();
             float dist = toBoss.magnitude;
@@ -68,27 +104,44 @@ namespace ContextIsles.Runtime.Combat
             {
                 _mover.SetAttackMovementPaused(true);
                 _mover.ForceFaceDirection(toBoss);
-                if (isClaude && dist > 2.2f && dist < 8.5f) _mover.ApplyAttackLunge(toBoss, Mathf.Min(1.6f, dist - 2.0f));
+                if (isClaude && dist > 2.2f && dist <= ClaudeNormalReach + ClaudeMaxLunge)
+                {
+                    _mover.ApplyAttackLunge(toBoss, Mathf.Min(ClaudeMaxLunge, dist - 2.0f));
+                }
             }
 
             if (_animator != null) _animator.PlayAttack(comboStep);
 
+            _hasPendingStrike = true;
+            _pendingStrikeCharacterId = _host.ActiveCharacterId;
+            _pendingStrikeComboStep = comboStep;
+            _pendingStrikeRemaining = strikeDelay;
+            LastNormalStrikeHit = false;
+            return true;
+        }
+
+        private void ResolvePendingNormalStrike(string characterId, int comboStep)
+        {
+            if (!BossAlive || _mover == null) return;
+
+            bool isClaude = string.Equals(characterId, CharacterIds.Claude, StringComparison.Ordinal);
             Color fxColor = isClaude ? new Color(1.0f, 0.56f, 0.22f, 1f) : new Color(0.24f, 0.72f, 1.0f, 1f);
             CombatVfxPrimitives.SpawnSlashArc(
                 _mover.transform.position + _mover.transform.forward * 1.15f + Vector3.up * 1.0f,
                 _mover.transform.rotation, fxColor, comboStep == 3 ? 2.4f : 1.6f, 0.16f);
 
-            if (dist > (isClaude ? ClaudeNormalReach : DeepSeekNormalReach)) return false;
+            float dist = FlatToBoss().magnitude;
+            if (dist > (isClaude ? ClaudeNormalReach : DeepSeekNormalReach)) return;
 
+            LastNormalStrikeHit = true;
             _host.TokenPool.GainFromNormalSwing(comboStep);
             if (!isClaude) _host.IncrementDeepSeekChainFocus();
 
-            int dmg = CombatDamageCalculator.ComputeNormalSwingDamage(_host.ActiveCharacterId, comboStep, _boss.IsBroken);
+            int dmg = CombatDamageCalculator.ComputeNormalSwingDamage(characterId, comboStep, _boss.IsBroken);
             _host.ApplyBossDamage(dmg, CombatDamageCalculator.ComputeNormalSwingToughness(comboStep), false, DamagePopKind.Normal);
             _host.TriggerLocalHitstop(comboStep == 3 ? 0.042f : 0.020f);
 
             if (isClaude) TryApplyMarkStackOrFinisher();
-            return true;
         }
 
         public bool ExecuteSkillE(EffortTier tier)
@@ -115,7 +168,10 @@ namespace ContextIsles.Runtime.Combat
                 return false;
             }
 
+            CancelPendingStrike();
             if (isClaude && toBoss.magnitude > 2.2f) _mover.ApplyAttackLunge(toBoss, toBoss.magnitude - 1.8f);
+            else _mover.ForceFaceDirection(toBoss);
+            _host.LockMovementBriefly(0.20f);
             if (_animator != null) _animator.PlaySkill();
 
             int dmg = CombatDamageCalculator.ComputeBurstQDamage(_host.ActiveCharacterId, _boss.IsBroken);
@@ -126,8 +182,8 @@ namespace ContextIsles.Runtime.Combat
             if (_timeScale != null) _timeScale.TriggerHitstop(0.08f, 0.085f);
             if (_cameraRig != null) _cameraRig.TriggerShake(0.30f, 0.22f);
 
-            // DeepSeek Q's FIELD_ZONE (slow + DoT, ZoneCollapse target) is deferred to M2 mob packs: registering an
-            // invisible, effect-less zone here would silently steal handoff eligibility from an active ChargeOrb.
+            // Both Q secondary payloads (DeepSeek FIELD_ZONE slow/DoT and Claude AoE TARGET_MARK) are deferred to M2
+            // mob packs so Q bursts never silently steal handoff eligibility from an active single-target ChargeOrb.
             Banner(isClaude ? $"Q · 架构重构绝刃！({dmg})" : $"Q · 开源洪流！({dmg})");
             return true;
         }
@@ -162,6 +218,7 @@ namespace ContextIsles.Runtime.Combat
                 return false;
             }
 
+            CancelPendingStrike();
             var orb = new ContextPayload(_host.AllocatePayloadId(), PayloadType.ChargeOrb, CharacterIds.DeepSeek, "deepseek_r1",
                 spec.Tier, spec.PostReleaseDetonationSeconds, spec.InitialMaturity,
                 targetEntityIds: new[] { BossHallucinationController.BossEntityId });
@@ -170,6 +227,7 @@ namespace ContextIsles.Runtime.Combat
             Vector3 orbPos = Vector3.Lerp(_mover.transform.position, _boss.transform.position, 0.65f) + Vector3.up * 1.15f;
             _orbs.Spawn(orb, orbPos);
             _mover.ForceFaceDirection(_boss.transform.position - _mover.transform.position);
+            _host.LockMovementBriefly(0.18f);
             if (_animator != null) _animator.PlaySkill();
             Banner($"DeepSeek 释放 [{spec.Tier}] 蓄力核 (-{spec.TokenCost} Token)");
             return true;
@@ -192,8 +250,10 @@ namespace ContextIsles.Runtime.Combat
                 return false;
             }
 
+            CancelPendingStrike();
             if (dist > 2.2f) _mover.ApplyAttackLunge(toBoss, dist - 1.8f);
             else _mover.ForceFaceDirection(toBoss);
+            _host.LockMovementBriefly(0.16f);
             if (_animator != null) _animator.PlaySkill();
 
             int dashDmg = CombatDamageCalculator.ComputeClaudeSkillDashDamage(spec.Tier, _boss.IsBroken);

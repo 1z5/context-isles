@@ -113,6 +113,15 @@ namespace ContextIsles.Tests.PlayMode
             Assert.That(dialogues.Count, Is.GreaterThanOrEqualTo(1), "Expected AI-girl battle dialogue on golden handoff / break.");
         }
 
+        private IEnumerator PerformNormalAttackAndWaitForStrike()
+        {
+            Assert.That(_encounter.TriggerNormalAttack(), Is.True);
+            for (int f = 0; f < 20 && _encounter.HasPendingNormalStrike; f++) yield return null;
+            Assert.That(_encounter.HasPendingNormalStrike, Is.False, "Normal strike did not resolve in time.");
+            Assert.That(_encounter.LastNormalStrikeHit, Is.True, "Expected normal strike to hit Boss.");
+            _timeScale.ResetAll();
+        }
+
         [UnityTest]
         public IEnumerator ClaudeTargetMark_RetainsSixStacks_AndHandoffLaunchesSixHomingMissiles()
         {
@@ -123,8 +132,7 @@ namespace ContextIsles.Tests.PlayMode
             Assert.That(_encounter.ExecuteSkillE(EffortTier.Low), Is.True);
             for (int i = 0; i < 5; i++)
             {
-                Assert.That(_encounter.TriggerNormalAttack(), Is.True);
-                yield return null;
+                yield return PerformNormalAttackAndWaitForStrike();
             }
 
             ContextPayload mark = _encounter.ContextManager.GetEligiblePayload();
@@ -133,6 +141,7 @@ namespace ContextIsles.Tests.PlayMode
             Assert.That(mark.RecordedHits, Is.EqualTo(6));
 
             int hpBeforeMissiles = _boss.CurrentHp;
+            int tokenBeforeMissiles = _encounter.TokenPool.Current;
             HandoffResult result = _encounter.ExecuteHandoffR();
             Assert.That(result.Succeeded, Is.True);
             Assert.That(result.DidSwap, Is.True);
@@ -144,6 +153,9 @@ namespace ContextIsles.Tests.PlayMode
             for (int i = 0; i < 90; i++) yield return null;
             int expectedTotalMissileDmg = 6 * CombatDamageCalculator.ComputeHomingMissileDamage(EffortTier.Low, isBossBroken: false);
             Assert.That(hpBeforeMissiles - _boss.CurrentHp, Is.EqualTo(expectedTotalMissileDmg));
+            int expectedRefund = CombatDamageCalculator.ComputeHomingBarrageTokenRefund(6);
+            Assert.That(_encounter.TokenPool.Current, Is.EqualTo(Mathf.Min(CombatBalanceDefaults.MaxToken, tokenBeforeMissiles + expectedRefund)),
+                "Hit-confirmed HomingBarrage should grant its bounded once-per-mark Token refund.");
         }
 
         [UnityTest]
@@ -155,12 +167,11 @@ namespace ContextIsles.Tests.PlayMode
             Assert.That(_encounter.ExecuteSkillE(EffortTier.Low), Is.True); // 1 stack
             for (int i = 0; i < 5; i++)
             {
-                Assert.That(_encounter.TriggerNormalAttack(), Is.True);
-                yield return null;
+                yield return PerformNormalAttackAndWaitForStrike();
             }
 
             int hpBeforeFinisher = _boss.CurrentHp;
-            Assert.That(_encounter.TriggerNormalAttack(), Is.True); // Next hit after 6 stacks -> Finisher!
+            yield return PerformNormalAttackAndWaitForStrike(); // Next hit after 6 stacks -> Finisher!
             int delta = hpBeforeFinisher - _boss.CurrentHp;
             Assert.That(delta, Is.GreaterThan(CombatDamageCalculator.ComputeMarkMeleeFinisherDamage(6, false)),
                 "Expected normal hit + 6-stack melee finisher damage.");
@@ -190,8 +201,7 @@ namespace ContextIsles.Tests.PlayMode
             PlacePlayer(bossPos - Vector3.forward * 2.4f);
             for (int i = 0; i < 20 && !_boss.IsBroken; i++)
             {
-                _encounter.TriggerNormalAttack();
-                yield return null;
+                yield return PerformNormalAttackAndWaitForStrike();
             }
 
             Assert.That(_boss.IsBroken, Is.True, "Boss must remain breakable via regular toughness depletion without R handoff.");

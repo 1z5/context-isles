@@ -94,6 +94,29 @@ namespace ContextIsles.Runtime.Characters
             }
         }
 
+        /// <summary>
+        /// Instant collision-safe reposition used by R "Refactor Detonate" teleport strike.
+        /// Cancels active dodge movement while preserving dodge i-frames so arrival is never punished.
+        /// </summary>
+        public void TeleportTo(Vector3 worldPosition, Vector3 faceDirection)
+        {
+            worldPosition.y = Mathf.Max(0.05f, worldPosition.y);
+            faceDirection.y = 0f;
+            Quaternion rot = faceDirection.sqrMagnitude > 0.0001f
+                ? Quaternion.LookRotation(faceDirection.normalized, Vector3.up)
+                : transform.rotation;
+
+            _controller.enabled = false;
+            transform.SetPositionAndRotation(worldPosition, rot);
+            _currentHorizontalVelocity = Vector3.zero;
+            _queuedLungeDisplacement = Vector3.zero;
+            _dodgeRemaining = 0f;
+            _attackMovementPaused = false;
+            NormalizedSpeed = 0f;
+            _controller.enabled = true;
+            Physics.SyncTransforms();
+        }
+
         public bool TryTriggerDodgeProgrammatic(Vector3 optionalWorldDir = default)
         {
             if (_dodgeRemaining > 0f || _dodgeCooldownRemaining > 0f)

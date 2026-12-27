@@ -1,7 +1,9 @@
 using System.IO;
 using UnityEditor;
 using UnityEditor.Animations;
+using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace ContextIsles.Editor
 {
@@ -156,7 +158,10 @@ namespace ContextIsles.Editor
             GameObject modelPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(assetPath);
             if (modelPrefab == null) return fallback;
 
+            Scene previewScene = EditorSceneManager.NewPreviewScene();
             GameObject instance = Object.Instantiate(modelPrefab);
+            instance.hideFlags = HideFlags.HideAndDontSave;
+            SceneManager.MoveGameObjectToScene(instance, previewScene);
             try
             {
                 Animator animator = instance.GetComponentInChildren<Animator>();
@@ -204,6 +209,7 @@ namespace ContextIsles.Editor
             finally
             {
                 Object.DestroyImmediate(instance);
+                EditorSceneManager.ClosePreviewScene(previewScene);
             }
         }
 

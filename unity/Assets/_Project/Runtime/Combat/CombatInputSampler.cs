@@ -8,6 +8,7 @@ namespace ContextIsles.Runtime.Combat
         public bool ResetRequested;
         public bool ToggleGoldDurationRequested;
         public bool ToggleScreenShakeRequested;
+        public bool CursorRelockRequested;
         public bool SkillReleased;
         public EffortTier SkillTier;
     }
@@ -17,7 +18,7 @@ namespace ContextIsles.Runtime.Combat
     /// - E hold duration accrues in unscaled seconds, so perfect-dodge slow-mo or hitstop never stretches the
     ///   EffortTier thresholds; thresholds come from the Domain EffortSpec (docs/01: Medium 0.45s, High 1.0s).
     /// - A press and release inside the same frame still casts (Low) instead of being swallowed.
-    /// - LMB / R / Q are pushed into the 150ms unscaled input buffer.
+    /// - LMB / R / Q are pushed into the 150ms unscaled input buffer (LMB relocks cursor first if unlocked).
     /// </summary>
     public sealed class CombatInputSampler
     {
@@ -45,7 +46,7 @@ namespace ContextIsles.Runtime.Combat
             HoldElapsedUnscaled = 0f;
         }
 
-        public CombatInputFrame Sample(float unscaledNow, float unscaledDt)
+        public CombatInputFrame Sample(float unscaledNow, float unscaledDt, bool relockCursorOnLeftClick = false)
         {
             var frame = new CombatInputFrame();
             Keyboard kb = Keyboard.current;
@@ -63,7 +64,8 @@ namespace ContextIsles.Runtime.Combat
 
             if (mouse != null && mouse.leftButton.wasPressedThisFrame)
             {
-                _buffer.Push(BufferedCombatAction.NormalAttack, unscaledNow);
+                if (relockCursorOnLeftClick) frame.CursorRelockRequested = true;
+                else _buffer.Push(BufferedCombatAction.NormalAttack, unscaledNow);
             }
 
             return frame;

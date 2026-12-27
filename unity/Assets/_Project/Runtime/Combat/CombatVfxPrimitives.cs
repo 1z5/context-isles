@@ -64,7 +64,7 @@ namespace ContextIsles.Runtime.Combat
             return orb;
         }
 
-        public static void SpawnHomingMissile(Vector3 startPos, Transform target, int damage, float arcSign, Action<int, Vector3> onImpact)
+        public static HomingMissileVisual SpawnHomingMissile(Vector3 startPos, Transform target, int damage, float arcSign, Action<int, Vector3> onImpact)
         {
             GameObject go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             go.name = "VFX_HomingMissile";
@@ -78,6 +78,7 @@ namespace ContextIsles.Runtime.Combat
 
             HomingMissileVisual missile = go.AddComponent<HomingMissileVisual>();
             missile.Initialize(target, damage, arcSign, mat, onImpact);
+            return missile;
         }
 
         public static void DestroyCollider(GameObject go)
@@ -85,6 +86,8 @@ namespace ContextIsles.Runtime.Combat
             Collider col = go.GetComponent<Collider>();
             if (col != null)
             {
+                // Disable immediately so same-frame LateUpdate camera/cover casts never hit a doomed primitive collider.
+                col.enabled = false;
                 if (Application.isPlaying) UnityEngine.Object.Destroy(col);
                 else UnityEngine.Object.DestroyImmediate(col);
             }
@@ -203,6 +206,7 @@ namespace ContextIsles.Runtime.Combat
         private Action<int, Vector3> _onImpact;
         private Vector3 _velocity;
         private float _life;
+        private bool _cancelled;
 
         public void Initialize(Transform target, int damage, float arcSign, Material ownedMat, Action<int, Vector3> onImpact)
         {
@@ -211,11 +215,20 @@ namespace ContextIsles.Runtime.Combat
             _arcSign = arcSign;
             _ownedMat = ownedMat;
             _onImpact = onImpact;
+            _cancelled = false;
             _velocity = (Vector3.up * 4.5f + Vector3.right * (_arcSign * 5.5f));
+        }
+
+        public void CancelAndDestroy()
+        {
+            _cancelled = true;
+            _onImpact = null;
+            Destroy(gameObject);
         }
 
         private void Update()
         {
+            if (_cancelled) return;
             float dt = Time.deltaTime;
             _life += dt;
             if (_target == null || _life > 3.5f)
@@ -229,7 +242,10 @@ namespace ContextIsles.Runtime.Combat
             float dist = toTarget.magnitude;
             if (dist < 0.9f)
             {
-                _onImpact?.Invoke(_damage, aimPoint);
+                Action<int, Vector3> impact = _onImpact;
+                _onImpact = null;
+                _cancelled = true;
+                impact?.Invoke(_damage, aimPoint);
                 CombatVfxPrimitives.SpawnExpandingRing(aimPoint, new Color(0.22f, 0.78f, 1.0f, 1f), 0.3f, 1.8f, 0.22f);
                 Destroy(gameObject);
                 return;
