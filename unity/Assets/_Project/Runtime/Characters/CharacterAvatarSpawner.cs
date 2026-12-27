@@ -46,6 +46,12 @@ namespace ContextIsles.Runtime.Characters
             ClearCurrentVisual();
         }
 
+        public void SetCharacterAndRespawn(CharacterBaseSO newCharacterData, CharacterOverrideRegistrySO explicitOverrides = null)
+        {
+            _characterData = newCharacterData;
+            RespawnVisual(explicitOverrides);
+        }
+
         public void RespawnVisual(CharacterOverrideRegistrySO explicitOverrides = null)
         {
             ClearCurrentVisual();

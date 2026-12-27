@@ -5,6 +5,7 @@ using System.Text;
 using ContextIsles.Runtime.CameraRig;
 using ContextIsles.Runtime.Characters;
 using ContextIsles.Runtime.Core;
+using ContextIsles.Runtime.Diagnostics;
 using UniVRM10;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -22,7 +23,9 @@ namespace ContextIsles.Editor
         public const string ClaudeAssetPath = CharactersDataDir + "/Claude.asset";
         public const string CalibrationScenePath = ScenesDir + "/ScaleCalibration.unity";
         public const string PlaygroundScenePath = ScenesDir + "/M0Playground.unity";
+        public const string LilToonCheckMaterialPath = MaterialsDir + "/M0_LilToonCheck.mat";
         public const string LocalDeepSeekVrmPath = "Assets/AssetsRestricted/CommunityNC/DeepSeekChan/DeepSeek-chan.vrm";
+        public const string LocalClaudeVrmPath = "Assets/AssetsRestricted/CommunityNC/ClaudePlaceholder/Claude-placeholder.vrm";
 
         [MenuItem("ContextIsles/M0/Rebuild Calibration & Playground Scenes")]
         public static void BuildM0AssetsAndScenes()
@@ -47,16 +50,17 @@ namespace ContextIsles.Editor
                 new Color(0.95f, 0.50f, 0.22f, 1f));
 
             // 2. Local private override registry (strictly inside gitignored AssetsRestricted/).
-            TryConfigureLocalDeepSeekOverride();
+            TryConfigureLocalVrmOverrides();
 
-            // 3. Shared clean URP materials for calibration & playground environments.
+            // 3. Shared clean URP & lilToon verification materials.
             Material floorMat = CreateOrUpdateMaterial(MaterialsDir + "/M0_Floor.mat", new Color(0.76f, 0.85f, 0.74f, 1f));
             Material accentMat = CreateOrUpdateMaterial(MaterialsDir + "/M0_Platform.mat", new Color(0.84f, 0.82f, 0.77f, 1f));
             Material rulerMat = CreateOrUpdateMaterial(MaterialsDir + "/M0_Ruler.mat", new Color(0.96f, 0.74f, 0.28f, 1f));
+            Material lilToonCheckMat = CreateOrUpdateLilToonMaterial(LilToonCheckMaterialPath, new Color(0.95f, 0.62f, 0.34f, 1f));
 
             // 4. Build public scenes (zero references to AssetsRestricted/).
-            BuildScaleCalibrationScene(deepSeekSo, claudeSo, floorMat, rulerMat);
-            BuildPlaygroundScene(deepSeekSo, floorMat, accentMat);
+            BuildScaleCalibrationScene(deepSeekSo, claudeSo, floorMat, rulerMat, lilToonCheckMat);
+            BuildPlaygroundScene(deepSeekSo, claudeSo, floorMat, accentMat, lilToonCheckMat);
 
             // 5. Register scenes in Build Settings.
             EditorBuildSettings.scenes = new[]
@@ -70,28 +74,33 @@ namespace ContextIsles.Editor
             Debug.Log("[ContextIsles M0] Assets and scenes built successfully.");
         }
 
-        private static void TryConfigureLocalDeepSeekOverride()
+        private static void TryConfigureLocalVrmOverrides()
         {
-            if (!File.Exists(LocalDeepSeekVrmPath))
-            {
-                Debug.Log("[ContextIsles M0] Local DeepSeek-chan.vrm not present; skipping local override registry (clean-clone mode).");
-                return;
-            }
-
             if (!LocalVrmIntegrityGuard.EnsureLocalVrmHealthy(allowAutoReimport: true))
             {
-                Debug.LogError("[ContextIsles M0] Local DeepSeek-chan.vrm failed integrity check.");
+                Debug.LogError("[ContextIsles M0] Local VRM override verification failed.");
                 return;
             }
 
-            GameObject vrmPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(LocalDeepSeekVrmPath);
+            LogVrmIfPresent("DeepSeek-chan.vrm", LocalDeepSeekVrmPath);
+            LogVrmIfPresent("Claude-placeholder.vrm", LocalClaudeVrmPath);
+        }
+
+        private static void LogVrmIfPresent(string label, string assetPath)
+        {
+            if (!File.Exists(assetPath))
+            {
+                return;
+            }
+
+            GameObject vrmPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(assetPath);
             if (vrmPrefab != null)
             {
-                LogVrmDiagnostics(vrmPrefab);
+                LogVrmDiagnostics(label, vrmPrefab);
             }
         }
 
-        private static void LogVrmDiagnostics(GameObject vrmPrefab)
+        private static void LogVrmDiagnostics(string label, GameObject vrmPrefab)
         {
             Vrm10Instance vrmInstance = vrmPrefab.GetComponentInChildren<Vrm10Instance>(true);
             VRM10SpringBoneJoint[] joints = vrmPrefab.GetComponentsInChildren<VRM10SpringBoneJoint>(true);
@@ -129,7 +138,7 @@ namespace ContextIsles.Editor
             }
 
             var sb = new StringBuilder();
-            sb.AppendLine("[ContextIsles M0] DeepSeek-chan.vrm Diagnostics:");
+            sb.AppendLine($"[ContextIsles M0] {label} Diagnostics:");
             sb.AppendLine($"  Vrm10Instance: {(vrmInstance != null ? "FOUND" : "MISSING")}");
             sb.AppendLine($"  VRM10SpringBoneJoint count: {joints.Length}");
             sb.AppendLine($"  VRM10SpringBoneCollider count: {colliders.Length}");
@@ -144,7 +153,8 @@ namespace ContextIsles.Editor
             CharacterBaseSO deepSeekSo,
             CharacterBaseSO claudeSo,
             Material floorMat,
-            Material rulerMat)
+            Material rulerMat,
+            Material lilToonCheckMat)
         {
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             CreateLightingAndCamera(new Vector3(0f, 1.35f, 3.6f), new Vector3(0f, 0.95f, 0f), 42f);
@@ -173,6 +183,8 @@ namespace ContextIsles.Editor
             forwardBar.transform.position = new Vector3(0f, 0.01f, 0.8f);
             AssignMaterial(forwardBar, rulerMat);
 
+            CreateLilToonProbe(new Vector3(0f, 0.30f, -1.5f), lilToonCheckMat);
+
             CreateStand("Stand_DeepSeek_1.56m", deepSeekSo, new Vector3(-0.9f, 0f, 0f));
             CreateStand("Stand_Claude_1.65m", claudeSo, new Vector3(0.9f, 0f, 0f));
 
@@ -181,14 +193,17 @@ namespace ContextIsles.Editor
 
         private static void BuildPlaygroundScene(
             CharacterBaseSO deepSeekSo,
+            CharacterBaseSO claudeSo,
             Material floorMat,
-            Material accentMat)
+            Material accentMat,
+            Material lilToonCheckMat)
         {
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             Camera mainCam = CreateLightingAndCamera(new Vector3(0f, 2.5f, -4.2f), new Vector3(0f, 1.2f, 0f), 52f);
 
             GameObject systems = new GameObject("Systems");
             systems.AddComponent<TimeScaleManager>();
+            systems.AddComponent<M0StandaloneBenchmarkRunner>();
 
             GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
             ground.name = "PlaygroundGround_60x60";
@@ -201,7 +216,9 @@ namespace ContextIsles.Editor
             GameObject ramp = CreateBox("Ramp", new Vector3(-4.5f, 0.9f, 9f), new Vector3(3f, 0.35f, 6f), accentMat);
             ramp.transform.rotation = Quaternion.Euler(-18f, 0f, 0f);
 
-            // Playable player root (public SO only; local override resolved automatically in Editor).
+            CreateLilToonProbe(new Vector3(-6.5f, 0.5f, 4.0f), lilToonCheckMat);
+
+            // Playable player root (public SO only; local override resolved automatically in Editor / LocalDev build).
             GameObject player = new GameObject("PlayerRoot");
             player.transform.position = new Vector3(0f, 0.05f, 0f);
 
@@ -218,6 +235,9 @@ namespace ContextIsles.Editor
 
             CharacterAvatarSpawner spawner = player.AddComponent<CharacterAvatarSpawner>();
             spawner.ConfigureForEditor(deepSeekSo, visualAnchor.transform, true);
+
+            PartyCharacterSwitcher switcher = player.AddComponent<PartyCharacterSwitcher>();
+            switcher.ConfigureForEditor(new[] { deepSeekSo, claudeSo }, 0);
 
             ThirdPersonMover mover = player.AddComponent<ThirdPersonMover>();
             mover.SetCameraTransformForEditor(mainCam.transform);
@@ -304,6 +324,44 @@ namespace ContextIsles.Editor
             asset.ConfigureForEditor(id, displayName, heightMeters, placeholderColor, null);
             EditorUtility.SetDirty(asset);
             return asset;
+        }
+
+        private static GameObject CreateLilToonProbe(Vector3 position, Material lilToonMat)
+        {
+            GameObject sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            sphere.name = "LilToon_ShaderCheck_Sphere";
+            sphere.transform.position = position;
+            sphere.transform.localScale = Vector3.one * 0.6f;
+            AssignMaterial(sphere, lilToonMat);
+            return sphere;
+        }
+
+        private static Material CreateOrUpdateLilToonMaterial(string path, Color color)
+        {
+            Shader shader = Shader.Find("lilToon");
+            if (shader == null)
+            {
+                throw new InvalidOperationException("Could not find shader 'lilToon'. Ensure jp.lilxyzw.liltoon is installed.");
+            }
+
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(shader);
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            else if (mat.shader != shader)
+            {
+                mat.shader = shader;
+            }
+
+            if (mat.HasProperty("_Color"))
+            {
+                mat.SetColor("_Color", color);
+            }
+
+            EditorUtility.SetDirty(mat);
+            return mat;
         }
 
         private static Material CreateOrUpdateMaterial(string path, Color color)

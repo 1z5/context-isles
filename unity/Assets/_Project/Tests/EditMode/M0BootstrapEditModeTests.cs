@@ -121,6 +121,17 @@ namespace ContextIsles.Tests.EditMode
         }
 
         [Test]
+        public void LilToonCheckMaterial_UsesValidLilToonShaderWithoutErrors()
+        {
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(M0SceneSetupTool.LilToonCheckMaterialPath);
+            Assert.That(mat, Is.Not.Null, "Missing M0_LilToonCheck.mat.");
+            Assert.That(mat.shader, Is.Not.Null);
+            Assert.That(mat.shader.name, Is.EqualTo("lilToon"));
+            Assert.That(mat.shader.name, Is.Not.EqualTo("Hidden/InternalErrorShader"));
+            AssertNoRestrictedDependencies(M0SceneSetupTool.LilToonCheckMaterialPath);
+        }
+
+        [Test]
         public void LocalDeepSeekVrm_WhenPresent_HasVrm10SpringBoneComponents()
         {
             if (!File.Exists(M0SceneSetupTool.LocalDeepSeekVrmPath))
@@ -130,7 +141,7 @@ namespace ContextIsles.Tests.EditMode
             }
 
             Assert.That(
-                LocalVrmIntegrityGuard.IsImportedVrmHealthy(M0SceneSetupTool.LocalDeepSeekVrmPath, out string reason),
+                LocalVrmIntegrityGuard.IsImportedVrmHealthy(M0SceneSetupTool.LocalDeepSeekVrmPath, out string reason, requireSpringBones: true),
                 Is.True,
                 "DeepSeek-chan.vrm integrity check failed: " + reason);
 
@@ -138,6 +149,26 @@ namespace ContextIsles.Tests.EditMode
                 CharacterAvatarSpawner.LocalOverridesAssetPath);
             Assert.That(registry, Is.Not.Null, "LocalCharacterOverrides.asset missing while DeepSeek-chan.vrm exists.");
             Assert.That(registry.FindModelPrefab("deepseek"), Is.Not.Null, "LocalCharacterOverrides.asset missing 'deepseek' prefab binding.");
+        }
+
+        [Test]
+        public void LocalClaudeVrm_WhenPresent_IsHealthyAndBound()
+        {
+            if (!File.Exists(M0SceneSetupTool.LocalClaudeVrmPath))
+            {
+                Assert.Pass("Restricted Claude-placeholder.vrm not present yet (clean-clone / pre-VRoid pass).");
+                return;
+            }
+
+            Assert.That(
+                LocalVrmIntegrityGuard.IsImportedVrmHealthy(M0SceneSetupTool.LocalClaudeVrmPath, out string reason, requireSpringBones: false),
+                Is.True,
+                "Claude-placeholder.vrm integrity check failed: " + reason);
+
+            CharacterOverrideRegistrySO registry = AssetDatabase.LoadAssetAtPath<CharacterOverrideRegistrySO>(
+                CharacterAvatarSpawner.LocalOverridesAssetPath);
+            Assert.That(registry, Is.Not.Null, "LocalCharacterOverrides.asset missing while Claude-placeholder.vrm exists.");
+            Assert.That(registry.FindModelPrefab("claude"), Is.Not.Null, "LocalCharacterOverrides.asset missing 'claude' prefab binding.");
         }
 
         private static void AssertNoRestrictedDependencies(string assetPath)

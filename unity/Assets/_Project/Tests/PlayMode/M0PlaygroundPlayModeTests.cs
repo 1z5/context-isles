@@ -207,5 +207,83 @@ namespace ContextIsles.Tests.PlayMode
             }
 #endif
         }
+
+        [UnityTest]
+        public IEnumerator PartySwitch_BetweenDeepSeekAndClaude_UpdatesVisualAndZeroErrorShaders()
+        {
+            PartyCharacterSwitcher switcher = _mover.GetComponent<PartyCharacterSwitcher>();
+            CharacterAvatarSpawner spawner = _mover.GetComponent<CharacterAvatarSpawner>();
+            Assert.That(switcher, Is.Not.Null);
+            Assert.That(switcher.PartyCount, Is.EqualTo(2));
+
+            // Verify lilToon reference sphere renders with valid lilToon shader and no pink error shaders exist.
+            Renderer[] allRenderers = Components<Renderer>();
+            bool foundLilToon = false;
+            foreach (Renderer r in allRenderers)
+            {
+                if (!r.enabled) continue;
+                foreach (Material mat in r.sharedMaterials)
+                {
+                    Assert.That(mat, Is.Not.Null, $"Null material on {r.name}");
+                    Assert.That(mat.shader, Is.Not.Null, $"Null shader on {r.name}");
+                    Assert.That(mat.shader.name, Is.Not.EqualTo("Hidden/InternalErrorShader"), $"Error shader on {r.name}");
+                    if (mat.shader.name == "lilToon") foundLilToon = true;
+                }
+            }
+            Assert.That(foundLilToon, Is.True, "Expected lilToon shader probe in M0Playground.");
+
+            // Press 2 -> switch to Claude (1.65m).
+            SetKeys(Key.Digit2);
+            yield return null;
+            SetKeys();
+            for (int i = 0; i < 6; i++) yield return null;
+
+            Assert.That(switcher.CurrentIndex, Is.EqualTo(1));
+            Assert.That(spawner.CharacterData.CharacterId, Is.EqualTo("claude"));
+            Assert.That(_controller.height, Is.EqualTo(1.65f).Within(0.01f));
+            Assert.That(spawner.SpawnedInstance, Is.Not.Null);
+#if UNITY_EDITOR
+            string claudePath = Path.Combine(Application.dataPath,
+                "AssetsRestricted/CommunityNC/ClaudePlaceholder/Claude-placeholder.vrm");
+            string ctrlPath = Path.Combine(Application.dataPath,
+                "AssetsRestricted/FreeLicensed/Mixamo/Locomotion_Local.controller");
+            if (File.Exists(claudePath))
+            {
+                Assert.That(spawner.SpawnedInstance.GetComponentInChildren<Vrm10Instance>(true), Is.Not.Null,
+                    "Claude-placeholder.vrm exists on disk but was not spawned.");
+                Assert.That(CharacterAvatarSpawner.TryMeasureExactMeshVerticalSpan(spawner.SpawnedInstance, out float claudeMinY, out float claudeMaxY), Is.True);
+                Assert.That(Mathf.Abs(claudeMinY), Is.LessThanOrEqualTo(0.08f), $"Claude feet not grounded: minY={claudeMinY:F4}m.");
+                Assert.That(claudeMaxY - claudeMinY, Is.EqualTo(1.65f).Within(0.18f), $"Claude height mismatch: {(claudeMaxY - claudeMinY):F4}m.");
+                if (File.Exists(ctrlPath))
+                {
+                    CharacterLocomotionAnimator locoClaude = _mover.GetComponent<CharacterLocomotionAnimator>();
+                    Assert.That(locoClaude.BoundAnimator, Is.Not.Null, "Claude Humanoid Animator did not bind Locomotion_Local.controller.");
+                    Assert.That(locoClaude.BoundAnimator.applyRootMotion, Is.False);
+                }
+            }
+#endif
+
+            // Press 1 -> switch back to DeepSeek (1.56m) and verify Animator rebinds cleanly.
+            SetKeys(Key.Digit1);
+            yield return null;
+            SetKeys();
+            for (int i = 0; i < 6; i++) yield return null;
+
+            Assert.That(switcher.CurrentIndex, Is.EqualTo(0));
+            Assert.That(spawner.CharacterData.CharacterId, Is.EqualTo("deepseek"));
+            Assert.That(_controller.height, Is.EqualTo(1.56f).Within(0.01f));
+#if UNITY_EDITOR
+            string controllerPath = Path.Combine(Application.dataPath,
+                "AssetsRestricted/FreeLicensed/Mixamo/Locomotion_Local.controller");
+            string deepSeekPath = Path.Combine(Application.dataPath,
+                "AssetsRestricted/CommunityNC/DeepSeekChan/DeepSeek-chan.vrm");
+            if (File.Exists(controllerPath) && File.Exists(deepSeekPath))
+            {
+                CharacterLocomotionAnimator loco = _mover.GetComponent<CharacterLocomotionAnimator>();
+                Assert.That(loco.BoundAnimator, Is.Not.Null, "Animator did not rebind after switching back to DeepSeek.");
+                Assert.That(loco.BoundAnimator.applyRootMotion, Is.False);
+            }
+#endif
+        }
     }
 }

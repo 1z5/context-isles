@@ -76,15 +76,22 @@ namespace ContextIsles.Editor
 
             EnsureBuildSucceeded(report, "LocalDev");
 
-            bool expectsVrm = File.Exists(M0SceneSetupTool.LocalDeepSeekVrmPath);
+            bool expectsDeepSeek = File.Exists(M0SceneSetupTool.LocalDeepSeekVrmPath);
+            bool expectsClaude = File.Exists(M0SceneSetupTool.LocalClaudeVrmPath);
             bool expectsController = File.Exists(MixamoLocomotionSetupTool.ControllerPath);
-            int vrmCount = CountPackedPathsContaining(report, "DeepSeek-chan.vrm");
+            int deepSeekCount = CountPackedPathsContaining(report, "DeepSeek-chan.vrm");
+            int claudeCount = CountPackedPathsContaining(report, "Claude-placeholder.vrm");
             int controllerCount = CountPackedPathsContaining(report, "Locomotion_Local.controller");
-            Debug.Log($"[ContextIsles Build] LocalDev report: packedAssets={CountTotalPackedAssets(report)}, DeepSeekVrm={vrmCount}, LocomotionController={controllerCount}, Warnings={report.summary.totalWarnings}");
+            Debug.Log($"[ContextIsles Build] LocalDev report: packedAssets={CountTotalPackedAssets(report)}, DeepSeekVrm={deepSeekCount}, ClaudeVrm={claudeCount}, LocomotionController={controllerCount}, Warnings={report.summary.totalWarnings}");
 
-            if (expectsVrm && vrmCount == 0)
+            if (expectsDeepSeek && deepSeekCount == 0)
             {
                 throw new InvalidOperationException("LocalDev build did not include DeepSeek-chan.vrm!");
+            }
+
+            if (expectsClaude && claudeCount == 0)
+            {
+                throw new InvalidOperationException("LocalDev build did not include Claude-placeholder.vrm!");
             }
 
             if (expectsController && controllerCount == 0)

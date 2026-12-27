@@ -31,6 +31,18 @@ namespace ContextIsles.Runtime.CameraRig
         private float _pitch = 16f;
         private float _currentDistance;
         private bool _cursorLocked;
+        private bool _externalOrbitEnabled;
+
+        public void SetExternalOrbit(bool enabled, float yaw = 0f, float pitch = 16f, float distance = 4.2f)
+        {
+            _externalOrbitEnabled = enabled;
+            if (enabled)
+            {
+                _yaw = yaw;
+                _pitch = Mathf.Clamp(pitch, _minPitch, _maxPitch);
+                _distance = Mathf.Clamp(distance, _minDistance, _maxDistance);
+            }
+        }
 
 #if UNITY_EDITOR
         public void SetTargetForEditor(Transform target, float initialYaw = 0f, float initialPitch = 16f, float initialDistance = 4.2f)
@@ -58,8 +70,11 @@ namespace ContextIsles.Runtime.CameraRig
                 return;
             }
 
-            HandleCursorToggle();
-            HandleLookAndZoom();
+            if (!_externalOrbitEnabled)
+            {
+                HandleCursorToggle();
+                HandleLookAndZoom();
+            }
 
             Vector3 pivot = _target.position + _pivotOffset;
             Quaternion orbitRotation = Quaternion.Euler(_pitch, _yaw, 0f);

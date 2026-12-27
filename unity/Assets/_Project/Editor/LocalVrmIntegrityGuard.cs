@@ -10,8 +10,29 @@ namespace ContextIsles.Editor
     public static class LocalVrmIntegrityGuard
     {
         public const string LocalDeepSeekVrmPath = M0SceneSetupTool.LocalDeepSeekVrmPath;
+        public const string LocalClaudeVrmPath = M0SceneSetupTool.LocalClaudeVrmPath;
 
-        [MenuItem("ContextIsles/M0/Verify & Repair Local VRM Import")]
+        private struct LocalVrmSlot
+        {
+            public readonly string CharacterId;
+            public readonly string AssetPath;
+            public readonly bool RequireSpringBones;
+
+            public LocalVrmSlot(string characterId, string assetPath, bool requireSpringBones)
+            {
+                CharacterId = characterId;
+                AssetPath = assetPath;
+                RequireSpringBones = requireSpringBones;
+            }
+        }
+
+        private static readonly LocalVrmSlot[] Slots =
+        {
+            new LocalVrmSlot("deepseek", LocalDeepSeekVrmPath, requireSpringBones: true),
+            new LocalVrmSlot("claude", LocalClaudeVrmPath, requireSpringBones: false)
+        };
+
+        [MenuItem("ContextIsles/M0/Verify & Repair Local VRM Imports")]
         public static void VerifyAndRepairMenu()
         {
             bool healthy = EnsureLocalVrmHealthy(allowAutoReimport: true);
@@ -23,40 +44,54 @@ namespace ContextIsles.Editor
 
         public static bool EnsureLocalVrmHealthy(bool allowAutoReimport = true)
         {
-            if (!File.Exists(LocalDeepSeekVrmPath))
+            bool allOk = true;
+            for (int i = 0; i < Slots.Length; i++)
             {
-                Debug.Log("[ContextIsles VRM Guard] Local DeepSeek-chan.vrm not present; clean-clone placeholder mode OK.");
+                if (!EnsureSlotHealthy(Slots[i], allowAutoReimport))
+                {
+                    allOk = false;
+                }
+            }
+
+            return allOk;
+        }
+
+        private static bool EnsureSlotHealthy(LocalVrmSlot slot, bool allowAutoReimport)
+        {
+            if (!File.Exists(slot.AssetPath))
+            {
+                Debug.Log($"[ContextIsles VRM Guard] Local '{slot.CharacterId}' VRM not present at '{slot.AssetPath}'; placeholder fallback OK.");
                 return true;
             }
 
-            if (IsImportedVrmHealthy(LocalDeepSeekVrmPath, out string reason))
+            if (IsImportedVrmHealthy(slot.AssetPath, out string reason, slot.RequireSpringBones))
             {
-                EnsureLocalOverrideBinding();
-                Debug.Log("[ContextIsles VRM Guard] Local DeepSeek-chan.vrm passed integrity check.");
+                EnsureLocalOverrideBinding(slot.CharacterId, slot.AssetPath);
+                Debug.Log($"[ContextIsles VRM Guard] Local '{slot.CharacterId}' VRM passed integrity check.");
                 return true;
             }
 
             if (!allowAutoReimport)
             {
-                Debug.LogError($"[ContextIsles VRM Guard] Local VRM unhealthy (no auto-reimport): {reason}");
+                Debug.LogError($"[ContextIsles VRM Guard] Local '{slot.CharacterId}' VRM unhealthy (no auto-reimport): {reason}");
                 return false;
             }
 
-            Debug.LogWarning($"[ContextIsles VRM Guard] Detected broken/cold-imported VRM ({reason}). Attempting single-asset ForceUpdate reimport...");
-            AssetDatabase.ImportAsset(LocalDeepSeekVrmPath, ImportAssetOptions.ForceUpdate);
+            Debug.LogWarning($"[ContextIsles VRM Guard] Detected broken/cold-imported '{slot.CharacterId}' VRM ({reason}). Running single-asset ForceUpdate reimport...");
+            AssetDatabase.ImportAsset(slot.AssetPath, ImportAssetOptions.ForceUpdate);
 
-            if (!IsImportedVrmHealthy(LocalDeepSeekVrmPath, out string retryReason))
+            if (!IsImportedVrmHealthy(slot.AssetPath, out string retryReason, slot.RequireSpringBones))
             {
-                Debug.LogError($"[ContextIsles VRM Guard] Single-asset reimport failed for '{LocalDeepSeekVrmPath}': {retryReason}");
+                Debug.LogError($"[ContextIsles VRM Guard] Single-asset reimport failed for '{slot.AssetPath}': {retryReason}");
                 return false;
             }
 
-            EnsureLocalOverrideBinding();
-            Debug.Log("[ContextIsles VRM Guard] Local DeepSeek-chan.vrm repaired cleanly after single-asset reimport.");
+            EnsureLocalOverrideBinding(slot.CharacterId, slot.AssetPath);
+            Debug.Log($"[ContextIsles VRM Guard] Local '{slot.CharacterId}' VRM repaired cleanly after single-asset reimport.");
             return true;
         }
 
-        public static bool IsImportedVrmHealthy(string assetPath, out string failureReason)
+        public static bool IsImportedVrmHealthy(string assetPath, out string failureReason, bool requireSpringBones = true)
         {
             failureReason = string.Empty;
 
@@ -70,15 +105,25 @@ namespace ContextIsles.Editor
             Vrm10Instance vrmInstance = prefab.GetComponentInChildren<Vrm10Instance>(true);
             if (vrmInstance == null)
             {
-                failureReason = "Missing Vrm10Instance component on imported prefab.";
+                failureReason = "Missing Vrm10Instance component on imported prefab (ensure exported as VRM 1.0).";
                 return false;
             }
 
-            VRM10SpringBoneJoint[] joints = prefab.GetComponentsInChildren<VRM10SpringBoneJoint>(true);
-            if (joints == null || joints.Length == 0)
+            Animator animator = prefab.GetComponentInChildren<Animator>(true);
+            if (animator == null || !animator.isHuman)
             {
-                failureReason = "Missing VRM10SpringBoneJoint components on imported prefab.";
+                failureReason = "Missing Humanoid Animator on imported VRM prefab.";
                 return false;
+            }
+
+            if (requireSpringBones)
+            {
+                VRM10SpringBoneJoint[] joints = prefab.GetComponentsInChildren<VRM10SpringBoneJoint>(true);
+                if (joints == null || joints.Length == 0)
+                {
+                    failureReason = "Missing VRM10SpringBoneJoint components on imported prefab.";
+                    return false;
+                }
             }
 
             Renderer[] renderers = prefab.GetComponentsInChildren<Renderer>(true);
@@ -128,9 +173,9 @@ namespace ContextIsles.Editor
             return true;
         }
 
-        private static void EnsureLocalOverrideBinding()
+        private static void EnsureLocalOverrideBinding(string characterId, string vrmAssetPath)
         {
-            GameObject vrmPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(LocalDeepSeekVrmPath);
+            GameObject vrmPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(vrmAssetPath);
             if (vrmPrefab == null)
             {
                 return;
@@ -144,9 +189,9 @@ namespace ContextIsles.Editor
                 AssetDatabase.CreateAsset(registry, CharacterAvatarSpawner.LocalOverridesAssetPath);
             }
 
-            if (registry.FindModelPrefab("deepseek") != vrmPrefab)
+            if (registry.FindModelPrefab(characterId) != vrmPrefab)
             {
-                registry.SetOverrideForEditor("deepseek", vrmPrefab);
+                registry.SetOverrideForEditor(characterId, vrmPrefab);
                 EditorUtility.SetDirty(registry);
                 AssetDatabase.SaveAssets();
             }

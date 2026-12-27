@@ -40,6 +40,10 @@ namespace ContextIsles.Runtime.Characters
         private float _dodgeRemaining;
         private float _dodgeCooldownRemaining;
         private Vector3 _dodgeDirection;
+        private bool _externalInputEnabled;
+        private Vector2 _externalMoveInput;
+        private bool _externalJumpQueued;
+        private bool _externalDodgeQueued;
 
         public float NormalizedSpeed { get; private set; }
         public bool IsGrounded => _controller != null && _controller.isGrounded;
@@ -48,6 +52,21 @@ namespace ContextIsles.Runtime.Characters
 
         public event Action Jumped;
         public event Action Dodged;
+
+        public void SetExternalInputOverride(bool enabled, Vector2 moveInput = default, bool queueJump = false, bool queueDodge = false)
+        {
+            _externalInputEnabled = enabled;
+            _externalMoveInput = moveInput.sqrMagnitude > 1f ? moveInput.normalized : moveInput;
+            if (queueJump)
+            {
+                _externalJumpQueued = true;
+            }
+
+            if (queueDodge)
+            {
+                _externalDodgeQueued = true;
+            }
+        }
 
 #if UNITY_EDITOR
         public void SetCameraTransformForEditor(Transform cameraTransform)
@@ -80,10 +99,10 @@ namespace ContextIsles.Runtime.Characters
                 _dodgeCooldownRemaining = Mathf.Max(0f, _dodgeCooldownRemaining - dt);
             }
 
-            Vector2 moveInput = ReadMoveInput();
+            Vector2 moveInput = _externalInputEnabled ? _externalMoveInput : ReadMoveInput();
             Vector3 desiredWorldDir = ComputeCameraRelativeDirection(moveInput);
 
-            bool dodgePressed = ReadDodgePressed();
+            bool dodgePressed = _externalInputEnabled ? ConsumeExternalDodge() : ReadDodgePressed();
             if (dodgePressed && _dodgeRemaining <= 0f && _dodgeCooldownRemaining <= 0f)
             {
                 _dodgeDirection = desiredWorldDir.sqrMagnitude > 0.01f ? desiredWorldDir : transform.forward;
@@ -140,7 +159,8 @@ namespace ContextIsles.Runtime.Characters
                 _verticalVelocity = -2f;
             }
 
-            if (_controller.isGrounded && ReadJumpPressed())
+            bool jumpPressed = _externalInputEnabled ? ConsumeExternalJump() : ReadJumpPressed();
+            if (_controller.isGrounded && jumpPressed)
             {
                 _verticalVelocity = _jumpVelocity;
                 Jumped?.Invoke();
@@ -206,6 +226,20 @@ namespace ContextIsles.Runtime.Characters
 
             Quaternion targetRot = Quaternion.LookRotation(direction, Vector3.up);
             transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, 1f - Mathf.Exp(-_rotationSpeed * dt));
+        }
+
+        private bool ConsumeExternalJump()
+        {
+            bool value = _externalJumpQueued;
+            _externalJumpQueued = false;
+            return value;
+        }
+
+        private bool ConsumeExternalDodge()
+        {
+            bool value = _externalDodgeQueued;
+            _externalDodgeQueued = false;
+            return value;
         }
 
         private static Vector2 ReadMoveInput()
