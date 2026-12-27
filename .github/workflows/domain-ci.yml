@@ -1,0 +1,37 @@
+name: Domain CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  domain-build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 11
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Verify repository isolation & pure UPM invariants
+        run: |
+          if git ls-files | grep -qE '(^|/)AssetsRestricted/|(^|/)assets_staging/'; then
+            echo "ERROR: Restricted or staging files are tracked in Git!"
+            exit 1
+          fi
+          if find packages/com.contextisles.domain -maxdepth 3 \( -name '*.csproj' -o -name 'bin' -o -name 'obj' \) | grep -q .; then
+            echo "ERROR: UPM package contains .csproj/bin/obj artifacts!"
+            exit 1
+          fi
+          grep -q '"noEngineReferences": true' packages/com.contextisles.domain/Runtime/ContextIsles.Domain.asmdef
+
+      - name: Build DomainCompat (netstandard2.1, C# 9.0, TreatWarningsAsErrors)
+        run: dotnet build tests/DomainCompat/ContextIsles.Domain.csproj -c Release
+
+      - name: Run DomainTests
+        run: dotnet test tests/DomainTests/DomainTests.csproj -c Release --verbosity normal

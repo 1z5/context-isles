@@ -1,6 +1,9 @@
 # ContextIsles（暂定中文代号：《算力群岛》）
 
-> **说明**：`ContextIsles` 为当前开发代号（目录名与 C# 根命名空间），与未来正式对外产品名解耦，后续可低成本重命名品牌展示层。
+[![Domain CI](https://github.com/1z5/context-isles/actions/workflows/domain-ci.yml/badge.svg)](https://github.com/1z5/context-isles/actions/workflows/domain-ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+> **说明**：`ContextIsles` 为当前开发代号（目录名与 C# 根命名空间），与未来正式对外产品名解耦，后续可低成本重命名品牌展示层。本仓库自有源码与文档采用 [MIT License](LICENSE) 开源；本地社区模型与受限动作资产严格隔离于 `.gitignore` 忽略目录，详见下方三层授权原则与 [ASSET_LEDGER.md](docs/ASSET_LEDGER.md)。
 
 一款面向个人长期打磨、追求精品完成度的 **3D 开放箱庭 × 大模型机制动作战斗 × 无圣遗物爽快构筑 × 营地生活** 二次元动作 RPG，基于 **Unity 6 LTS（URP / C#）** 构建。
 
