@@ -1,0 +1,140 @@
+using System;
+using System.IO;
+using ContextIsles.Domain.Combat;
+using ContextIsles.Editor;
+using ContextIsles.Runtime.Characters;
+using NUnit.Framework;
+using UniVRM10;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace ContextIsles.Tests.EditMode
+{
+    [TestFixture]
+    public sealed class M0BootstrapEditModeTests
+    {
+        [Test]
+        public void DomainAssembly_RunsInsideUnity67()
+        {
+            var pool = new TokenPool();
+            Assert.That(pool.TryGainFromPerfectDodge(1), Is.True);
+            Assert.That(pool.TrySpend(CombatBalanceDefaults.DeepSeekMedium.TokenCost), Is.True);
+
+            var manager = new CombatContextManager();
+            manager.RegisterPayload(new ContextPayload(
+                1,
+                PayloadType.ChargeOrb,
+                "deepseek",
+                "deepseek_r1",
+                EffortTier.Medium,
+                CombatBalanceDefaults.DeepSeekMedium.PostReleaseDetonationSeconds,
+                targetEntityIds: new[] { 10 }));
+            manager.Tick(2.1f);
+
+            HandoffResult handoff = manager.TryExecuteHandoff("deepseek", "claude", pool, bossInGoldTelegraph: true);
+            Assert.That(handoff.Succeeded && handoff.IsGolden && handoff.InterruptedBoss, Is.True);
+            Assert.That(pool.Current, Is.EqualTo(CombatBalanceDefaults.BurstQTokenCost));
+        }
+
+        [Test]
+        public void PublicCharacterSOs_ExistAndHaveNoRestrictedReferences()
+        {
+            CharacterBaseSO deepSeek = AssetDatabase.LoadAssetAtPath<CharacterBaseSO>(M0SceneSetupTool.DeepSeekAssetPath);
+            CharacterBaseSO claude = AssetDatabase.LoadAssetAtPath<CharacterBaseSO>(M0SceneSetupTool.ClaudeAssetPath);
+
+            Assert.That(deepSeek, Is.Not.Null);
+            Assert.That(claude, Is.Not.Null);
+            Assert.That(deepSeek.TargetHeightMeters, Is.EqualTo(1.56f).Within(0.001f));
+            Assert.That(claude.TargetHeightMeters, Is.EqualTo(1.65f).Within(0.001f));
+
+            AssertNoRestrictedDependencies(M0SceneSetupTool.DeepSeekAssetPath);
+            AssertNoRestrictedDependencies(M0SceneSetupTool.ClaudeAssetPath);
+        }
+
+        [Test]
+        public void VisualResolver_FallsBackToPlaceholder_WhenOverrideMissingOrEmpty()
+        {
+            CharacterBaseSO baseSo = ScriptableObject.CreateInstance<CharacterBaseSO>();
+            CharacterOverrideRegistrySO emptyRegistry = ScriptableObject.CreateInstance<CharacterOverrideRegistrySO>();
+            GameObject placeholder = new GameObject("TempPlaceholder");
+            try
+            {
+                baseSo.ConfigureForEditor("deepseek", "DeepSeek", 1.56f, Color.blue, placeholder);
+
+                // Null registry -> placeholder.
+                Assert.That(CharacterVisualResolver.ResolveModelPrefab(baseSo, null), Is.SameAs(placeholder));
+
+                // Missing character ID -> placeholder.
+                Assert.That(CharacterVisualResolver.ResolveModelPrefab(baseSo, emptyRegistry), Is.SameAs(placeholder));
+
+                // Explicit null prefab entry -> placeholder.
+                emptyRegistry.SetOverrideForEditor("deepseek", null);
+                Assert.That(CharacterVisualResolver.ResolveModelPrefab(baseSo, emptyRegistry), Is.SameAs(placeholder));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(placeholder);
+                UnityEngine.Object.DestroyImmediate(emptyRegistry);
+                UnityEngine.Object.DestroyImmediate(baseSo);
+            }
+        }
+
+        [TestCase(M0SceneSetupTool.CalibrationScenePath)]
+        [TestCase(M0SceneSetupTool.PlaygroundScenePath)]
+        public void PublicScenes_HaveNoMissingScriptsOrRestrictedDependencies(string scenePath)
+        {
+            AssertNoRestrictedDependencies(scenePath);
+
+            Scene scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
+            Assert.That(scene.IsValid() && scene.isLoaded, Is.True);
+
+            GameObject[] roots = scene.GetRootGameObjects();
+            Assert.That(roots.Length, Is.GreaterThan(0));
+
+            int missingScripts = 0;
+            for (int i = 0; i < roots.Length; i++)
+            {
+                Transform[] transforms = roots[i].GetComponentsInChildren<Transform>(true);
+                for (int t = 0; t < transforms.Length; t++)
+                {
+                    missingScripts += GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(transforms[t].gameObject);
+                }
+            }
+
+            Assert.That(missingScripts, Is.Zero, "Scene contains missing script references: " + scenePath);
+        }
+
+        [Test]
+        public void LocalDeepSeekVrm_WhenPresent_HasVrm10SpringBoneComponents()
+        {
+            if (!File.Exists(M0SceneSetupTool.LocalDeepSeekVrmPath))
+            {
+                Assert.Pass("Restricted DeepSeek-chan.vrm not present on this machine (clean-clone pass).");
+                return;
+            }
+
+            GameObject vrmPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(M0SceneSetupTool.LocalDeepSeekVrmPath);
+            Assert.That(vrmPrefab, Is.Not.Null, "DeepSeek-chan.vrm failed to import as a GameObject prefab.");
+
+            Vrm10Instance instance = vrmPrefab.GetComponentInChildren<Vrm10Instance>(true);
+            VRM10SpringBoneJoint[] joints = vrmPrefab.GetComponentsInChildren<VRM10SpringBoneJoint>(true);
+            VRM10SpringBoneCollider[] colliders = vrmPrefab.GetComponentsInChildren<VRM10SpringBoneCollider>(true);
+
+            Assert.That(instance, Is.Not.Null, "Expected Vrm10Instance on DeepSeek-chan.vrm.");
+            Assert.That(joints.Length, Is.GreaterThan(0), "Expected VRM10SpringBoneJoint components on DeepSeek-chan.vrm.");
+            Assert.That(colliders.Length, Is.GreaterThan(0), "Expected VRM10SpringBoneCollider components on DeepSeek-chan.vrm.");
+        }
+
+        private static void AssertNoRestrictedDependencies(string assetPath)
+        {
+            string[] deps = AssetDatabase.GetDependencies(assetPath, true);
+            for (int i = 0; i < deps.Length; i++)
+            {
+                bool isRestricted = deps[i].StartsWith("Assets/AssetsRestricted/", StringComparison.OrdinalIgnoreCase);
+                Assert.That(isRestricted, Is.False, $"Public asset '{assetPath}' illegally depends on restricted asset '{deps[i]}'.");
+            }
+        }
+    }
+}

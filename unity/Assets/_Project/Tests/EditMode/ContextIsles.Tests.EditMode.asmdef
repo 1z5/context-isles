@@ -1,0 +1,27 @@
+{
+  "name": "ContextIsles.Tests.EditMode",
+  "rootNamespace": "ContextIsles.Tests.EditMode",
+  "references": [
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner",
+    "ContextIsles.Domain",
+    "ContextIsles.Runtime",
+    "ContextIsles.Editor",
+    "VRM10"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

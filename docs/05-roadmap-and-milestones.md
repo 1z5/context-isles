@@ -43,7 +43,8 @@
 - [x] 选定代号 `ContextIsles` 与仓库位置 `~/dev/context-isles`
 - [x] 完成 Git 初始化、三层授权 `.gitignore`、`.gitattributes`、`README.md`、`AGENTS.md` 与 5 份规划文档（含多轮评审修订冻结）
 - [x] 安装 macOS 基础工具：`.NET SDK 11.0.101`、`Unity Hub 4.0.4`、`Blender 5.2.6 LTS`
-- [ ] 在 Unity Hub 安装 Unity 6 LTS（ARM64，6.3 LTS 或 6.7 LTS）并下载 VRoid Studio
-- [ ] 在 Unity Hub 创建 URP 工程至 `~/dev/context-isles/unity`
-- [ ] 安装 `UniVRM`（记录实际包版本）、`lilToon`、`Cinemachine 3`、`Input System`
-- [x] 创建 `packages/com.contextisles.domain/`、`tests/DomainCompat/ContextIsles.Domain.csproj` 与 `tests/DomainTests/` 并跑通首批 `dotnet test`
+- [x] 在 Unity Hub 安装 Unity 6 LTS（ARM64，`6000.7.1f1`） *(VRoid Studio 待按需下载捏占位 Claude)*
+- [x] 在 Unity Hub 创建 URP 工程至 `~/dev/context-isles/unity`
+- [x] 安装 **`UniVRM` (`com.vrmc.vrm 0.131.5`)**、**`lilToon` (`jp.lilxyzw.liltoon 2.4.1`)**、**`Cinemachine 6.7.0`**、**`Timeline 6.7.0`**、**`Test Framework 1.9.0`**（`Input System 6.7.0` 随模板内置）
+- [x] 创建 `packages/com.contextisles.domain/`、`tests/DomainCompat/ContextIsles.Domain.csproj` 与 `tests/DomainTests/` 并跑通首批 `dotnet test`（`34/34`）
+- [x] `DeepSeek-chan.vrm` 导入 `AssetsRestricted/CommunityNC/` 私有覆盖层，搭建 `ScaleCalibration` / `M0Playground` 并跑通 EditMode 无头测试（`6/6`）
