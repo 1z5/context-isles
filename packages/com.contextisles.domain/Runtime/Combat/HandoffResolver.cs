@@ -68,8 +68,15 @@ namespace ContextIsles.Domain.Combat
     public sealed class CombatContextManager
     {
         private readonly List<ContextPayload> _activePayloads = new List<ContextPayload>();
+        private readonly HashSet<int> _seenPayloadIds = new HashSet<int>();
 
         public IReadOnlyList<ContextPayload> ActivePayloads => _activePayloads;
+
+        public void ResetForNewEncounter()
+        {
+            _activePayloads.Clear();
+            _seenPayloadIds.Clear();
+        }
 
         public void RegisterPayload(ContextPayload payload, bool isPassiveOrPluginDerived = false)
         {
@@ -101,6 +108,13 @@ namespace ContextIsles.Domain.Combat
                     throw new ArgumentException("An active payload with the same ID is already registered: " + payload.Id, nameof(payload));
                 }
             }
+
+            if (_seenPayloadIds.Contains(payload.Id))
+            {
+                throw new ArgumentException("Payload ID has already been used in this encounter: " + payload.Id, nameof(payload));
+            }
+
+            _seenPayloadIds.Add(payload.Id);
 
             if (isPassiveOrPluginDerived)
             {
@@ -184,8 +198,7 @@ namespace ContextIsles.Domain.Combat
             TokenPool tokenPool,
             bool bossInGoldTelegraph = false,
             float goldenMin = CombatBalanceDefaults.GoldenWindowMin,
-            float goldenMax = CombatBalanceDefaults.GoldenWindowMax,
-            int extraGoldenTokenBonus = 0)
+            float goldenMax = CombatBalanceDefaults.GoldenWindowMax)
         {
             if (string.IsNullOrWhiteSpace(currentCharacterId))
             {
@@ -225,8 +238,7 @@ namespace ContextIsles.Domain.Combat
                     interruptedBoss = bossInGoldTelegraph;
                     if (isGolden)
                     {
-                        int award = CombatBalanceDefaults.GoldenHandoffTokenGain + Math.Max(0, extraGoldenTokenBonus);
-                        tokenAwarded = tokenPool.GainFromGoldenHandoff(award);
+                        tokenAwarded = tokenPool.GainFromGoldenHandoff(CombatBalanceDefaults.GoldenHandoffTokenGain);
                     }
                     break;
 

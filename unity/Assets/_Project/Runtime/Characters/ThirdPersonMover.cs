@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -5,7 +6,8 @@ namespace ContextIsles.Runtime.Characters
 {
     /// <summary>
     /// Responsive M0 third-person CharacterController driven by Unity Input System.
-    /// Supports camera-relative WASD running, Space jump, and Shift / Right-Click dodge dash.
+    /// Features frame-rate-independent dodge distance, crisp accel/decel feel, kill-plane reset,
+    /// and clean locomotion signals for Animator integration.
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
     public sealed class ThirdPersonMover : MonoBehaviour
@@ -15,6 +17,8 @@ namespace ContextIsles.Runtime.Characters
 
         [Header("Movement")]
         [SerializeField] private float _moveSpeed = 5.5f;
+        [SerializeField] private float _groundAcceleration = 45f;
+        [SerializeField] private float _groundDeceleration = 40f;
         [SerializeField] private float _rotationSpeed = 14f;
         [SerializeField] private float _jumpVelocity = 7.2f;
         [SerializeField] private float _gravity = -20f;
@@ -24,11 +28,26 @@ namespace ContextIsles.Runtime.Characters
         [SerializeField] private float _dodgeDuration = 0.25f;
         [SerializeField] private float _dodgeCooldown = 0.6f;
 
+        [Header("Safety Reset")]
+        [SerializeField] private bool _enableKillPlaneReset = true;
+        [SerializeField] private float _killPlaneY = -3.5f;
+
         private CharacterController _controller;
+        private Vector3 _spawnPosition;
+        private Quaternion _spawnRotation;
+        private Vector3 _currentHorizontalVelocity;
         private float _verticalVelocity;
         private float _dodgeRemaining;
         private float _dodgeCooldownRemaining;
         private Vector3 _dodgeDirection;
+
+        public float NormalizedSpeed { get; private set; }
+        public bool IsGrounded => _controller != null && _controller.isGrounded;
+        public float VerticalVelocity => _verticalVelocity;
+        public bool IsDodging => _dodgeRemaining > 0f;
+
+        public event Action Jumped;
+        public event Action Dodged;
 
 #if UNITY_EDITOR
         public void SetCameraTransformForEditor(Transform cameraTransform)
@@ -40,6 +59,8 @@ namespace ContextIsles.Runtime.Characters
         private void Awake()
         {
             _controller = GetComponent<CharacterController>();
+            _spawnPosition = transform.position;
+            _spawnRotation = transform.rotation;
             if (_cameraTransform == null && Camera.main != null)
             {
                 _cameraTransform = Camera.main.transform;
@@ -68,18 +89,45 @@ namespace ContextIsles.Runtime.Characters
                 _dodgeDirection = desiredWorldDir.sqrMagnitude > 0.01f ? desiredWorldDir : transform.forward;
                 _dodgeRemaining = _dodgeDuration;
                 _dodgeCooldownRemaining = _dodgeCooldown;
+                Dodged?.Invoke();
             }
 
-            Vector3 horizontalVelocity;
+            Vector3 horizontalDisplacement;
             if (_dodgeRemaining > 0f)
             {
-                _dodgeRemaining = Mathf.Max(0f, _dodgeRemaining - dt);
-                horizontalVelocity = _dodgeDirection * _dodgeSpeed;
-                RotateToward(_dodgeDirection, dt * 1.5f);
+                // Split final dodge frame so total dodge distance stays invariant across 30/60/120 Hz.
+                float dodgeStep = Mathf.Min(_dodgeRemaining, dt);
+                float normalStep = dt - dodgeStep;
+                _dodgeRemaining -= dodgeStep;
+
+                horizontalDisplacement = _dodgeDirection * (_dodgeSpeed * dodgeStep);
+                RotateToward(_dodgeDirection, dodgeStep * 1.5f);
+
+                if (normalStep > 0f)
+                {
+                    if (desiredWorldDir.sqrMagnitude < 0.0001f)
+                    {
+                        _currentHorizontalVelocity = Vector3.zero;
+                    }
+                    else
+                    {
+                        _currentHorizontalVelocity = desiredWorldDir * _moveSpeed;
+                        horizontalDisplacement += _currentHorizontalVelocity * normalStep;
+                        RotateToward(desiredWorldDir, normalStep);
+                    }
+                }
+                else
+                {
+                    _currentHorizontalVelocity = _dodgeDirection * _dodgeSpeed;
+                }
             }
             else
             {
-                horizontalVelocity = desiredWorldDir * _moveSpeed;
+                Vector3 targetHorizontalVelocity = desiredWorldDir * _moveSpeed;
+                float accel = desiredWorldDir.sqrMagnitude > 0.0001f ? _groundAcceleration : _groundDeceleration;
+                _currentHorizontalVelocity = Vector3.MoveTowards(_currentHorizontalVelocity, targetHorizontalVelocity, accel * dt);
+                horizontalDisplacement = _currentHorizontalVelocity * dt;
+
                 if (desiredWorldDir.sqrMagnitude > 0.001f)
                 {
                     RotateToward(desiredWorldDir, dt);
@@ -94,12 +142,34 @@ namespace ContextIsles.Runtime.Characters
             if (_controller.isGrounded && ReadJumpPressed())
             {
                 _verticalVelocity = _jumpVelocity;
+                Jumped?.Invoke();
             }
 
             _verticalVelocity += _gravity * dt;
 
-            Vector3 motion = horizontalVelocity + Vector3.up * _verticalVelocity;
-            _controller.Move(motion * dt);
+            Vector3 displacement = horizontalDisplacement + Vector3.up * (_verticalVelocity * dt);
+            _controller.Move(displacement);
+
+            float speedForAnim = _dodgeRemaining > 0f ? _moveSpeed : _currentHorizontalVelocity.magnitude;
+            NormalizedSpeed = _moveSpeed > 0.001f ? Mathf.Clamp01(speedForAnim / _moveSpeed) : 0f;
+
+            if (_enableKillPlaneReset && transform.position.y < _killPlaneY)
+            {
+                ResetToSpawn();
+            }
+        }
+
+        public void ResetToSpawn()
+        {
+            _controller.enabled = false;
+            transform.SetPositionAndRotation(_spawnPosition, _spawnRotation);
+            _verticalVelocity = 0f;
+            _currentHorizontalVelocity = Vector3.zero;
+            _dodgeRemaining = 0f;
+            _dodgeCooldownRemaining = 0f;
+            NormalizedSpeed = 0f;
+            _controller.enabled = true;
+            Physics.SyncTransforms();
         }
 
         private Vector3 ComputeCameraRelativeDirection(Vector2 input)

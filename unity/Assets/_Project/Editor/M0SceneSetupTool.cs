@@ -50,8 +50,8 @@ namespace ContextIsles.Editor
             TryConfigureLocalDeepSeekOverride();
 
             // 3. Shared clean URP materials for calibration & playground environments.
-            Material floorMat = CreateOrUpdateMaterial(MaterialsDir + "/M0_Floor.mat", new Color(0.84f, 0.89f, 0.95f, 1f));
-            Material accentMat = CreateOrUpdateMaterial(MaterialsDir + "/M0_Platform.mat", new Color(0.68f, 0.78f, 0.90f, 1f));
+            Material floorMat = CreateOrUpdateMaterial(MaterialsDir + "/M0_Floor.mat", new Color(0.76f, 0.85f, 0.74f, 1f));
+            Material accentMat = CreateOrUpdateMaterial(MaterialsDir + "/M0_Platform.mat", new Color(0.84f, 0.82f, 0.77f, 1f));
             Material rulerMat = CreateOrUpdateMaterial(MaterialsDir + "/M0_Ruler.mat", new Color(0.96f, 0.74f, 0.28f, 1f));
 
             // 4. Build public scenes (zero references to AssetsRestricted/).
@@ -78,25 +78,17 @@ namespace ContextIsles.Editor
                 return;
             }
 
-            AssetDatabase.ImportAsset(LocalDeepSeekVrmPath, ImportAssetOptions.ForceUpdate);
-            GameObject vrmPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(LocalDeepSeekVrmPath);
-            if (vrmPrefab == null)
+            if (!LocalVrmIntegrityGuard.EnsureLocalVrmHealthy(allowAutoReimport: true))
             {
-                Debug.LogError("[ContextIsles M0] Failed to load imported prefab at: " + LocalDeepSeekVrmPath);
+                Debug.LogError("[ContextIsles M0] Local DeepSeek-chan.vrm failed integrity check.");
                 return;
             }
 
-            CharacterOverrideRegistrySO registry = AssetDatabase.LoadAssetAtPath<CharacterOverrideRegistrySO>(
-                CharacterAvatarSpawner.LocalOverridesAssetPath);
-            if (registry == null)
+            GameObject vrmPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(LocalDeepSeekVrmPath);
+            if (vrmPrefab != null)
             {
-                registry = ScriptableObject.CreateInstance<CharacterOverrideRegistrySO>();
-                AssetDatabase.CreateAsset(registry, CharacterAvatarSpawner.LocalOverridesAssetPath);
+                LogVrmDiagnostics(vrmPrefab);
             }
-
-            registry.SetOverrideForEditor("deepseek", vrmPrefab);
-            EditorUtility.SetDirty(registry);
-            LogVrmDiagnostics(vrmPrefab);
         }
 
         private static void LogVrmDiagnostics(GameObject vrmPrefab)
@@ -218,15 +210,19 @@ namespace ContextIsles.Editor
             cc.radius = 0.28f;
             cc.center = new Vector3(0f, deepSeekSo.TargetHeightMeters * 0.5f, 0f);
             cc.stepOffset = 0.35f;
+            cc.skinWidth = 0.02f;
 
             GameObject visualAnchor = new GameObject("VisualAnchor");
             visualAnchor.transform.SetParent(player.transform, false);
+            visualAnchor.transform.localPosition = new Vector3(0f, -0.02f, 0f);
 
             CharacterAvatarSpawner spawner = player.AddComponent<CharacterAvatarSpawner>();
             spawner.ConfigureForEditor(deepSeekSo, visualAnchor.transform, true);
 
             ThirdPersonMover mover = player.AddComponent<ThirdPersonMover>();
             mover.SetCameraTransformForEditor(mainCam.transform);
+
+            player.AddComponent<CharacterLocomotionAnimator>();
 
             SimpleOrbitCameraRig orbitRig = mainCam.gameObject.AddComponent<SimpleOrbitCameraRig>();
             orbitRig.SetTargetForEditor(player.transform, 0f, 16f, 4.2f);
@@ -236,6 +232,11 @@ namespace ContextIsles.Editor
 
         private static Camera CreateLightingAndCamera(Vector3 camPos, Vector3 lookTarget, float fov)
         {
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.68f, 0.82f, 0.98f, 1f);
+            RenderSettings.ambientEquatorColor = new Color(0.76f, 0.80f, 0.84f, 1f);
+            RenderSettings.ambientGroundColor = new Color(0.42f, 0.46f, 0.42f, 1f);
+
             GameObject lightGo = new GameObject("Directional Light");
             Light light = lightGo.AddComponent<Light>();
             light.type = LightType.Directional;
@@ -264,6 +265,7 @@ namespace ContextIsles.Editor
             stand.transform.position = position;
             CharacterAvatarSpawner spawner = stand.AddComponent<CharacterAvatarSpawner>();
             spawner.ConfigureForEditor(data, stand.transform, true);
+            stand.AddComponent<CharacterLocomotionAnimator>();
         }
 
         private static GameObject CreateBox(string name, Vector3 position, Vector3 scale, Material mat)

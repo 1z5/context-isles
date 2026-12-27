@@ -107,6 +107,20 @@ namespace ContextIsles.Tests.EditMode
         }
 
         [Test]
+        public void RestrictedDirectory_HasNoLeftoverResourcesFolder()
+        {
+            string restrictedRoot = Path.Combine(Application.dataPath, "AssetsRestricted");
+            if (!Directory.Exists(restrictedRoot))
+            {
+                Assert.Pass("AssetsRestricted not present on clean clone.");
+                return;
+            }
+
+            string[] resourceDirs = Directory.GetDirectories(restrictedRoot, "Resources", SearchOption.AllDirectories);
+            Assert.That(resourceDirs, Is.Empty, "Found leftover Resources directory inside AssetsRestricted: " + string.Join(", ", resourceDirs));
+        }
+
+        [Test]
         public void LocalDeepSeekVrm_WhenPresent_HasVrm10SpringBoneComponents()
         {
             if (!File.Exists(M0SceneSetupTool.LocalDeepSeekVrmPath))
@@ -115,16 +129,15 @@ namespace ContextIsles.Tests.EditMode
                 return;
             }
 
-            GameObject vrmPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(M0SceneSetupTool.LocalDeepSeekVrmPath);
-            Assert.That(vrmPrefab, Is.Not.Null, "DeepSeek-chan.vrm failed to import as a GameObject prefab.");
+            Assert.That(
+                LocalVrmIntegrityGuard.IsImportedVrmHealthy(M0SceneSetupTool.LocalDeepSeekVrmPath, out string reason),
+                Is.True,
+                "DeepSeek-chan.vrm integrity check failed: " + reason);
 
-            Vrm10Instance instance = vrmPrefab.GetComponentInChildren<Vrm10Instance>(true);
-            VRM10SpringBoneJoint[] joints = vrmPrefab.GetComponentsInChildren<VRM10SpringBoneJoint>(true);
-            VRM10SpringBoneCollider[] colliders = vrmPrefab.GetComponentsInChildren<VRM10SpringBoneCollider>(true);
-
-            Assert.That(instance, Is.Not.Null, "Expected Vrm10Instance on DeepSeek-chan.vrm.");
-            Assert.That(joints.Length, Is.GreaterThan(0), "Expected VRM10SpringBoneJoint components on DeepSeek-chan.vrm.");
-            Assert.That(colliders.Length, Is.GreaterThan(0), "Expected VRM10SpringBoneCollider components on DeepSeek-chan.vrm.");
+            CharacterOverrideRegistrySO registry = AssetDatabase.LoadAssetAtPath<CharacterOverrideRegistrySO>(
+                CharacterAvatarSpawner.LocalOverridesAssetPath);
+            Assert.That(registry, Is.Not.Null, "LocalCharacterOverrides.asset missing while DeepSeek-chan.vrm exists.");
+            Assert.That(registry.FindModelPrefab("deepseek"), Is.Not.Null, "LocalCharacterOverrides.asset missing 'deepseek' prefab binding.");
         }
 
         private static void AssertNoRestrictedDependencies(string assetPath)

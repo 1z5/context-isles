@@ -29,6 +29,9 @@ namespace ContextIsles.Runtime.Characters
     public sealed class CharacterOverrideRegistrySO : ScriptableObject
     {
         [SerializeField] private List<CharacterVisualOverrideEntry> _entries = new List<CharacterVisualOverrideEntry>();
+        [SerializeField] private RuntimeAnimatorController _defaultLocomotionController;
+
+        public RuntimeAnimatorController DefaultLocomotionController => _defaultLocomotionController;
 
         public GameObject FindModelPrefab(string characterId)
         {
@@ -69,6 +72,11 @@ namespace ContextIsles.Runtime.Characters
             }
 
             _entries.Add(new CharacterVisualOverrideEntry(characterId, modelPrefab));
+        }
+
+        public void SetDefaultLocomotionControllerForEditor(RuntimeAnimatorController controller)
+        {
+            _defaultLocomotionController = controller;
         }
 #endif
     }

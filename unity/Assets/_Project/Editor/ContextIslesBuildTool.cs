@@ -1,0 +1,214 @@
+using System;
+using System.IO;
+using ContextIsles.Runtime.Characters;
+using UnityEditor;
+using UnityEditor.Build.Reporting;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+namespace ContextIsles.Editor
+{
+    public static class ContextIslesBuildTool
+    {
+        private const string TempLocalBuildRoot = "Assets/AssetsRestricted/_TempLocalBuild";
+        private const string TempLocalResourcesDir = TempLocalBuildRoot + "/Resources";
+        private const string TempLocalOverrideAssetPath = TempLocalResourcesDir + "/" + CharacterAvatarSpawner.RuntimeLocalBuildOverridesResourceName + ".asset";
+
+        [MenuItem("ContextIsles/Build/Public Standalone macOS (Zero Restricted)")]
+        public static void BuildPublicStandalone()
+        {
+            CleanupTempLocalResources();
+            OpenPlaygroundScene();
+
+            string outputPath = Path.GetFullPath(Path.Combine(Application.dataPath, "../../assets_staging/Builds/Public/ContextIslesPublic.app"));
+            Directory.CreateDirectory(Path.GetDirectoryName(outputPath));
+
+            BuildReport report = BuildStandalone(outputPath);
+            EnsureBuildSucceeded(report, "Public");
+
+            int restrictedCount = CountPackedPathsContaining(report, "Assets/AssetsRestricted/");
+            int vrmCount = CountPackedPathsEndingWith(report, ".vrm");
+            int mixamoCount = CountPackedPathsContaining(report, "FreeLicensed/Mixamo/");
+            Debug.Log($"[ContextIsles Build] Public report: packedAssets={CountTotalPackedAssets(report)}, RestrictedAssets={restrictedCount}, VRM={vrmCount}, Mixamo={mixamoCount}, Warnings={report.summary.totalWarnings}");
+
+            if (restrictedCount > 0 || vrmCount > 0 || mixamoCount > 0)
+            {
+                throw new InvalidOperationException(
+                    $"Public build leaked restricted assets! Restricted={restrictedCount}, VRM={vrmCount}, Mixamo={mixamoCount}");
+            }
+        }
+
+        [MenuItem("ContextIsles/Build/LocalDev Standalone macOS (With Local Models)")]
+        public static void BuildLocalDevStandalone()
+        {
+            bool vrmOk = LocalVrmIntegrityGuard.EnsureLocalVrmHealthy(allowAutoReimport: true);
+            if (!vrmOk)
+            {
+                throw new InvalidOperationException("Local VRM integrity check failed before LocalDev build.");
+            }
+
+            if (!File.Exists(CharacterAvatarSpawner.LocalOverridesAssetPath))
+            {
+                throw new InvalidOperationException($"Missing local override registry at '{CharacterAvatarSpawner.LocalOverridesAssetPath}'.");
+            }
+
+            OpenPlaygroundScene();
+            string outputPath = Path.GetFullPath(Path.Combine(Application.dataPath, "../../assets_staging/Builds/LocalDev/ContextIslesLocalDev.app"));
+            Directory.CreateDirectory(Path.GetDirectoryName(outputPath));
+
+            BuildReport report;
+            try
+            {
+                CleanupTempLocalResources();
+                EnsureFolder(TempLocalResourcesDir);
+                if (!AssetDatabase.CopyAsset(CharacterAvatarSpawner.LocalOverridesAssetPath, TempLocalOverrideAssetPath))
+                {
+                    throw new InvalidOperationException("Failed to copy local override registry into temporary Resources directory.");
+                }
+
+                AssetDatabase.Refresh();
+                report = BuildStandalone(outputPath);
+            }
+            finally
+            {
+                CleanupTempLocalResources();
+            }
+
+            EnsureBuildSucceeded(report, "LocalDev");
+
+            bool expectsVrm = File.Exists(M0SceneSetupTool.LocalDeepSeekVrmPath);
+            bool expectsController = File.Exists(MixamoLocomotionSetupTool.ControllerPath);
+            int vrmCount = CountPackedPathsContaining(report, "DeepSeek-chan.vrm");
+            int controllerCount = CountPackedPathsContaining(report, "Locomotion_Local.controller");
+            Debug.Log($"[ContextIsles Build] LocalDev report: packedAssets={CountTotalPackedAssets(report)}, DeepSeekVrm={vrmCount}, LocomotionController={controllerCount}, Warnings={report.summary.totalWarnings}");
+
+            if (expectsVrm && vrmCount == 0)
+            {
+                throw new InvalidOperationException("LocalDev build did not include DeepSeek-chan.vrm!");
+            }
+
+            if (expectsController && controllerCount == 0)
+            {
+                throw new InvalidOperationException("LocalDev build did not include Locomotion_Local.controller!");
+            }
+        }
+
+        private static void OpenPlaygroundScene()
+        {
+            // Prevents lilToon build preprocessor from attempting to open an empty active scene path.
+            EditorSceneManager.OpenScene(M0SceneSetupTool.PlaygroundScenePath, OpenSceneMode.Single);
+        }
+
+        private static BuildReport BuildStandalone(string outputPath)
+        {
+            var options = new BuildPlayerOptions
+            {
+                scenes = new[]
+                {
+                    M0SceneSetupTool.PlaygroundScenePath,
+                    M0SceneSetupTool.CalibrationScenePath
+                },
+                locationPathName = outputPath,
+                target = BuildTarget.StandaloneOSX,
+                options = BuildOptions.None
+            };
+
+            return BuildPipeline.BuildPlayer(options);
+        }
+
+        private static void EnsureBuildSucceeded(BuildReport report, string label)
+        {
+            if (report == null || report.summary.result != BuildResult.Succeeded)
+            {
+                string result = report != null ? report.summary.result.ToString() : "NULL";
+                int errors = report != null ? report.summary.totalErrors : -1;
+                throw new InvalidOperationException($"{label} standalone build failed: result={result}, errors={errors}");
+            }
+        }
+
+        private static void CleanupTempLocalResources()
+        {
+            if (AssetDatabase.IsValidFolder(TempLocalBuildRoot))
+            {
+                AssetDatabase.DeleteAsset(TempLocalBuildRoot);
+                AssetDatabase.Refresh();
+            }
+            else if (Directory.Exists(TempLocalBuildRoot))
+            {
+                Directory.Delete(TempLocalBuildRoot, true);
+                string metaPath = TempLocalBuildRoot + ".meta";
+                if (File.Exists(metaPath))
+                {
+                    File.Delete(metaPath);
+                }
+
+                AssetDatabase.Refresh();
+            }
+        }
+
+        private static int CountTotalPackedAssets(BuildReport report)
+        {
+            int count = 0;
+            for (int i = 0; i < report.packedAssets.Length; i++)
+            {
+                count += report.packedAssets[i].contents.Length;
+            }
+
+            return count;
+        }
+
+        private static int CountPackedPathsContaining(BuildReport report, string needle)
+        {
+            int count = 0;
+            for (int i = 0; i < report.packedAssets.Length; i++)
+            {
+                var contents = report.packedAssets[i].contents;
+                for (int c = 0; c < contents.Length; c++)
+                {
+                    string path = contents[c].sourceAssetPath;
+                    if (!string.IsNullOrEmpty(path) && path.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        count++;
+                    }
+                }
+            }
+
+            return count;
+        }
+
+        private static int CountPackedPathsEndingWith(BuildReport report, string suffix)
+        {
+            int count = 0;
+            for (int i = 0; i < report.packedAssets.Length; i++)
+            {
+                var contents = report.packedAssets[i].contents;
+                for (int c = 0; c < contents.Length; c++)
+                {
+                    string path = contents[c].sourceAssetPath;
+                    if (!string.IsNullOrEmpty(path) && path.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+                    {
+                        count++;
+                    }
+                }
+            }
+
+            return count;
+        }
+
+        private static void EnsureFolder(string assetFolderPath)
+        {
+            string[] parts = assetFolderPath.Split('/');
+            string current = parts[0];
+            for (int i = 1; i < parts.Length; i++)
+            {
+                string next = current + "/" + parts[i];
+                if (!AssetDatabase.IsValidFolder(next))
+                {
+                    AssetDatabase.CreateFolder(current, parts[i]);
+                }
+
+                current = next;
+            }
+        }
+    }
+}

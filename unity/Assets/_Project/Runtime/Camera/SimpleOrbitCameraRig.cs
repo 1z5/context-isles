@@ -4,9 +4,9 @@ using UnityEngine.InputSystem;
 namespace ContextIsles.Runtime.CameraRig
 {
     /// <summary>
-    /// Lightweight M0 third-person orbit camera rig driven by Input System.
+    /// M0 third-person orbit camera rig driven by Input System.
     /// Click game view to lock cursor for free look; press Esc to release cursor.
-    /// Scroll wheel adjusts zoom distance; raycast prevents clipping through walls.
+    /// Scroll wheel adjusts zoom distance; SphereCast prevents clipping inside walls/platforms.
     /// </summary>
     public sealed class SimpleOrbitCameraRig : MonoBehaviour
     {
@@ -20,11 +20,14 @@ namespace ContextIsles.Runtime.CameraRig
         [SerializeField] private float _minPitch = -25f;
         [SerializeField] private float _maxPitch = 65f;
         [SerializeField] private float _zoomStep = 0.45f;
-        [SerializeField] private float _collisionPadding = 0.25f;
+        [SerializeField] private float _collisionRadius = 0.20f;
+        [SerializeField] private float _minCollisionDistance = 0.15f;
+        [SerializeField] private float _collisionRecoverSpeed = 10f;
         [SerializeField] private LayerMask _collisionMask = ~0;
 
         private float _yaw;
         private float _pitch = 16f;
+        private float _currentDistance;
         private bool _cursorLocked;
 
 #if UNITY_EDITOR
@@ -34,6 +37,7 @@ namespace ContextIsles.Runtime.CameraRig
             _yaw = initialYaw;
             _pitch = initialPitch;
             _distance = initialDistance;
+            _currentDistance = initialDistance;
         }
 #endif
 
@@ -43,6 +47,8 @@ namespace ContextIsles.Runtime.CameraRig
             {
                 _yaw = _target.eulerAngles.y;
             }
+
+            _currentDistance = _distance;
         }
 
         private void LateUpdate()
@@ -57,17 +63,94 @@ namespace ContextIsles.Runtime.CameraRig
 
             Vector3 pivot = _target.position + _pivotOffset;
             Quaternion orbitRotation = Quaternion.Euler(_pitch, _yaw, 0f);
-            Vector3 desiredOffset = orbitRotation * (Vector3.back * _distance);
-            Vector3 desiredPos = pivot + desiredOffset;
+            Vector3 rayDir = (orbitRotation * Vector3.back).normalized;
 
-            if (Physics.Raycast(pivot, desiredOffset.normalized, out RaycastHit hit, _distance, _collisionMask, QueryTriggerInteraction.Ignore))
+            float allowedDistance = ComputeSafeDistance(pivot, rayDir, _distance);
+
+            // Snap inward immediately to avoid any single-frame wall penetration; recover smoothly outward.
+            if (allowedDistance < _currentDistance)
             {
-                float safeDistance = Mathf.Max(_minDistance * 0.5f, hit.distance - _collisionPadding);
-                desiredPos = pivot + desiredOffset.normalized * safeDistance;
+                _currentDistance = allowedDistance;
+            }
+            else
+            {
+                _currentDistance = Mathf.MoveTowards(_currentDistance, allowedDistance, _collisionRecoverSpeed * Time.deltaTime);
             }
 
-            transform.position = desiredPos;
+            transform.position = pivot + rayDir * _currentDistance;
             transform.LookAt(pivot);
+        }
+
+        private float ComputeSafeDistance(Vector3 pivot, Vector3 rayDir, float desiredDistance)
+        {
+            RaycastHit[] sphereHits = Physics.SphereCastAll(
+                pivot,
+                _collisionRadius,
+                rayDir,
+                desiredDistance,
+                _collisionMask,
+                QueryTriggerInteraction.Ignore);
+
+            float nearest = float.PositiveInfinity;
+            for (int i = 0; i < sphereHits.Length; i++)
+            {
+                Collider col = sphereHits[i].collider;
+                if (col == null || IsPartOfTarget(col.transform))
+                {
+                    continue;
+                }
+
+                if (sphereHits[i].distance < nearest)
+                {
+                    nearest = sphereHits[i].distance;
+                }
+            }
+
+            if (float.IsPositiveInfinity(nearest))
+            {
+                return desiredDistance;
+            }
+
+            if (nearest > 0.001f)
+            {
+                // Allow occlusion compression below manual _minDistance so camera stays strictly outside walls.
+                return Mathf.Max(_minCollisionDistance, nearest);
+            }
+
+            // Fallback raycast if sphere starts already overlapping a nearby wall.
+            RaycastHit[] rayHits = Physics.RaycastAll(
+                pivot,
+                rayDir,
+                desiredDistance,
+                _collisionMask,
+                QueryTriggerInteraction.Ignore);
+
+            float nearestRay = float.PositiveInfinity;
+            for (int i = 0; i < rayHits.Length; i++)
+            {
+                Collider col = rayHits[i].collider;
+                if (col == null || IsPartOfTarget(col.transform))
+                {
+                    continue;
+                }
+
+                if (rayHits[i].distance < nearestRay)
+                {
+                    nearestRay = rayHits[i].distance;
+                }
+            }
+
+            if (float.IsPositiveInfinity(nearestRay))
+            {
+                return _minCollisionDistance;
+            }
+
+            return Mathf.Max(0.12f, nearestRay - 0.15f);
+        }
+
+        private bool IsPartOfTarget(Transform candidate)
+        {
+            return _target != null && (candidate == _target || candidate.IsChildOf(_target));
         }
 
         private void HandleCursorToggle()
