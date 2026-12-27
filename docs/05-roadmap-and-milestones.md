@@ -34,7 +34,7 @@
 - [x] `Vrm10Instance` 下 `VRM10SpringBoneJoint` 与 `VRM10SpringBoneCollider` 接入通过（蓝鲸娘 167 关节 / 11 碰撞体；Claude 占位 182 关节 / 28 碰撞体）*(注：真机大幅跑跳下双衣物理细节仍随 M1 手感持续打磨)*
 - [x] `ScaleCalibration` 校准 `1.56m / 1.65m` 身高与精确网格脚底贴地、正朝向通过
 - [x] Humanoid 跑 / 跳 / 闪避与环绕镜头操作顺畅（双角色复用 Mixamo 5 动作、30/60/80/120Hz 闪避一致、连闪零滞后翻滚、防穿墙镜头与 `1`/`2` 键实时切人全部通过 PlayMode 回归）
-- [x] 基础 `lilToon` 着色器零粉红验证通过（当前通过场景探针验证 URP 独立包无粉红，两位 VRM 暂保持原生 `MToon10`，精细材质迁移留待 M3）；**使用 macOS 本机开发独立构建（`ContextIslesLocalDev.app`）在 `1920×1080` 物理像素窗口、关闭 VSync（`targetFrameRate = -1`）、Apple M5 Metal 下预热 5 秒后按固定双人轮切路线（蓝鲸娘 30s + Claude 30s，0 次掉落复位，4 次切人峰值 6.114ms）连续运行 `60 秒`（24,863 帧），实测平均 `414.38 FPS`、`P95 = 3.740ms`（≤ 16.7ms）、`1% low = 97.81 FPS`（≥ 50fps）、累计 `errorShaderCount = 0`，并通过 `check_m0_player.py` 双人形严检**
+- [x] 基础 `lilToon` 着色器零粉红验证通过（当前通过场景探针验证 URP 独立包无粉红，两位 VRM 暂保持原生 `MToon10`，精细材质迁移留待 M3）；**使用 macOS 本机开发独立构建（`ContextIslesLocalDev.app`）在 `1920×1080` 物理像素窗口、关闭 VSync（`targetFrameRate = -1`）、Apple M5 Metal 下预热 5 秒后按固定双人轮切路线（蓝鲸娘 30s + Claude 30s，0 次掉落复位，4 次切人峰值 6.114ms）连续运行 `60 秒`（24,863 帧），实测平均 `414.38 FPS`、`P95 = 3.740ms`（≤ 16.7ms）、`1% low = 97.81 FPS`（≥ 50fps）、累计 `errorShaderCount = 0`，并通过 `tools/check_m0_player.py` 双人形严检**
 - [x] `tests/DomainCompat/ContextIsles.Domain.csproj`（`netstandard2.1` + `C# 9.0`）编译 + `tests/DomainTests/DomainTests.csproj` 战斗用例全绿（`37/37`），且 **EditMode（`9/9`）与 PlayMode（`9/9`）无头测试（不带 `-quit`、独立 XML、执行数 `> 0`、失败 `0`，覆盖覆盖表回落、双人形切人、连闪时序与 65 秒路线零掉落）** 通过
 - [x] 提交 `unity/ProjectSettings/ProjectVersion.txt`、`unity/Packages/manifest.json`、`unity/Packages/packages-lock.json` 并记录实际 `UniVRM` 包版本（`com.vrmc.vrm 0.131.5`）
 

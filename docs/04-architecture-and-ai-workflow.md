@@ -31,19 +31,24 @@ context-isles/
 │   └── DomainTests/                       # 【可执行运行时（net11.0，对齐本机 SDK 11.0.101）】
 │       ├── DomainTests.csproj             # ProjectReference 引用 ../DomainCompat/ContextIsles.Domain.csproj
 │       └── CombatDomainTests.cs
+├── tools/
+│   └── check_m0_player.py                 # 独立构建日志与性能 JSON 一致性校验脚本（公开 smoke / 双人形严检）
 └── unity/                                 # 【Unity 6 LTS URP 工程（由 Unity Hub 创建）】
     ├── Assets/
     │   ├── _Project/
     │   │   ├── Runtime/                   # ContextIsles.Runtime.asmdef（表现桥接层）
-    │   │   │   ├── Character/             # 角色控制器, Animator/VRM/SpringBone 桥接
-    │   │   │   ├── Combat/                # Hitbox, 局部顿帧/TimeScaleManager, VFX 触发
-    │   │   │   ├── Camera/                # Cinemachine 3 & Timeline 大招演出驱动
+    │   │   │   ├── Characters/            # 角色控制器, Animator/VRM/SpringBone 桥接, 切人
+    │   │   │   ├── Combat/                # Hitbox, 局部顿帧/TimeScaleManager, EventBus, VFX 触发
+    │   │   │   ├── Camera/                # 轨道防穿墙镜头, Cinemachine 3 & Timeline 演出驱动
+    │   │   │   ├── Diagnostics/           # CLI 门控独立包 1080p 基准压测器与 JSON 报告写入器
     │   │   │   ├── World/                 # 算力潮汐控制器, 据点刷新, 营地 NPC 行为
     │   │   │   ├── Dialogue/              # IDialogueProvider (v0.1本地预设 / v0.2 LLM)
     │   │   │   ├── Modding/               # 外部纯数据角色包安全加载器
     │   │   │   └── UI/                    # HUD, 三选一面板, 营地养成与拍照 UI
-    │   │   ├── Editor/                    # ContextIsles.Editor.asmdef（校准/验证工具）
-    │   │   ├── Tests/EditMode/            # 专用 EditMode 测试程序集（独立 XML 输出校验）
+    │   │   ├── Editor/                    # ContextIsles.Editor.asmdef（校准/验证/构建工具）
+    │   │   ├── Tests/
+    │   │   │   ├── EditMode/              # 专用 EditMode 测试程序集（独立 XML 输出校验）
+    │   │   │   └── PlayMode/              # 专用 PlayMode 实机行为回归测试程序集
     │   │   ├── Data/                      # 公开 SO：仅存逻辑 ID 与 AssetsFree 占位引用
     │   │   ├── Shaders/                   # 水面 / 极光 / 故障几何敌人自定义 Shader
     │   │   └── Scenes/                    # ScaleCalibration, CombatSandbox, MainIsland

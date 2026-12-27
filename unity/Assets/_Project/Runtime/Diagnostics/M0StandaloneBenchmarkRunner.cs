@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Text;
 using ContextIsles.Runtime.CameraRig;
 using ContextIsles.Runtime.Characters;
 using UnityEngine;
@@ -10,11 +9,9 @@ using UnityEngine;
 namespace ContextIsles.Runtime.Diagnostics
 {
     /// <summary>
-    /// Deterministic 1080p standalone performance benchmark harness for M0 sign-off.
-    /// Activates ONLY when launched with `--m0-benchmark`, drives a fixed camera-relative
-    /// circular movement/jump/dodge/party-switch route after warmup, continuously tracks shader
-    /// errors, per-character dwell time, switch frame spike, fall resets, P95 frame time,
-    /// and 1% low FPS, writes a JSON report, and exits cleanly.
+    /// Deterministic 1080p standalone benchmark harness gated strictly behind `--m0-benchmark`.
+    /// Note: CLI-only diagnostic component exempted from AGENTS.md's scene-lookup rule;
+    /// disabled completely during normal gameplay when `--m0-benchmark` is absent.
     /// </summary>
     public sealed class M0StandaloneBenchmarkRunner : MonoBehaviour
     {
@@ -27,6 +24,7 @@ namespace ContextIsles.Runtime.Diagnostics
         private int _targetFps = 0; // 0 => uncapped (-1) with vSyncCount=0 for true GPU/CPU frame time.
         private string _outputPath;
 
+        // Private fields & DriveDeterministicRoute kept stable for PlayMode reflection regression tests.
         private ThirdPersonMover _mover;
         private PartyCharacterSwitcher _switcher;
         private CharacterAvatarSpawner _spawner;
@@ -101,22 +99,20 @@ namespace ContextIsles.Runtime.Diagnostics
 
         private void Start()
         {
-            if (!_active)
-            {
-                return;
-            }
+            if (!_active) return;
 
-            _mover = FindFirstObjectByType<ThirdPersonMover>();
-            _switcher = FindFirstObjectByType<PartyCharacterSwitcher>();
-            _spawner = FindFirstObjectByType<CharacterAvatarSpawner>();
-            _cameraRig = FindFirstObjectByType<SimpleOrbitCameraRig>();
+            _mover = FindAnyObjectByType<ThirdPersonMover>();
+            _switcher = FindAnyObjectByType<PartyCharacterSwitcher>();
+            _spawner = FindAnyObjectByType<CharacterAvatarSpawner>();
+            _cameraRig = FindAnyObjectByType<SimpleOrbitCameraRig>();
 
             if (_spawner != null)
             {
                 _spawner.VisualSpawned += HandleVisualSpawned;
                 if (_spawner.SpawnedInstance != null)
                 {
-                    ScanVisualForErrorShaders(_spawner.CharacterData != null ? _spawner.CharacterData.CharacterId : "unknown", _spawner.SpawnedInstance);
+                    string id = _spawner.CharacterData != null ? _spawner.CharacterData.CharacterId : "unknown";
+                    ScanVisualForErrorShaders(id, _spawner.SpawnedInstance);
                 }
             }
 
@@ -144,36 +140,14 @@ namespace ContextIsles.Runtime.Diagnostics
 
         private void Update()
         {
-            if (!_active)
-            {
-                return;
-            }
-
+            if (!_active) return;
             float dt = Time.unscaledDeltaTime;
-            if (dt <= 0f)
-            {
-                return;
-            }
+            if (dt <= 0f) return;
 
             _elapsed += dt;
-
-            // On macOS Retina 2x displays, requesting 1920x1080 logical points may allocate a 3840x2160 framebuffer.
-            // Detect once during warmup and scale down so the actual framebuffer renders at 1920x1080 physical pixels.
-            if (!_resolutionAdjustedForRetina && _elapsed > 0.5f && !Application.isBatchMode)
-            {
-                _resolutionAdjustedForRetina = true;
-                if (Screen.width > TargetPhysicalWidth + 16 && Screen.height > TargetPhysicalHeight + 16)
-                {
-                    float scaleX = (float)Screen.width / TargetPhysicalWidth;
-                    float scaleY = (float)Screen.height / TargetPhysicalHeight;
-                    int reqW = Mathf.Max(640, Mathf.RoundToInt(TargetPhysicalWidth / scaleX));
-                    int reqH = Mathf.Max(360, Mathf.RoundToInt(TargetPhysicalHeight / scaleY));
-                    Debug.Log($"[ContextIsles Bench] Retina framebuffer detected ({Screen.width}x{Screen.height}); requesting {reqW}x{reqH} points for 1920x1080 physical pixels.");
-                    Screen.SetResolution(reqW, reqH, FullScreenMode.Windowed);
-                }
-            }
-
+            AdjustResolutionForRetinaOnce();
             TrackTrajectory();
+
             _switchedThisFrame = false;
             DriveDeterministicRoute(_elapsed);
 
@@ -181,15 +155,7 @@ namespace ContextIsles.Runtime.Diagnostics
             {
                 if (_elapsed >= _warmupSeconds)
                 {
-                    _measuring = true;
-                    _measureElapsed = 0f;
-                    _frameTimesMs.Clear();
-                    _characterDwellSeconds.Clear();
-                    _switchCount = 0;
-                    _maxSwitchFrameMs = 0d;
-                    _fallResetCount = 0;
-                    _maxRadiusMeters = 0f;
-                    Debug.Log($"[ContextIsles Bench] Warmup complete. Recording at Screen={Screen.width}x{Screen.height}...");
+                    BeginMeasurement();
                 }
 
                 return;
@@ -202,10 +168,7 @@ namespace ContextIsles.Runtime.Diagnostics
             if (_switchedThisFrame)
             {
                 _switchCount++;
-                if (frameMs > _maxSwitchFrameMs)
-                {
-                    _maxSwitchFrameMs = frameMs;
-                }
+                if (frameMs > _maxSwitchFrameMs) _maxSwitchFrameMs = frameMs;
             }
 
             string activeId = (_spawner != null && _spawner.CharacterData != null)
@@ -220,19 +183,41 @@ namespace ContextIsles.Runtime.Diagnostics
             }
         }
 
+        private void AdjustResolutionForRetinaOnce()
+        {
+            if (_resolutionAdjustedForRetina || _elapsed <= 0.5f || Application.isBatchMode) return;
+            _resolutionAdjustedForRetina = true;
+
+            if (Screen.width > TargetPhysicalWidth + 16 && Screen.height > TargetPhysicalHeight + 16)
+            {
+                float scaleX = (float)Screen.width / TargetPhysicalWidth;
+                float scaleY = (float)Screen.height / TargetPhysicalHeight;
+                int reqW = Mathf.Max(640, Mathf.RoundToInt(TargetPhysicalWidth / scaleX));
+                int reqH = Mathf.Max(360, Mathf.RoundToInt(TargetPhysicalHeight / scaleY));
+                Debug.Log($"[ContextIsles Bench] Retina framebuffer ({Screen.width}x{Screen.height}); requesting {reqW}x{reqH} points.");
+                Screen.SetResolution(reqW, reqH, FullScreenMode.Windowed);
+            }
+        }
+
+        private void BeginMeasurement()
+        {
+            _measuring = true;
+            _measureElapsed = 0f;
+            _frameTimesMs.Clear();
+            _characterDwellSeconds.Clear();
+            _switchCount = 0;
+            _maxSwitchFrameMs = 0d;
+            _fallResetCount = 0;
+            _maxRadiusMeters = 0f;
+            Debug.Log($"[ContextIsles Bench] Warmup complete. Recording at Screen={Screen.width}x{Screen.height}...");
+        }
+
         private void TrackTrajectory()
         {
-            if (_mover == null)
-            {
-                return;
-            }
-
+            if (_mover == null) return;
             Vector3 now = _mover.transform.position;
             float radius = new Vector2(now.x, now.z).magnitude;
-            if (radius > _maxRadiusMeters)
-            {
-                _maxRadiusMeters = radius;
-            }
+            if (radius > _maxRadiusMeters) _maxRadiusMeters = radius;
 
             if (_hasLastPlayerPos && _lastPlayerPos.y < -2f && Vector3.Distance(_lastPlayerPos, now) > 5f && now.magnitude < 1f)
             {
@@ -255,9 +240,6 @@ namespace ContextIsles.Runtime.Diagnostics
 
             if (_mover != null)
             {
-                // Compute desired horizontal world direction first, keeping the avatar comfortably
-                // inside the 60x60 playground (radius <= ~10m), then project into the camera's
-                // horizontal basis so ThirdPersonMover does not double-rotate it.
                 Vector3 pos = _mover.transform.position;
                 Vector3 radial = new Vector3(pos.x, 0f, pos.z);
                 float distFromCenter = radial.magnitude;
@@ -285,23 +267,11 @@ namespace ContextIsles.Runtime.Diagnostics
                 camRight.y = 0f;
                 camRight = camRight.sqrMagnitude > 0.0001f ? camRight.normalized : Vector3.right;
 
-                Vector2 moveInput = new Vector2(
-                    Vector3.Dot(worldDir, camRight),
-                    Vector3.Dot(worldDir, camForward));
-
-                bool doJump = false;
-                if (t >= _nextJumpTime)
-                {
-                    doJump = true;
-                    _nextJumpTime = t + 4.0f;
-                }
-
-                bool doDodge = false;
-                if (t >= _nextDodgeTime)
-                {
-                    doDodge = true;
-                    _nextDodgeTime = t + 5.0f;
-                }
+                Vector2 moveInput = new Vector2(Vector3.Dot(worldDir, camRight), Vector3.Dot(worldDir, camForward));
+                bool doJump = t >= _nextJumpTime;
+                if (doJump) _nextJumpTime = t + 4.0f;
+                bool doDodge = t >= _nextDodgeTime;
+                if (doDodge) _nextDodgeTime = t + 5.0f;
 
                 _mover.SetExternalInputOverride(true, moveInput, doJump, doDodge);
             }
@@ -309,11 +279,7 @@ namespace ContextIsles.Runtime.Diagnostics
             if (_switcher != null && _switcher.PartyCount >= 2 && t >= _nextSwitchTime)
             {
                 int nextIdx = (_switcher.CurrentIndex + 1) % _switcher.PartyCount;
-                if (_switcher.SwitchToIndex(nextIdx))
-                {
-                    _switchedThisFrame = true;
-                }
-
+                if (_switcher.SwitchToIndex(nextIdx)) _switchedThisFrame = true;
                 _nextSwitchTime = t + 15f;
             }
         }
@@ -325,81 +291,26 @@ namespace ContextIsles.Runtime.Diagnostics
             if (_cameraRig != null) _cameraRig.SetExternalOrbit(false);
 
             ScanSceneForErrorShaders();
-
-            int count = _frameTimesMs.Count;
-            double sumMs = 0d;
-            int over16_7 = 0;
-            for (int i = 0; i < count; i++)
-            {
-                double ms = _frameTimesMs[i];
-                sumMs += ms;
-                if (ms > 16.7d) over16_7++;
-            }
-
-            double[] sorted = _frameTimesMs.ToArray();
-            Array.Sort(sorted);
-
-            double avgMs = count > 0 ? sumMs / count : 0d;
-            double avgFps = avgMs > 0.0001d ? 1000.0d / avgMs : 0d;
-            double p50Ms = Percentile(sorted, 0.50d);
-            double p95Ms = Percentile(sorted, 0.95d);
-            double p99Ms = Percentile(sorted, 0.99d);
-
-            int worstCount = Math.Max(1, (int)Math.Ceiling(count * 0.01d));
-            double worstSum = 0d;
-            for (int i = Math.Max(0, count - worstCount); i < count; i++)
-            {
-                worstSum += sorted[i];
-            }
-
-            double worst1PctMeanMs = worstSum / worstCount;
-            double onePctLowFps = worst1PctMeanMs > 0.0001d ? 1000.0d / worst1PctMeanMs : 0d;
-            double droppedPct = count > 0 ? (100.0d * over16_7 / count) : 0d;
-
-            bool hasLilToon = HasShaderInScene("lilToon");
-            Camera cam = Camera.main;
-            int camW = cam != null ? cam.pixelWidth : Screen.width;
-            int camH = cam != null ? cam.pixelHeight : Screen.height;
-
-            bool passP95 = p95Ms <= 16.7d;
-            bool passOnePctLow = onePctLowFps >= 50.0d;
             _characterDwellSeconds.TryGetValue("deepseek", out double deepSeekDwell);
             _characterDwellSeconds.TryGetValue("claude", out double claudeDwell);
 
-            var sb = new StringBuilder();
-            sb.AppendLine("{");
-            sb.AppendLine($"  \"gpu\": \"{EscapeJson(SystemInfo.graphicsDeviceName)}\",");
-            sb.AppendLine($"  \"screenPhysicalPixels\": \"{Screen.width}x{Screen.height}\",");
-            sb.AppendLine($"  \"cameraPixelSize\": \"{camW}x{camH}\",");
-            sb.AppendLine($"  \"dpi\": {Screen.dpi.ToString("F1", CultureInfo.InvariantCulture)},");
-            sb.AppendLine($"  \"vSyncCount\": {QualitySettings.vSyncCount},");
-            sb.AppendLine($"  \"targetFrameRate\": {Application.targetFrameRate},");
-            sb.AppendLine($"  \"warmupSeconds\": {_warmupSeconds.ToString("F2", CultureInfo.InvariantCulture)},");
-            sb.AppendLine($"  \"measuredSeconds\": {_measureElapsed.ToString("F2", CultureInfo.InvariantCulture)},");
-            sb.AppendLine($"  \"sampleCount\": {count},");
-            sb.AppendLine($"  \"avgFps\": {avgFps.ToString("F2", CultureInfo.InvariantCulture)},");
-            sb.AppendLine($"  \"avgFrameMs\": {avgMs.ToString("F3", CultureInfo.InvariantCulture)},");
-            sb.AppendLine($"  \"p50FrameMs\": {p50Ms.ToString("F3", CultureInfo.InvariantCulture)},");
-            sb.AppendLine($"  \"p95FrameMs\": {p95Ms.ToString("F3", CultureInfo.InvariantCulture)},");
-            sb.AppendLine($"  \"p99FrameMs\": {p99Ms.ToString("F3", CultureInfo.InvariantCulture)},");
-            sb.AppendLine($"  \"onePercentLowFps\": {onePctLowFps.ToString("F2", CultureInfo.InvariantCulture)},");
-            sb.AppendLine($"  \"framesOver16_7msPct\": {droppedPct.ToString("F2", CultureInfo.InvariantCulture)},");
-            sb.AppendLine($"  \"passP95Leq16_7ms\": {(passP95 ? "true" : "false")},");
-            sb.AppendLine($"  \"passOnePercentLowGeq50fps\": {(passOnePctLow ? "true" : "false")},");
-            sb.AppendLine($"  \"lilToonShaderActive\": {(hasLilToon ? "true" : "false")},");
-            sb.AppendLine($"  \"errorShaderCount\": {_accumulatedErrorShaders.Count},");
-            sb.AppendLine($"  \"fallResetCount\": {_fallResetCount},");
-            sb.AppendLine($"  \"maxRadiusMeters\": {_maxRadiusMeters.ToString("F2", CultureInfo.InvariantCulture)},");
-            sb.AppendLine($"  \"switchCount\": {_switchCount},");
-            sb.AppendLine($"  \"maxSwitchFrameMs\": {_maxSwitchFrameMs.ToString("F3", CultureInfo.InvariantCulture)},");
-            sb.AppendLine($"  \"deepseekDwellSeconds\": {deepSeekDwell.ToString("F2", CultureInfo.InvariantCulture)},");
-            sb.AppendLine($"  \"claudeDwellSeconds\": {claudeDwell.ToString("F2", CultureInfo.InvariantCulture)},");
-            sb.AppendLine($"  \"usingLocalOverride\": {(_spawner != null && _spawner.IsUsingLocalOverride ? "true" : "false")}");
-            sb.AppendLine("}");
+            var report = new M0BenchmarkReportData
+            {
+                WarmupSeconds = _warmupSeconds,
+                MeasuredSeconds = _measureElapsed,
+                FrameTimesMs = _frameTimesMs,
+                ErrorShaderCount = _accumulatedErrorShaders.Count,
+                FallResetCount = _fallResetCount,
+                MaxRadiusMeters = _maxRadiusMeters,
+                SwitchCount = _switchCount,
+                MaxSwitchFrameMs = _maxSwitchFrameMs,
+                DeepSeekDwellSeconds = deepSeekDwell,
+                ClaudeDwellSeconds = claudeDwell,
+                LilToonShaderActive = HasShaderInScene("lilToon"),
+                UsingLocalOverride = _spawner != null && _spawner.IsUsingLocalOverride
+            };
 
-            string json = sb.ToString();
-            Directory.CreateDirectory(Path.GetDirectoryName(_outputPath));
-            File.WriteAllText(_outputPath, json);
+            string json = M0BenchmarkReportWriter.BuildAndWriteJson(_outputPath, report);
             Debug.Log("[ContextIsles Bench] Report written to: " + _outputPath + "\n" + json);
 
 #if !UNITY_EDITOR
@@ -413,18 +324,16 @@ namespace ContextIsles.Runtime.Diagnostics
             Renderer[] renderers = visual.GetComponentsInChildren<Renderer>(true);
             for (int i = 0; i < renderers.Length; i++)
             {
-                if (!renderers[i].enabled) continue;
-                CheckRendererMaterials(characterId + "/" + renderers[i].name, renderers[i]);
+                if (renderers[i].enabled) CheckRendererMaterials(characterId + "/" + renderers[i].name, renderers[i]);
             }
         }
 
         private void ScanSceneForErrorShaders()
         {
-            Renderer[] renderers = FindObjectsByType<Renderer>(FindObjectsSortMode.None);
+            Renderer[] renderers = FindObjectsByType<Renderer>();
             for (int i = 0; i < renderers.Length; i++)
             {
-                if (!renderers[i].enabled) continue;
-                CheckRendererMaterials(renderers[i].name, renderers[i]);
+                if (renderers[i].enabled) CheckRendererMaterials(renderers[i].name, renderers[i]);
             }
         }
 
@@ -434,41 +343,22 @@ namespace ContextIsles.Runtime.Diagnostics
             if (mats == null) return;
             for (int m = 0; m < mats.Length; m++)
             {
-                if (mats[m] == null)
-                {
-                    _accumulatedErrorShaders.Add($"{label}[{m}]:NULL_MATERIAL");
-                }
-                else if (mats[m].shader == null)
-                {
-                    _accumulatedErrorShaders.Add($"{label}[{m}]:NULL_SHADER");
-                }
-                else if (mats[m].shader.name == "Hidden/InternalErrorShader")
-                {
-                    _accumulatedErrorShaders.Add($"{label}[{m}]:Hidden/InternalErrorShader");
-                }
+                if (mats[m] == null) _accumulatedErrorShaders.Add($"{label}[{m}]:NULL_MATERIAL");
+                else if (mats[m].shader == null) _accumulatedErrorShaders.Add($"{label}[{m}]:NULL_SHADER");
+                else if (mats[m].shader.name == "Hidden/InternalErrorShader") _accumulatedErrorShaders.Add($"{label}[{m}]:Hidden/InternalErrorShader");
             }
-        }
-
-        private static double Percentile(double[] sorted, double p)
-        {
-            if (sorted.Length == 0) return 0d;
-            int idx = Math.Min(sorted.Length - 1, Math.Max(0, (int)Math.Ceiling(p * sorted.Length) - 1));
-            return sorted[idx];
         }
 
         private static bool HasShaderInScene(string shaderName)
         {
-            Renderer[] renderers = FindObjectsByType<Renderer>(FindObjectsSortMode.None);
+            Renderer[] renderers = FindObjectsByType<Renderer>();
             for (int i = 0; i < renderers.Length; i++)
             {
                 Material[] mats = renderers[i].sharedMaterials;
                 if (mats == null) continue;
                 for (int m = 0; m < mats.Length; m++)
                 {
-                    if (mats[m] != null && mats[m].shader != null && mats[m].shader.name == shaderName)
-                    {
-                        return true;
-                    }
+                    if (mats[m] != null && mats[m].shader != null && mats[m].shader.name == shaderName) return true;
                 }
             }
 
@@ -481,11 +371,6 @@ namespace ContextIsles.Runtime.Diagnostics
             {
                 value = parsed;
             }
-        }
-
-        private static string EscapeJson(string s)
-        {
-            return string.IsNullOrEmpty(s) ? string.Empty : s.Replace("\\", "\\\\").Replace("\"", "\\\"");
         }
     }
 }

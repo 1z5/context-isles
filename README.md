@@ -73,4 +73,4 @@ brew install --cask unity-hub dotnet-sdk blender
 
 - 纯 C# 领域测试：`dotnet build tests/DomainCompat/ContextIsles.Domain.csproj -c Release && dotnet test tests/DomainTests/DomainTests.csproj -c Release`（当前 **37/37**）
 - Unity 无头测试（不带 `-quit`）：`-testPlatform EditMode`（当前 **9/9**）与 `-testPlatform PlayMode`（当前 **9/9**）
-- macOS 双构建菜单（`ContextIsles/Build/`）：`Public` 公开包强制校验零受限资源且零错误着色器，`LocalDev` 本机包临时注入本地覆盖表并在 `finally` 自动清理；本地带私有模型冷缓存首次测试前可先运行 `ContextIsles/M0/Verify & Repair Local VRM Imports`。
+- macOS 双构建菜单（`ContextIsles/Build/`）：`Public` 公开包强制校验零受限资源且零错误着色器，`LocalDev` 本机包临时注入本地覆盖表并在 `finally` 自动清理；本地带私有模型冷缓存首次测试前可先运行 `ContextIsles/M0/Verify & Repair Local VRM Imports`，独立包日志与 JSON 可用 `python3 tools/check_m0_player.py` 校验。
