@@ -3,7 +3,7 @@
 [![Domain CI](https://github.com/1z5/context-isles/actions/workflows/domain-ci.yml/badge.svg)](https://github.com/1z5/context-isles/actions/workflows/domain-ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-> **当前状态**：`M0` 地基与双人形基准已毕业 · `M1` 战斗原型自动化门禁全绿 · **`M2`（`v0.0.5` 浮空岛完整单局闭环 Demo `MainIsland`）已实装并全绿通过（Domain `49/49` / EditMode `11/11` / PlayMode `38/38`）**，待人工实机试玩验收并记录 [docs/playtest/M1.md](docs/playtest/M1.md) 后再统一打首个版本 tag。
+> **当前状态**：`M0` 地基已毕业 · **`M1`/`M2`（`v0.0.5` 浮空岛完整单局闭环 Demo `MainIsland`）已封源码 tag**：自动化门禁全绿（Domain `50/50` / EditMode `11/11` / PlayMode `38/38`）、`MainIsland` 1080p Apple M5 Metal 60 秒带怪基准 **`463.73 FPS / P95 2.890ms / 0 errorShader`** 与 5 张 1080p 实机截图核验通过。人工体验与乐趣验收已于 2026-12-27 决定**延期至 `M3a` 脱灰盒（风格化地形/光影/`lilToon`/音效）后执行**（见 [docs/playtest/M1.md](docs/playtest/M1.md)）。下一步进入 **M3a**。
 >
 > **授权说明**：`ContextIsles` 为当前开发代号（目录名与 C# 根命名空间），与未来正式对外产品名解耦。本仓库 [MIT License](LICENSE) **仅覆盖自有源码、脚本、着色器与原创规划文档**；社区 AI 娘角色形象与同人设定（如溟月 / `@上善无形`、`@ZipZipPipe`、`@ニケ` 等）及本地受限模型/动作**不随 MIT 授权**，详见 [NOTICE](NOTICE) 与 [ASSET_LEDGER.md](docs/ASSET_LEDGER.md)。
 
@@ -25,7 +25,7 @@ context-isles/
 │   ├── 02-art-and-assets.md             # 美术与资产可行性方案 v1.2
 │   ├── 03-gameplay-loop-and-progression.md # 15 分钟单局体验流与三层成长 v1.2
 │   ├── 04-architecture-and-ai-workflow.md  # Unity 6 工程架构与 AI 结对规范 v2.2
-│   └── 05-roadmap-and-milestones.md     # 质量门禁驱动路线图（M0–M5）v2.8
+│   └── 05-roadmap-and-milestones.md     # 质量门禁驱动路线图（M0–M5）v2.9
 ├── packages/com.contextisles.domain/    # 纯 C# 领域逻辑本地 UPM 包（零 UnityEngine 依赖，无 .csproj 防 bin/obj 污染）
 ├── tests/
 │   ├── DomainCompat/                    # ContextIsles.Domain.csproj（netstandard2.1 + C# 9.0 编译门禁）
@@ -76,6 +76,6 @@ brew install --cask unity-hub dotnet-sdk blender
 
 ### 4. 验证门禁与本地构建
 
-- 纯 C# 领域测试：`dotnet build tests/DomainCompat/ContextIsles.Domain.csproj -c Release && dotnet test tests/DomainTests/DomainTests.csproj -c Release`（当前 **49/49**，含战斗数学、双轨破防倍率、回蓝/ID 唯一性、6 项提示词插件、出征状态机、幂等原子 `save.json` 存档与按在场角色匹配的 `LocalPresetDialogueProvider` 台词冷却/插值）
+- 纯 C# 领域测试：`dotnet build tests/DomainCompat/ContextIsles.Domain.csproj -c Release && dotnet test tests/DomainTests/DomainTests.csproj -c Release`（当前 **50/50**，含战斗数学、双轨破防倍率、回蓝/ID 唯一性、6 项提示词插件、出征状态机、幂等原子 `save.json` 存档及缺失/截断/版本异常回落与按在场角色匹配的 `LocalPresetDialogueProvider` 台词冷却/插值）
 - Unity 无头测试（不带 `-quit`）：`-testPlatform EditMode`（当前 **11/11**，覆盖 `ScaleCalibration` / `M0Playground` / `CombatSandbox` / `MainIsland` 零缺失与零受限引用）与 `-testPlatform PlayMode`（当前 **38/38**，含 9 项 M0 回归、26 项 M1 战斗闭环/时序/双轨破防回归与 3 项 M2 浮空岛营地/出征/领域坍缩/断桥永久修复/实时插件测试）
-- macOS 构建菜单（`ContextIsles/Build/`）：`Public` 公开包强制校验零受限资源且零错误着色器，`LocalDev`、`LocalDev CombatSandbox` 与 `LocalDev MainIsland`（直进 `MainIsland` 完整浮空岛闭环 Demo）临时注入本地覆盖表并在 `finally` 自动清理；独立包日志与 JSON 可用 `python3 tools/check_m0_player.py` 校验。
+- macOS 构建菜单（`ContextIsles/Build/`）：`Public` 公开包强制校验零受限资源、零自有源码警告且默认关闭 `F6` 切场热键；`LocalDev`、`LocalDev CombatSandbox` 与 `LocalDev MainIsland`（直进 `MainIsland` 完整浮空岛闭环 Demo，支持 `--m2-verify` 1080p Metal 60 秒基准与 5 图视觉采集）临时注入本地覆盖表并在 `finally` 自动清理；独立包日志与 JSON 可用 `python3 tools/check_m0_player.py` 校验。

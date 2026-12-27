@@ -1,4 +1,4 @@
-# 05 · 质量门禁驱动路线图（M0–M5 · v2.8 · 2026-12-27 修订）
+# 05 · 质量门禁驱动路线图（M0–M5 · v2.9 · 2026-12-27 修订）
 
 > 本项目不设死板周数截止线，采用 **「质量门禁驱动 + 慢工出细活 + 人机结对教学」** 推进。只保留一条专业防返工纪律：**M0–M2 先用灰盒/占位验证玩法与手感，M3–M5 再放开手脚死磕精品美术与演出。**
 
@@ -22,7 +22,7 @@
 | **M0 · 精品地基与颜值验证** | 创建 `com.contextisles.domain`、`tests/DomainCompat/ContextIsles.Domain.csproj` 与 `tests/DomainTests`（跑通 `dotnet test`）；搭建 `TimeScaleManager`、第三人称控制器、`Input System`、防穿墙环绕镜头 `SimpleOrbitCameraRig`（`EventBus` 与 `Cinemachine 3` 战斗/锁敌镜头于 M1 接入）、公开/本机双构建工具与 EditMode/PlayMode 测试程序集 | ① 安装 Unity 6 LTS（ARM64，6.3 LTS 或 6.7 LTS）、OpenUPM 安装 `UniVRM` 与 `lilToon`；② 导入 `DeepSeek-chan.vrm`（走私有覆盖表）与 1 小时自捏 VRoid 占位 Claude 进 `ScaleCalibration` 校准室；③ 基础套用 `lilToon`、校验 **`Vrm10Instance` 下 `VRM10SpringBoneJoint` / `VRM10SpringBoneCollider`** 与 Humanoid 动作重定向 | **见下方 M0 客观退出清单**（勾满即进 M1；精调 `lilToon` 光影与面部 SDF 阴影统一押后至 M3！） |
 | **M1 · 独门战斗与 Boss 博弈** | **首轮收窄**：1 间竞技场 + 双人双向接力 + `Low`/`Medium` + 1 个会金光蓄力与位移的敌人（`Max` 参数补全前移出首轮）+ 提前植入几句**黄金接力与战绩预设台词**（`IDialogueProvider` 本地预设）；随后扩展 `High`、完整 4 招两阶段 Boss 与全套 `dotnet test` | ① 配置 Animator 混合树、上下半身 `Avatar Mask` 遮罩及攻击关键帧事件（判定帧/局部顿帧/刀光）；② 对照测试 `2.5s` / `2.8s` 金光窗口，记录实机手感并微调 `ScriptableObject` 参数 | **零奖励情况下**，你愿意反复挑战 Boss，能清晰体会“自然爆 vs `R` 截断打断 vs 追踪弹幕”的策略爽感与角色个性 |
 | **M2 · 最小完整闭环（`v0.0.5` 可玩 Demo）** | 营地潮汐双态切换、据点刷怪（据点 1/2 + 塔前固定保底 3 插件、可选精英第 4 插件，灰盒斜坡替代风场/宝箱）、6 核心插件、结算卡、带 `expedition_id` 幂等防重的原子 `save.json` 存档；**提前借用 M4 断桥修复变化 + M5 一句回营战绩反馈** | 完整体验两局 10～15 分钟流程，观察第二局从新断桥出发是否愿意主动再开一局 | **端到端跑通单局闭环并可交付朋友试玩**（过此门禁后再决定是否按需采购付费动作包/VFX 并全面升级美术） |
-| **M3 · 高颜值主岛、终版角色 & 大招演出** | 滑翔与上升气流物理、宝箱/隐藏碎片系统、VFX 与大招 Timeline 触发桥接代码 | ① **学 Blender 核心 20%**：精修终版 Claude 大小姐模型（权重、去死阴影、面部法线平滑/SDF 阴影）与蓝鲸娘材质优化；② **学 Unity Terrain 雕刻** + 风格化草海/水体/极光氛围打光构建 150m 立体主岛；③ **学 Timeline + Cinemachine 3** 编排 Q 大招电影级特写运镜 | 关掉战斗单纯在岛上逛街滑翔拍照、以及释放一次 Q 大招特写，都让你忍不住想录屏分享 |
+| **M3 · 高颜值主岛、终版角色 & 大招演出** | **M3a（先脱灰盒）**：滑翔与气流、地形/草海/水体/天空光影与风格化怪物轮廓、`lilToon` 双角色基础迁移、14 组真 SFX + 2 首 BGM + 子弹时间 AudioMixer 滤波（**绝不混入 M4 的 12 插件/多型号/成长树**）；**M3b**：大招 Timeline 触发桥接与 Cinemachine 3 运镜 | ① **M3a 完成后先做 10 分钟真人轻试玩**并补填 [M1.md](playtest/M1.md) 体验项（验证底盘手感无硬伤再进重美术）；② **M3b 学 Blender 核心 20%**：精修终版 Claude 大小姐模型（权重、面部法线平滑/SDF 阴影）与 Timeline Q 大招特写运镜 | M3a 脱灰盒后轻试玩通过且视觉舒适；M3b 逛岛拍照与释放 Q 大招特写都让你忍不住录屏分享 |
 | **M4 · 流派构筑、多型号变身 & 世界成长** | 完整 12 插件三大流派 + `EffortTier` 协同插件、永久成长树、`ModelVariantSO` 多型号切换、4 项主岛世界成长持久化 | 亲手为解锁的第二型号（如 `DeepSeek-V3` / `Claude-Haiku`）搭配材质发光纹路与骨骼光环/武器挂件，做出真正的“变身质感” | 连续开 3 局构筑套路截然不同；解锁新型号有质变爽感；主岛肉眼可见随通关“长成自己的家” |
 | **M5 · 营地灵魂与 v0.1 精品封版** | 营地 NPC 行为状态机、`IDialogueProvider` 本地预设吐槽与战绩语录、拍照模式 UI、设置页（含震屏开关）与 Profiler 性能排查 | 精选配置 14 组高质感 SFX + 2 首循环 BGM，调校 AudioMixer 子弹时间低通滤波，精修后处理 Bloom 与整体视听节奏 | 达到自己愿意作为**个人代表作门面**展示的完成度，正式封版 v0.1！（随后从容演进 v0.2：接真实 LLM、扩充新 AI 娘/新型号与新岛屿） |
 
@@ -59,13 +59,18 @@
 - [x] **战斗动作**：接入 Mixamo 三段近战（Claude）与单手/双手施法（DeepSeek），按手部峰值速度自动定位出招帧，出招在按键后约 0.11–0.18s 命中，移动可取消收招
 - [x] **M1 帧级深审修复**：`R` 重构截断改为碰撞安全瞬移至 Boss 身前（解决 Boss 瞬移 `13m` 后 `R 破防 → Q` 放不出与隔空劈核）；普攻对齐出招帧（`0.11–0.14s`）落地伤害/刀光/局部顿帧并在命中帧复测吸附后距离，消除第 0 帧冻起手与 `4.5–6.0m` 空刀，支持命中后移动取消与 `1`/`2` 切人取消；`VFX` 碰撞体立即禁用消除相机单帧闪缩；`F5` 销毁在飞追踪导弹；追踪弹命中一次性返还小额 Token；切人取消 `E` 蓄力防串台；台词按在场角色匹配且修复黄金接力斩杀/破防覆盖；macOS 失焦后左键自动回锁鼠标；`MixamoCombatLayerBuilder` 改用独立 `PreviewScene` 采样；`dotnet test` **44/44**、EditMode **10/10**、PlayMode **29/29**
 - [x] **M1 博弈重调、可读性升级与时序 Bug 清零**：修复局部顿帧期 `F5` 动画卡死、水核同帧到期与 `R` 顺序颠倒、精确 `0.45s/1.00s` 按 `E` 少计释放帧、Claude `E` 斩杀留标记及公开空缓存测试超时；Boss 调至 `3600 HP / 220 韧性`、新增距离感知闪现开场与**双轨破防**（常规破韧失衡 `2.5s / 1.25x` vs 金光打断过载破防 `5.0s / 1.55x`）；默认金光改为 `2.8s`（`F8` 切 `2.5s` 挑战）并解耦黄金接力与打断文案；预警圈升级为半透明填充 + 外框 + 扩展倒计时环、Boss 本体高对比配色、1080p 无裁切 HUD 与零依赖程序化黄金窗/破防提示音；`dotnet test` **45/45**、EditMode **10/10**、PlayMode **35/35**
-- [ ] **待你亲手实机试玩验收**：体验 `2.8s` 默认 vs `2.5s`（`F8`）金光窗口、双轨破防爽感差异与声音/视觉提示清晰度，结合下方 M2 完整版一起把体感记录到 [docs/playtest/M1.md](playtest/M1.md)
+- [x] **阻断级烟测（已完成 · 2026-12-27）**：由 45→50 项领域单测、35→38 项 PlayMode 与实机金光/黄金窗 1080p 截图核验替代，确认无卡死、无时序 Bug、预警清晰
+- [ ] **体验与乐趣验收（2026-12-27 决定延期至 M3a 脱灰盒后）**：当前仍为灰盒表现，所有者决定先推进 M3a 换掉灰盒地形/材质/音效后，再一并填写 [docs/playtest/M1.md](playtest/M1.md) 中的 `2.8s`/`2.5s` 手感与 `Low → R → Q` 博弈反馈
 
-## 七、M2（`v0.0.5` 浮空岛完整闭环 Demo）实施进度
+## 七、M2（`v0.0.5` 浮空岛完整闭环 Demo）实施进度（✅ 已封版 `v0.0.5`）
 
-- [x] **开源治理与工程收尾**：补齐 `NOTICE`（明确社区角色 IP 不随 MIT 授权）、`CONTRIBUTING.md`、`docs/CHANGELOG.md`、`docs/playtest/M1.md`、`ProjectSettings`（`1z5` / `ContextIsles`）及 GitHub topics，并清理 `docs/01` §九 使其回归纯规则真源
-- [x] **纯 C# M2 领域层（`dotnet test` 49/49）**：新增 6 件机制改造型核心「提示词插件」（`PromptModSystem`：`超宽黄金窗`、`递归重构刃`、`深渊链式专注`、`蓝鲸返能核`、`双重断点`、`极限闪避留痕`）、营地 ⇄ 算力潮汐出征状态机（`ExpeditionRunState`：胜利 100% / 战败 50% 且保留已修断桥 / 撤离 0%）与零外部依赖的幂等原子存档 `SaveService`（`.tmp` 写入替换 + `expedition_id` 防重 + 隐藏碎片防重）
-- [x] **`ICombatTarget` 多目标重构与大文件拆分**：抽象 `ICombatTarget` + `CombatTargetRegistry`，拆分 `BossArenaNavigation` 与 `CombatModEffectRunner`；DeepSeek `Q` 正式实装 7 秒减速+持续伤害「深渊领域（`FIELD_ZONE`）」，在不抢占已有水核的前提下支持 Claude `R` 触发**领域坍缩聚怪斩杀（`ZoneCollapse`）**；新增 3 类据点敌人（`404 史莱姆`、`漂移浮游炮`、`内存泄漏精英`）及按最近活体目标自动切换的 `Tab` 锁敌
+- [x] **开源治理与工程收尾**：补齐 `NOTICE`（明确社区角色 IP 不随 MIT 授权）、`CONTRIBUTING.md`、`docs/CHANGELOG.md`、`docs/playtest/M1.md`、`ProjectSettings`（`1z5` / `ContextIsles`）及 GitHub topics；清理 `docs/01` §九回归纯规则真源；收口 `DevSceneHotSwap` 公开构建默认禁用 `F6`（仅编辑器/`Debug.isDebugBuild` 或 `--dev-hotkeys` 启用）
+- [x] **纯 C# M2 领域层（`dotnet test` 50/50）**：新增 6 件机制改造型核心「提示词插件」（`PromptModSystem`：`超宽黄金窗`、`递归重构刃`、`深渊链式专注`、`蓝鲸返能核`、`双重断点`、`极限闪避留痕`）、营地 ⇄ 算力潮汐出征状态机（`ExpeditionRunState`：胜利 100% / 战败 50% 且保留已修断桥 / 撤离 0%）与零外部依赖的幂等原子存档 `SaveService`（`.tmp` 写入替换 + `expedition_id` 防重 + 隐藏碎片防重 + **缺失/截断 JSON/非法或旧 `schema_version` 严格回落默认**）
+- [x] **`ICombatTarget` 多目标重构与大文件拆分**：抽象 `ICombatTarget` + `CombatTargetRegistry`，拆分 `BossArenaNavigation` 与 `CombatModEffectRunner`；DeepSeek `Q` 正式实装 7 秒减速+持续伤害「深渊领域（`FIELD_ZONE`）」，在不抢占已有水核的前提下支持 Claude `R` 触发**领域坍缩聚怪斩杀（`ZoneCollapse`）**；新增 3 类据点敌人（`404 史莱姆`、`漂移浮游炮`、`内存泄漏精英`）及按最近活体目标自动切换的 `Tab` 锁敌 *(注：`MainIslandExpeditionController` 与 `CombatEncounterController` 的进一步细拆按需留待 M4 扩展多型号/12 插件时实施，避免 M3 前过早猜测式重构)*
 - [x] **立体浮空主岛 `MainIsland.unity` & 完整闭环**：搭建营地高台（`+8m`，含带待机动画的非控 AI 娘 NPC、潮汐锚点、通关纪念碑）→ 低语草原（`0m`，4 史莱姆据点）→ 数据废墟（`+4m`，首胜永久修复发光硬光断桥捷径）→ 塔前广场（`+9m`，第 3 件保底插件终端）→ 栈顶 Boss 祭坛（`+14m`，双掩体 OOM 构造体）+ 2 处隐藏算力碎片 + 空中按住 `Space` 滑翔 + 三选一插件弹窗 / 结算卡 UI（弹窗期间冻结敌人与切人键防误触）
-- [x] **自动化门禁与独立包全绿**：`dotnet test` **49/49**、Unity EditMode **11/11**、Unity PlayMode **38/38**（含 M2 营地 NPC 动画、领域坍缩、3 插件、永久修桥、Boss 结算、原子幂等存档与实时插件规则 3 项端到端测试）；`Public` 公开包 `RestrictedAssets=0 / VRM=0 / Mixamo=0` 且通过 `check_m0_player.py --smoke`；`ContextIslesMainIslandDemo.app` 实机无头启动冒烟确认双 VRM（`LocalOverride`）+ `Locomotion_Local` 零异常零错误着色器
-- [ ] **待你亲手通关两局验收**：先逛营地与队友聊天、滑翔探索，打完第一局看断桥永久修复与营地纪念碑，第二局直接走发光断桥直奔栈顶，随后给出试玩反馈并决定是否封 `v0.0.5` tag 进 M3 美术精修！
+- [x] **自动化门禁、1080p Metal 基准与 5 图视觉复验全绿（阻断级烟测通过 · 2026-12-27）**：
+  - 测试门禁：`dotnet test` **50/50**、Unity EditMode **11/11**、Unity PlayMode **38/38**；`Public` 公开包 `RestrictedAssets=0 / VRM=0 / Mixamo=0` 且通过 `check_m0_player.py --smoke`
+  - **MainIsland 1080p Metal 60 秒带怪基准**（`ContextIslesMainIslandDemo.app --m2-verify`，`1920×1080` 物理像素、Apple M5、关闭 VSync、开启算力潮汐 7 敌人+HUD+双 VRM 轮切）：27,825 帧，平均 **463.73 FPS**、`P95 = 2.890 ms`、`1% low = 292.76 FPS`、超 16.7ms 帧 `0.007%`、切人 `4` 次（蓝鲸娘 30.0s / Claude 30.0s，峰值 `1.999 ms`）、掉出地图 `0` 次、`errorShaderCount = 0`
+  - **5 张 1080p 实机截图视觉复验**（存 `assets_staging/`，不入库）：营地全景、草原战斗 HUD、栈顶金光预警+黄金窗、三选一插件弹窗、通关结算弹窗；首轮识图即抓出并修复 6 处 UI/渲染问题（营地罗盘换行裁切、右上角 `[F8]` 重叠、弹窗与状态栏重影、岛上击败 Boss 仍提示 `[F5]`、URP 17 透明变体裁剪导致地面红圈不透明、非开发包显示 `F6`），重拍 5 张全数通过
+  - **构建 Warning 归因记录**（自有源码 0 警告）：`Public`（2 条）均为 `lilToonSetting` 构建前后触发的只读包 immutable 提示；`LocalDevMainIsland`（7 条）= 上述 2 条 + 5 条 `UniVRM 0.131.5` 自带 `MToon10` 在 Metal/URP 17 下的着色器弃用/精度提示（M3a 迁至 `lilToon` 后将自然消退）
+- [ ] **体验与乐趣验收（2026-12-27 决定延期至 M3a 脱灰盒后，作为 `v0.1` 预验收）**：封 `v0.0.5` 纯源码 tag 与 Release 后直接进入 M3a 换掉灰盒，届时亲手跑两局并填完 [docs/playtest/M1.md](playtest/M1.md)！
