@@ -19,11 +19,11 @@
 ```text
 context-isles/
 ├── docs/                                # 5 份定稿立项规划文档
-│   ├── 01-combat-design.md              # 核心战斗设计 v1.6
+│   ├── 01-combat-design.md              # 核心战斗设计 v1.7
 │   ├── 02-art-and-assets.md             # 美术与资产可行性方案 v1.2
 │   ├── 03-gameplay-loop-and-progression.md # 15 分钟单局体验流与三层成长 v1.2
 │   ├── 04-architecture-and-ai-workflow.md  # Unity 6 工程架构与 AI 结对规范 v2.2
-│   └── 05-roadmap-and-milestones.md     # 质量门禁驱动路线图（M0–M5）v2.6
+│   └── 05-roadmap-and-milestones.md     # 质量门禁驱动路线图（M0–M5）v2.7
 ├── packages/com.contextisles.domain/    # 纯 C# 领域逻辑本地 UPM 包（零 UnityEngine 依赖，无 .csproj 防 bin/obj 污染）
 ├── tests/
 │   ├── DomainCompat/                    # ContextIsles.Domain.csproj（netstandard2.1 + C# 9.0 编译门禁）
@@ -74,6 +74,6 @@ brew install --cask unity-hub dotnet-sdk blender
 
 ### 4. 验证门禁与本地构建
 
-- 纯 C# 领域测试：`dotnet build tests/DomainCompat/ContextIsles.Domain.csproj -c Release && dotnet test tests/DomainTests/DomainTests.csproj -c Release`（当前 **44/44**，含战斗数学、回蓝/ID 唯一性、近战/远程普攻阶梯、`TokenPool.ResetToBaseline` 与按在场角色匹配的 `LocalPresetDialogueProvider` 台词冷却/插值）
-- Unity 无头测试（不带 `-quit`）：`-testPlatform EditMode`（当前 **10/10**）与 `-testPlatform PlayMode`（当前 **29/29**，含 9 项 M0 回归、4 项 M1 战斗闭环、10 项 M1 首轮修复与 6 项帧级深审修复回归，其中多项通过虚拟键鼠驱动真实输入层）
+- 纯 C# 领域测试：`dotnet build tests/DomainCompat/ContextIsles.Domain.csproj -c Release && dotnet test tests/DomainTests/DomainTests.csproj -c Release`（当前 **45/45**，含战斗数学、双轨破防倍率、回蓝/ID 唯一性、近战/远程普攻阶梯、`TokenPool.ResetToBaseline` 与按在场角色匹配的 `LocalPresetDialogueProvider` 台词冷却/插值）
+- Unity 无头测试（不带 `-quit`）：`-testPlatform EditMode`（当前 **10/10**）与 `-testPlatform PlayMode`（当前 **35/35**，含 9 项 M0 回归、4 项 M1 战斗闭环、10 项 M1 首轮修复、6 项帧级深审修复与 6 项时序/双轨破防/距离感知 Boss 回归）
 - macOS 构建菜单（`ContextIsles/Build/`）：`Public` 公开包强制校验零受限资源且零错误着色器，`LocalDev` 本机包与 `LocalDev CombatSandbox`（直进 `CombatSandbox` 战斗场）临时注入本地覆盖表并在 `finally` 自动清理；独立包日志与 JSON 可用 `python3 tools/check_m0_player.py` 校验。
