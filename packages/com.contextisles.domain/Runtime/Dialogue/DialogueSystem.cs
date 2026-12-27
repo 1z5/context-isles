@@ -12,7 +12,10 @@ namespace ContextIsles.Domain.Dialogue
         PerfectDodge = 2,
         LowToken = 3,
         CharacterSwitch = 4,
-        BossDefeated = 5
+        BossDefeated = 5,
+        CampReturnVictory = 6,
+        CampReturnDefeat = 7,
+        CampIdleChat = 8
     }
 
     public struct DialogueContext
@@ -22,6 +25,7 @@ namespace ContextIsles.Domain.Dialogue
         public int MaxSingleHit;
         public int GoldenHandoffCount;
         public int PerfectDodgeCount;
+        public int CrystalsAwarded;
         public float ClearSeconds;
     }
 
@@ -133,6 +137,30 @@ namespace ContextIsles.Domain.Dialogue
                     (CharacterIds.Claude, "Claude 大小姐", "OOM 构造体已回收。本次最高单段 {max_damage}，黄金接力 {golden_count} 次，还算优雅。"),
                     (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "耶！{clear_seconds} 秒拿下！最高一发打了 {max_damage}，这波配合满分！")
                 })
+            },
+            {
+                DialogueTrigger.CampReturnVictory,
+                new TriggerRule(0.0d, 1.0d, 4.8f, true, new[]
+                {
+                    (CharacterIds.Claude, "Claude 大小姐", "漂亮的一局——带回了 {crystals} 枚算力结晶，最高一击 {max_damage}。断桥修好了，下局直接走捷径吧。"),
+                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "大丰收！带回 {crystals} 枚算力结晶，黄金接力 {golden_count} 次！营地变得越来越像我们的家啦~")
+                })
+            },
+            {
+                DialogueTrigger.CampReturnDefeat,
+                new TriggerRule(0.0d, 1.0d, 4.5f, true, new[]
+                {
+                    (CharacterIds.Claude, "Claude 大小姐", "别灰心，保住了 {crystals} 枚算力结晶。下局多留意金光倒计时，按 R 打断会轻松很多。"),
+                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "呜呜差一点点！好在捞回了 {crystals} 枚结晶，喘口气我们再开一局算力潮汐！")
+                })
+            },
+            {
+                DialogueTrigger.CampIdleChat,
+                new TriggerRule(0.0d, 1.0d, 4.2f, true, new[]
+                {
+                    (CharacterIds.Claude, "Claude 大小姐", "随时准备出征。去潮汐锚点按 F 开启算力潮汐，或者在岛上滑翔逛逛也不错。"),
+                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "风好舒服呀~ 摸摸潮汐锚点就能开启 10 分钟肉鸽出征，我来给你铺大水核！")
+                })
             }
         };
 
@@ -177,6 +205,7 @@ namespace ContextIsles.Domain.Dialogue
                 .Replace("{max_damage}", context.MaxSingleHit.ToString(CultureInfo.InvariantCulture))
                 .Replace("{golden_count}", context.GoldenHandoffCount.ToString(CultureInfo.InvariantCulture))
                 .Replace("{perfect_dodges}", context.PerfectDodgeCount.ToString(CultureInfo.InvariantCulture))
+                .Replace("{crystals}", context.CrystalsAwarded.ToString(CultureInfo.InvariantCulture))
                 .Replace("{clear_seconds}", context.ClearSeconds.ToString("F1", CultureInfo.InvariantCulture));
 
             return new DialogueLine(entry.SpeakerId, entry.SpeakerName, text, rule.DisplaySeconds);

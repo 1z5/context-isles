@@ -125,9 +125,13 @@ namespace ContextIsles.Domain.Combat
         }
 
         public static int ComputeNaturalOrbDetonationDamage(EffortTier tier, int chainFocusStacks, bool isBossBroken)
-            => ComputeNaturalOrbDetonationDamage(tier, chainFocusStacks, isBossBroken ? BossBreakKind.OverloadBreak : BossBreakKind.None);
+            => ComputeNaturalOrbDetonationDamage(tier, chainFocusStacks, isBossBroken ? BossBreakKind.OverloadBreak : BossBreakKind.None, MaxChainFocusStacks);
 
-        public static int ComputeNaturalOrbDetonationDamage(EffortTier tier, int chainFocusStacks, BossBreakKind breakKind)
+        public static int ComputeNaturalOrbDetonationDamage(
+            EffortTier tier,
+            int chainFocusStacks,
+            BossBreakKind breakKind,
+            int maxChainFocusStacks = MaxChainFocusStacks)
         {
             float baseDmg;
             switch (tier)
@@ -139,7 +143,8 @@ namespace ContextIsles.Domain.Combat
                 default: baseDmg = 190f; break;
             }
 
-            int clampedStacks = Math.Max(0, Math.Min(MaxChainFocusStacks, chainFocusStacks));
+            int cap = Math.Max(0, maxChainFocusStacks);
+            int clampedStacks = Math.Max(0, Math.Min(cap, chainFocusStacks));
             float focusMult = 1f + clampedStacks * ChainFocusBonusPerStack;
             return ApplyBreakMultiplier(baseDmg * focusMult, breakKind);
         }
