@@ -4,9 +4,10 @@ using UnityEngine.InputSystem;
 namespace ContextIsles.Runtime.CameraRig
 {
     /// <summary>
-    /// M0 third-person orbit camera rig driven by Input System.
-    /// Click game view to lock cursor for free look; press Esc to release cursor.
-    /// Scroll wheel adjusts zoom distance; SphereCast prevents clipping inside walls/platforms.
+    /// Third-person orbit camera rig driven by Input System with SphereCast wall avoidance.
+    /// Cursor: M0Playground locks on left click; CombatSandbox locks on start (LMB is reserved for attacks).
+    /// Alt toggles cursor lock, Esc releases it. Tab toggles Boss lock-on (MMB is reserved for free-look drag),
+    /// and while locked the mouse no longer fights the auto-yaw.
     /// </summary>
     public sealed class SimpleOrbitCameraRig : MonoBehaviour
     {
@@ -27,6 +28,7 @@ namespace ContextIsles.Runtime.CameraRig
         [SerializeField] private float _initialYaw;
         [SerializeField] private bool _useExplicitInitialYaw;
         [SerializeField] private bool _lockCursorOnLeftClick = true;
+        [SerializeField] private bool _lockCursorOnStart;
         [SerializeField] private Transform _lockOnCandidate;
         [SerializeField] private bool _enableScreenShake = true;
 
@@ -40,6 +42,7 @@ namespace ContextIsles.Runtime.CameraRig
         private float _shakeRemainingUnscaled;
 
         public bool IsTargetLocked => _isTargetLocked && _lockOnCandidate != null;
+        public bool IsCursorLocked => _cursorLocked;
         public bool ScreenShakeEnabled
         {
             get => _enableScreenShake;
@@ -85,10 +88,11 @@ namespace ContextIsles.Runtime.CameraRig
             _currentDistance = initialDistance;
         }
 
-        public void ConfigureCombatCameraForEditor(Transform lockOnCandidate, bool lockCursorOnLeftClick = false)
+        public void ConfigureCombatCameraForEditor(Transform lockOnCandidate, bool lockCursorOnLeftClick = false, bool lockCursorOnStart = true)
         {
             _lockOnCandidate = lockOnCandidate;
             _lockCursorOnLeftClick = lockCursorOnLeftClick;
+            _lockCursorOnStart = lockCursorOnStart;
         }
 #endif
 
@@ -96,6 +100,10 @@ namespace ContextIsles.Runtime.CameraRig
         {
             _yaw = (_useExplicitInitialYaw || _target == null) ? _initialYaw : _target.eulerAngles.y;
             _currentDistance = _distance;
+            if (_lockCursorOnStart && !Application.isBatchMode)
+            {
+                SetCursorLock(true);
+            }
         }
 
         private void LateUpdate()
@@ -262,10 +270,7 @@ namespace ContextIsles.Runtime.CameraRig
             }
 
             Keyboard kb = Keyboard.current;
-            Mouse mouse = Mouse.current;
-            bool tabPressed = kb != null && kb.tabKey.wasPressedThisFrame;
-            bool middlePressed = mouse != null && mouse.middleButton.wasPressedThisFrame;
-            if (tabPressed || middlePressed)
+            if (kb != null && kb.tabKey.wasPressedThisFrame)
             {
                 _isTargetLocked = !_isTargetLocked;
             }
@@ -282,7 +287,11 @@ namespace ContextIsles.Runtime.CameraRig
             if (_cursorLocked || mouse.middleButton.isPressed)
             {
                 Vector2 delta = mouse.delta.ReadValue();
-                _yaw += delta.x * _yawSensitivity;
+                if (!IsTargetLocked)
+                {
+                    _yaw += delta.x * _yawSensitivity;
+                }
+
                 _pitch = Mathf.Clamp(_pitch - delta.y * _pitchSensitivity, _minPitch, _maxPitch);
             }
 

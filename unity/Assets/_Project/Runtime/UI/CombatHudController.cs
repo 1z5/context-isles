@@ -200,7 +200,7 @@ namespace ContextIsles.Runtime.UI
             DrawBar(hpRect, (float)_encounter.PlayerHp / Mathf.Max(1, _encounter.PlayerMaxHp), new Color(0.32f, 0.84f, 0.44f, 1f));
             GUI.Label(hpRect, $"HP {_encounter.PlayerHp}/{_encounter.PlayerMaxHp}", _smallStyle);
 
-            bool isDeep = _encounter.ActiveCharacterId == "deepseek";
+            bool isDeep = _encounter.ActiveCharacterId == CharacterIds.DeepSeek;
             DrawBox(new Rect(x + 380f, y + 76f, 165f, 32f), isDeep ? new Color(0.18f, 0.54f, 0.96f, 0.95f) : new Color(0.16f, 0.20f, 0.28f, 0.8f));
             GUI.Label(new Rect(x + 380f, y + 78f, 165f, 28f), $"[1] 蓝鲸娘 ({_encounter.DeepSeekChainFocusStacks}/3)", _centerBoldStyle);
 
@@ -224,7 +224,7 @@ namespace ContextIsles.Runtime.UI
                 "R: 零死锁上下文接力\n" +
                 "Q: 爆发终结技 (-60)\n" +
                 "1/2: 切人   Tab: 锁定Boss\n" +
-                "Alt: 锁/放鼠标   F5: 重置   F6: 切场景",
+                "Alt: 锁/放鼠标(进场自动锁)  F5: 重置  F6: 切场景",
                 _smallStyle);
         }
 
@@ -238,7 +238,7 @@ namespace ContextIsles.Runtime.UI
         private void DrawDialogueBubble()
         {
             if (_dialogueRemaining <= 0f || _activeDialogue == null) return;
-            Color accent = _activeDialogue.SpeakerId == "claude"
+            Color accent = _activeDialogue.SpeakerId == CharacterIds.Claude
                 ? new Color(0.95f, 0.52f, 0.22f, 1f)
                 : new Color(0.22f, 0.66f, 1.0f, 1f);
             Rect box = new Rect(1280f, 760f, 600f, 108f);

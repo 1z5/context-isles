@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using ContextIsles.Domain.Combat;
 using ContextIsles.Runtime.CameraRig;
 using ContextIsles.Runtime.Characters;
 using UnityEngine;
@@ -291,8 +292,8 @@ namespace ContextIsles.Runtime.Diagnostics
             if (_cameraRig != null) _cameraRig.SetExternalOrbit(false);
 
             ScanSceneForErrorShaders();
-            _characterDwellSeconds.TryGetValue("deepseek", out double deepSeekDwell);
-            _characterDwellSeconds.TryGetValue("claude", out double claudeDwell);
+            _characterDwellSeconds.TryGetValue(CharacterIds.DeepSeek, out double deepSeekDwell);
+            _characterDwellSeconds.TryGetValue(CharacterIds.Claude, out double claudeDwell);
 
             var report = new M0BenchmarkReportData
             {

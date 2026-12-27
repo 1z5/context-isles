@@ -6,13 +6,14 @@ using ContextIsles.Runtime.CameraRig;
 using ContextIsles.Runtime.Characters;
 using ContextIsles.Runtime.Core;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace ContextIsles.Runtime.Combat
 {
     /// <summary>
-    /// M1 Combat orchestrator owning pure C# TokenPool, CombatContextManager, input buffer,
-    /// dialogue provider, and Boss hazard resolution; delegates player attacks/skills to CombatActionExecutor.
+    /// M1 combat orchestrator: owns the pure C# TokenPool / CombatContextManager / dialogue provider, ticks
+    /// cooldowns and payloads, and routes input to <see cref="CombatActionExecutor"/> (player actions),
+    /// <see cref="CombatHandoffExecutor"/> (R handoff),
+    /// <see cref="CombatInputSampler"/> (unscaled input) and <see cref="PlayerHazardResolver"/> (Boss hazards).
     /// </summary>
     public sealed class CombatEncounterController : MonoBehaviour
     {
@@ -37,34 +38,36 @@ namespace ContextIsles.Runtime.Combat
         private readonly LocalPresetDialogueProvider _dialogueProvider = new LocalPresetDialogueProvider();
         private readonly CombatOrbVisualTracker _orbTracker = new CombatOrbVisualTracker();
         private CombatActionExecutor _executor;
+        private CombatHandoffExecutor _handoff;
+        private CombatInputSampler _input;
+        private PlayerHazardResolver _hazards;
 
         private int _nextPayloadId = 1;
-        private int _playerHp;
         private int _comboStep;
         private float _comboResetTimer;
         private float _attackLockRemaining;
         private float _burstQCooldownRemaining;
         private float _localAnimatorHitstopRemaining;
         private int _deepSeekChainFocusStacks;
-
-        private bool _isHoldingE;
-        private float _eHoldElapsed;
         private float _encounterElapsed;
         private int _maxSingleHit;
         private int _goldenHandoffCount;
-        private int _perfectDodgeCount;
 
         public TokenPool TokenPool => _tokenPool;
         public CombatContextManager ContextManager => _contextManager;
         public BossHallucinationController Boss => _boss;
-        public int PlayerHp => _playerHp;
+        public int PlayerHp => _hazards != null ? _hazards.CurrentHp : _playerMaxHp;
         public int PlayerMaxHp => _playerMaxHp;
-        public bool IsHoldingSkillE => _isHoldingE;
-        public EffortTier PreviewHoldEffortTier => ComputeEffortTierFromHold(_eHoldElapsed);
+        public bool IsHoldingSkillE => _input != null && _input.IsHoldingSkill;
+        public EffortTier PreviewHoldEffortTier => _input != null ? _input.PreviewTier : EffortTier.Low;
         public float BurstQCooldownRemaining => _burstQCooldownRemaining;
         public int DeepSeekChainFocusStacks => _deepSeekChainFocusStacks;
-        public string ActiveCharacterId => _switcher != null && _switcher.CurrentCharacter != null ? _switcher.CurrentCharacter.CharacterId : "deepseek";
-        public string PartnerCharacterId => string.Equals(ActiveCharacterId, "deepseek", StringComparison.Ordinal) ? "claude" : "deepseek";
+
+        public string ActiveCharacterId =>
+            _switcher != null && _switcher.CurrentCharacter != null ? _switcher.CurrentCharacter.CharacterId : CharacterIds.DeepSeek;
+
+        public string PartnerCharacterId =>
+            string.Equals(ActiveCharacterId, CharacterIds.DeepSeek, StringComparison.Ordinal) ? CharacterIds.Claude : CharacterIds.DeepSeek;
 
 #if UNITY_EDITOR
         public void ConfigureForEditor(
@@ -90,9 +93,14 @@ namespace ContextIsles.Runtime.Combat
 
         private void Awake()
         {
-            _playerHp = _playerMaxHp;
+            _input = new CombatInputSampler(_inputBuffer);
+            _hazards = new PlayerHazardResolver(_playerMaxHp, _mover, _tokenPool, _timeScaleManager, _eventBus, _cameraRig);
+            _hazards.PerfectDodged += HandlePerfectDodged;
+            _hazards.PlayerDowned += HandlePlayerDowned;
             _executor = new CombatActionExecutor(
-                this, _eventBus, _timeScaleManager, _mover, _switcher, _cameraRig, _boss, _orbTracker);
+                this, _eventBus, _timeScaleManager, _mover, _cameraRig, _boss, _orbTracker, _locomotionAnimator);
+            _handoff = new CombatHandoffExecutor(
+                this, _eventBus, _timeScaleManager, _mover, _switcher, _cameraRig, _boss, _orbTracker, _locomotionAnimator);
         }
 
         private void OnEnable()
@@ -125,34 +133,32 @@ namespace ContextIsles.Runtime.Combat
 
         public void ResetEncounter()
         {
-            _tokenPool.ResetForNewEncounter();
+            _tokenPool.ResetToBaseline();
             _contextManager.ResetForNewEncounter();
             _dialogueProvider.ResetCooldowns();
             _inputBuffer.Clear();
+            _input.CancelHold();
             _orbTracker.ClearAll();
+            _hazards.Reset();
 
             _nextPayloadId = 1;
-            _playerHp = _playerMaxHp;
             _comboStep = 0;
             _comboResetTimer = 0f;
             _attackLockRemaining = 0f;
             _burstQCooldownRemaining = 0f;
             _localAnimatorHitstopRemaining = 0f;
             _deepSeekChainFocusStacks = 0;
-            _isHoldingE = false;
-            _eHoldElapsed = 0f;
             _encounterElapsed = 0f;
             _maxSingleHit = 0;
             _goldenHandoffCount = 0;
-            _perfectDodgeCount = 0;
 
-            _timeScaleManager?.ResetAll();
-            _mover?.ResetToSpawn();
-            _switcher?.SwitchToIndex(0);
-            _boss?.ResetEncounter();
+            if (_timeScaleManager != null) _timeScaleManager.ResetAll();
+            if (_mover != null) _mover.ResetToSpawn();
+            if (_switcher != null) _switcher.SwitchToIndex(0);
+            if (_boss != null) _boss.ResetEncounter();
 
             PublishUiState();
-            _eventBus?.PublishStatusBanner("M1 战斗开始！左键普攻 · E 蓄力 · R 上下文接力 · Q 终结技");
+            Banner("M1 战斗开始！左键普攻 · E 蓄力 · R 上下文接力 · Q 终结技");
         }
 
         private void Update()
@@ -162,7 +168,11 @@ namespace ContextIsles.Runtime.Combat
 
             TickLocalAnimatorHitstop(Time.unscaledDeltaTime);
             TickCooldowns(dt);
-            SamplePlayerInput();
+
+            CombatInputFrame frame = _input.Sample(Time.unscaledTime, Time.unscaledDeltaTime);
+            if (HandleMetaInput(frame)) return;
+            if (frame.SkillReleased) ExecuteSkillE(frame.SkillTier);
+
             ProcessBufferedActions();
             TickContextPayloads(dt);
             SyncBossMarkVisual();
@@ -184,49 +194,44 @@ namespace ContextIsles.Runtime.Combat
         }
 
         public bool ExecuteSkillE(EffortTier tier) => _executor.ExecuteSkillE(tier);
-        public HandoffResult ExecuteHandoffR() => _executor.ExecuteHandoffR();
+        public HandoffResult ExecuteHandoffR() => _handoff.Execute();
 
         public bool ExecuteBurstQ()
         {
-            if (_burstQCooldownRemaining > 0f) return false;
-            if (!_executor.ExecuteBurstQ()) return false;
+            if (_burstQCooldownRemaining > 0f || !_executor.ExecuteBurstQ()) return false;
             _burstQCooldownRemaining = _burstQCooldownSeconds;
             return true;
         }
 
         public bool ResolveBossAttackForTest(int attackId, Vector3 bossPos, float radius, bool isGoldBlast)
-            => ResolveBossAttack(attackId, bossPos, radius, isGoldBlast);
+            => _hazards.Resolve(attackId, bossPos, radius, isGoldBlast);
 
         public bool ApplyBossDamage(int damage, float toughnessDamage, bool interruptGold, DamagePopKind kind, Vector3? popPos = null)
         {
             if (_boss == null) return false;
             if (damage > _maxSingleHit) _maxSingleHit = damage;
             Vector3 pos = popPos ?? (_boss.transform.position + Vector3.up * 2.2f);
-            _eventBus?.PublishDamagePop(pos, damage, kind);
+            if (_eventBus != null) _eventBus.PublishDamagePop(pos, damage, kind);
             return _boss.ApplyDamage(damage, toughnessDamage, interruptGold);
         }
 
         public void NotifyLowToken()
         {
-            _eventBus?.PublishStatusBanner("Token 不足！普攻或极限闪避回复");
+            Banner("Token 不足！普攻或极限闪避回复");
             TryPublishDialogue(DialogueTrigger.LowToken);
         }
 
         public void TryPublishDialogue(DialogueTrigger trigger)
         {
             DialogueLine line = _dialogueProvider.TryProduceLine(trigger, BuildDialogueContext(), Time.unscaledTimeAsDouble);
-            if (line != null) _eventBus?.PublishDialogueLine(line);
+            if (line != null && _eventBus != null) _eventBus.PublishDialogueLine(line);
         }
 
         public void TriggerLocalHitstop(float unscaledSeconds)
         {
             _localAnimatorHitstopRemaining = Mathf.Max(_localAnimatorHitstopRemaining, unscaledSeconds);
-            if (_locomotionAnimator != null && _locomotionAnimator.BoundAnimator != null)
-            {
-                _locomotionAnimator.BoundAnimator.speed = 0f;
-            }
-
-            _boss?.PauseVisualForHitstop(unscaledSeconds);
+            if (_locomotionAnimator != null && _locomotionAnimator.BoundAnimator != null) _locomotionAnimator.BoundAnimator.speed = 0f;
+            if (_boss != null) _boss.PauseVisualForHitstop(unscaledSeconds);
         }
 
         public ContextPayload FindActiveTargetMark()
@@ -240,6 +245,28 @@ namespace ContextIsles.Runtime.Combat
             return null;
         }
 
+        private bool HandleMetaInput(in CombatInputFrame frame)
+        {
+            if (frame.ResetRequested)
+            {
+                ResetEncounter();
+                return true;
+            }
+
+            if (frame.ToggleGoldDurationRequested && _boss != null)
+            {
+                Banner($"Boss 金光前摇切换为 {_boss.ToggleGoldTelegraphDuration():F1}s 对照模式");
+            }
+
+            if (frame.ToggleScreenShakeRequested && _cameraRig != null)
+            {
+                _cameraRig.ScreenShakeEnabled = !_cameraRig.ScreenShakeEnabled;
+                Banner(_cameraRig.ScreenShakeEnabled ? "镜头震动：开启" : "镜头震动：关闭");
+            }
+
+            return false;
+        }
+
         private void TickLocalAnimatorHitstop(float unscaledDt)
         {
             if (_localAnimatorHitstopRemaining <= 0f) return;
@@ -251,44 +278,8 @@ namespace ContextIsles.Runtime.Combat
         {
             if (_burstQCooldownRemaining > 0f) _burstQCooldownRemaining = Mathf.Max(0f, _burstQCooldownRemaining - dt);
             if (_comboResetTimer > 0f && (_comboResetTimer -= dt) <= 0f) _comboStep = 0;
-            if (_attackLockRemaining > 0f && (_attackLockRemaining -= dt) <= 0f) _mover?.SetAttackMovementPaused(false);
+            if (_attackLockRemaining > 0f && (_attackLockRemaining -= dt) <= 0f && _mover != null) _mover.SetAttackMovementPaused(false);
             if (_boss != null && _boss.IsDefeated) _tokenPool.RegenerateOutOfCombat(dt, _outOfCombatRegenPerSecond);
-        }
-
-        private void SamplePlayerInput()
-        {
-            Keyboard kb = Keyboard.current;
-            Mouse mouse = Mouse.current;
-            float now = Time.unscaledTime;
-
-            if (kb != null && kb.f5Key.wasPressedThisFrame) { ResetEncounter(); return; }
-            if (kb != null && kb.f8Key.wasPressedThisFrame && _boss != null)
-            {
-                _eventBus?.PublishStatusBanner($"Boss 金光前摇切换为 {_boss.ToggleGoldTelegraphDuration():F1}s 对照模式");
-            }
-
-            if (kb != null && kb.f9Key.wasPressedThisFrame && _cameraRig != null)
-            {
-                _cameraRig.ScreenShakeEnabled = !_cameraRig.ScreenShakeEnabled;
-                _eventBus?.PublishStatusBanner(_cameraRig.ScreenShakeEnabled ? "镜头震动：开启" : "镜头震动：关闭");
-            }
-
-            if (mouse != null && mouse.leftButton.wasPressedThisFrame) _inputBuffer.Push(BufferedCombatAction.NormalAttack, now);
-            if (kb != null && kb.rKey.wasPressedThisFrame) _inputBuffer.Push(BufferedCombatAction.HandoffR, now);
-            if (kb != null && kb.qKey.wasPressedThisFrame) _inputBuffer.Push(BufferedCombatAction.BurstQ, now);
-
-            if (kb != null)
-            {
-                if (kb.eKey.wasPressedThisFrame) { _isHoldingE = true; _eHoldElapsed = 0f; }
-                else if (_isHoldingE && kb.eKey.isPressed) { _eHoldElapsed += Time.deltaTime; }
-                else if (_isHoldingE && kb.eKey.wasReleasedThisFrame)
-                {
-                    EffortTier tier = ComputeEffortTierFromHold(_eHoldElapsed);
-                    _isHoldingE = false;
-                    _eHoldElapsed = 0f;
-                    ExecuteSkillE(tier);
-                }
-            }
         }
 
         private void ProcessBufferedActions()
@@ -296,11 +287,8 @@ namespace ContextIsles.Runtime.Combat
             float now = Time.unscaledTime;
             if (_inputBuffer.ConsumeIfBuffered(BufferedCombatAction.HandoffR, now)) ExecuteHandoffR();
             if (_inputBuffer.ConsumeIfBuffered(BufferedCombatAction.BurstQ, now)) ExecuteBurstQ();
-            if (_attackLockRemaining <= 0f && (_mover == null || !_mover.IsDodging)
-                && _inputBuffer.ConsumeIfBuffered(BufferedCombatAction.NormalAttack, now))
-            {
-                TriggerNormalAttack();
-            }
+            bool canAttack = _attackLockRemaining <= 0f && (_mover == null || !_mover.IsDodging);
+            if (canAttack && _inputBuffer.ConsumeIfBuffered(BufferedCombatAction.NormalAttack, now)) TriggerNormalAttack();
         }
 
         private void TickContextPayloads(float dt)
@@ -313,81 +301,37 @@ namespace ContextIsles.Runtime.Combat
         }
 
         private void HandleBossAttackResolved(int attackId, Vector3 bossPos, float radius, bool isGoldBlast)
-            => ResolveBossAttack(attackId, bossPos, radius, isGoldBlast);
+            => _hazards.Resolve(attackId, bossPos, radius, isGoldBlast);
 
-        private bool ResolveBossAttack(int attackId, Vector3 bossPos, float radius, bool isGoldBlast)
+        private void HandlePlayerDodged()
         {
-            if (_mover == null) return false;
-            Vector3 playerPos = _mover.transform.position;
-            if (Vector3.Distance(new Vector3(bossPos.x, 0f, bossPos.z), new Vector3(playerPos.x, 0f, playerPos.z)) > radius) return false;
-
-            if (isGoldBlast && IsBlockedByCoverPillar(bossPos, playerPos))
-            {
-                _eventBus?.PublishStatusBanner("掩体成功挡下金光冲击！");
-                return false;
-            }
-
-            if (_mover.IsInPerfectDodgeWindow)
-            {
-                if (_tokenPool.TryGainFromPerfectDodge(attackId))
-                {
-                    _perfectDodgeCount++;
-                    _timeScaleManager?.TriggerPerfectDodgeSlowMo(0.25f, 0.38f);
-                    CombatVfxPrimitives.SpawnExpandingRing(playerPos + Vector3.up, new Color(0.25f, 0.95f, 1.0f, 1f), 0.4f, 4.0f, 0.30f);
-                    _eventBus?.PublishPerfectDodge(CombatBalanceDefaults.PerfectDodgeTokenGain);
-                    _eventBus?.PublishStatusBanner("极限闪避！子弹时间 +25 Token");
-                    TryPublishDialogue(DialogueTrigger.PerfectDodge);
-                }
-
-                return false;
-            }
-
-            if (_mover.IsInvulnerable) return false;
-
-            int dmg = isGoldBlast ? 260 : 140;
-            _playerHp = Mathf.Max(0, _playerHp - dmg);
-            _eventBus?.PublishDamagePop(playerPos + Vector3.up * 1.6f, dmg, DamagePopKind.PlayerHit);
-            _cameraRig?.TriggerShake(0.22f, 0.18f);
-
-            if (_playerHp <= 0)
-            {
-                _eventBus?.PublishEncounterEnded(false, BuildDialogueContext());
-                _playerHp = _playerMaxHp;
-                _eventBus?.PublishStatusBanner("生命归零，自动复活继续练招（按 F5 完整重置）");
-            }
-
-            return true;
+            _input.CancelHold();
+            _attackLockRemaining = 0f;
         }
 
-        private static bool IsBlockedByCoverPillar(Vector3 bossPos, Vector3 playerPos)
+        private void HandleCharacterSwitched(int _, CharacterBaseSO character)
         {
-            Vector3 origin = bossPos + Vector3.up * 1.2f;
-            Vector3 delta = (playerPos + Vector3.up * 1.1f) - origin;
-            float dist = delta.magnitude;
-            if (dist < 0.1f) return false;
-            RaycastHit[] hits = Physics.RaycastAll(origin, delta / dist, dist, ~0, QueryTriggerInteraction.Ignore);
-            for (int i = 0; i < hits.Length; i++)
+            if (character != null && string.Equals(character.CharacterId, CharacterIds.Claude, StringComparison.Ordinal))
             {
-                if (hits[i].collider != null && hits[i].collider.name.StartsWith("CoverPillar", StringComparison.Ordinal)) return true;
+                _deepSeekChainFocusStacks = 0;
             }
 
-            return false;
-        }
-
-        private void HandlePlayerDodged() { _isHoldingE = false; _eHoldElapsed = 0f; _attackLockRemaining = 0f; }
-        private void HandleCharacterSwitched(int _, CharacterBaseSO c)
-        {
-            if (c != null && string.Equals(c.CharacterId, "claude", StringComparison.Ordinal)) _deepSeekChainFocusStacks = 0;
             TryPublishDialogue(DialogueTrigger.CharacterSwitch);
         }
 
         private void HandleBossBroken() => TryPublishDialogue(DialogueTrigger.BossBreak);
+        private void HandlePerfectDodged() => TryPublishDialogue(DialogueTrigger.PerfectDodge);
+
+        private void HandlePlayerDowned()
+        {
+            if (_eventBus != null) _eventBus.PublishEncounterEnded(false, BuildDialogueContext());
+        }
 
         private void HandleBossDefeated()
         {
             _contextManager.NotifyEntityDied(BossHallucinationController.BossEntityId);
             TryPublishDialogue(DialogueTrigger.BossDefeated);
-            _eventBus?.PublishEncounterEnded(true, BuildDialogueContext());
+            if (_eventBus != null) _eventBus.PublishEncounterEnded(true, BuildDialogueContext());
         }
 
         private DialogueContext BuildDialogueContext() => new DialogueContext
@@ -396,16 +340,13 @@ namespace ContextIsles.Runtime.Combat
             ExecutorCharacterId = ActiveCharacterId,
             MaxSingleHit = _maxSingleHit,
             GoldenHandoffCount = _goldenHandoffCount,
-            PerfectDodgeCount = _perfectDodgeCount,
+            PerfectDodgeCount = _hazards != null ? _hazards.PerfectDodgeCount : 0,
             ClearSeconds = _encounterElapsed
         };
 
         private void RestoreLocalAnimatorSpeed()
         {
-            if (_locomotionAnimator != null && _locomotionAnimator.BoundAnimator != null)
-            {
-                _locomotionAnimator.BoundAnimator.speed = 1f;
-            }
+            if (_locomotionAnimator != null && _locomotionAnimator.BoundAnimator != null) _locomotionAnimator.BoundAnimator.speed = 1f;
         }
 
         private void SyncBossMarkVisual()
@@ -422,11 +363,9 @@ namespace ContextIsles.Runtime.Combat
             _eventBus.PublishEligiblePayloadChanged(_contextManager.GetEligiblePayload());
         }
 
-        private static EffortTier ComputeEffortTierFromHold(float holdSeconds)
+        private void Banner(string text)
         {
-            if (holdSeconds >= 0.95f) return EffortTier.High;
-            if (holdSeconds >= 0.35f) return EffortTier.Medium;
-            return EffortTier.Low;
+            if (_eventBus != null) _eventBus.PublishStatusBanner(text);
         }
     }
 }

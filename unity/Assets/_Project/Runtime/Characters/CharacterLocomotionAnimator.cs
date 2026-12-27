@@ -1,3 +1,4 @@
+using ContextIsles.Domain.Combat;
 using UnityEngine;
 
 namespace ContextIsles.Runtime.Characters
@@ -15,13 +16,39 @@ namespace ContextIsles.Runtime.Characters
         private static readonly int IsDodgingHash = Animator.StringToHash("IsDodging");
         private static readonly int JumpTriggerHash = Animator.StringToHash("JumpTrigger");
         private static readonly int DodgeTriggerHash = Animator.StringToHash("DodgeTrigger");
+        private static readonly int AttackTriggerHash = Animator.StringToHash("AttackTrigger");
+        private static readonly int SkillTriggerHash = Animator.StringToHash("SkillTrigger");
+        private static readonly int ComboStepHash = Animator.StringToHash("ComboStep");
+        private static readonly int CombatStyleHash = Animator.StringToHash("CombatStyle");
+
+        public const int CombatStyleCaster = 0;
+        public const int CombatStyleMelee = 1;
 
         private CharacterAvatarSpawner _spawner;
         private ThirdPersonMover _mover;
         private Animator _animator;
         private bool _hasParameters;
+        private bool _hasCombatParameters;
 
         public Animator BoundAnimator => _animator;
+        public bool HasCombatAnimations => _animator != null && _hasCombatParameters;
+
+        /// <summary>Plays the per-character attack clip (melee 1/2/3 for Claude, cast for DeepSeek) when the controller has combat states.</summary>
+        public void PlayAttack(int comboStep)
+        {
+            if (!HasCombatAnimations) return;
+            _animator.SetInteger(ComboStepHash, Mathf.Clamp(comboStep, 1, 3));
+            _animator.ResetTrigger(AttackTriggerHash);
+            _animator.SetTrigger(AttackTriggerHash);
+        }
+
+        /// <summary>Plays the skill/burst clip (dash slash for Claude, two-handed cast for DeepSeek).</summary>
+        public void PlaySkill()
+        {
+            if (!HasCombatAnimations) return;
+            _animator.ResetTrigger(SkillTriggerHash);
+            _animator.SetTrigger(SkillTriggerHash);
+        }
 
         private void Awake()
         {
@@ -74,6 +101,7 @@ namespace ContextIsles.Runtime.Characters
         {
             _animator = null;
             _hasParameters = false;
+            _hasCombatParameters = false;
 
             if (visualInstance == null || controller == null)
             {
@@ -94,6 +122,17 @@ namespace ContextIsles.Runtime.Characters
                 && HasParameter(candidate, IsGroundedHash)
                 && HasParameter(candidate, VerticalVelocityHash)
                 && HasParameter(candidate, IsDodgingHash);
+            _hasCombatParameters = HasParameter(candidate, AttackTriggerHash)
+                && HasParameter(candidate, SkillTriggerHash)
+                && HasParameter(candidate, ComboStepHash)
+                && HasParameter(candidate, CombatStyleHash);
+
+            if (_hasCombatParameters)
+            {
+                bool isClaude = _spawner != null && _spawner.CharacterData != null
+                    && string.Equals(_spawner.CharacterData.CharacterId, CharacterIds.Claude, System.StringComparison.Ordinal);
+                candidate.SetInteger(CombatStyleHash, isClaude ? CombatStyleMelee : CombatStyleCaster);
+            }
         }
 
         private void Update()

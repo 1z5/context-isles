@@ -68,9 +68,9 @@ namespace ContextIsles.Editor
             CreateArenaWall("ArenaWall_East", new Vector3(22f, 1.0f, 0f), new Vector3(0.8f, 2f, 44f), pillarMat);
             CreateArenaWall("ArenaWall_West", new Vector3(-22f, 1.0f, 0f), new Vector3(0.8f, 2f, 44f), pillarMat);
 
-            // Two Cover Pillars for conservative counterplay against Boss Gold Charge blast.
-            CreateArenaWall("CoverPillar_Left", new Vector3(-7.0f, 1.8f, 2.5f), new Vector3(2.4f, 3.6f, 2.4f), pillarMat);
-            CreateArenaWall("CoverPillar_Right", new Vector3(7.0f, 1.8f, 2.5f), new Vector3(2.4f, 3.6f, 2.4f), pillarMat);
+            // Two Cover Pillars for conservative counterplay against Boss Gold Charge blast (explicit CombatCover marker).
+            CreateArenaWall("CoverPillar_Left", new Vector3(-7.0f, 1.8f, 2.5f), new Vector3(2.4f, 3.6f, 2.4f), pillarMat).AddComponent<CombatCover>();
+            CreateArenaWall("CoverPillar_Right", new Vector3(7.0f, 1.8f, 2.5f), new Vector3(2.4f, 3.6f, 2.4f), pillarMat).AddComponent<CombatCover>();
 
             // Systems root.
             GameObject systems = new GameObject("Systems");
@@ -110,7 +110,7 @@ namespace ContextIsles.Editor
             // Combat Camera (LMB freed for Normal Attack; Tab/MiddleClick locks onto Boss).
             SimpleOrbitCameraRig orbitRig = camGo.AddComponent<SimpleOrbitCameraRig>();
             orbitRig.SetTargetForEditor(player.transform, 0f, 17f, 4.8f);
-            orbitRig.ConfigureCombatCameraForEditor(boss.transform, lockCursorOnLeftClick: false);
+            orbitRig.ConfigureCombatCameraForEditor(boss.transform, lockCursorOnLeftClick: false, lockCursorOnStart: true);
 
             // Encounter Controller + HUD wired cleanly via serialized fields.
             CombatEncounterController encounter = systems.AddComponent<CombatEncounterController>();
@@ -191,13 +191,14 @@ namespace ContextIsles.Editor
             return boss;
         }
 
-        private static void CreateArenaWall(string name, Vector3 pos, Vector3 scale, Material mat)
+        private static GameObject CreateArenaWall(string name, Vector3 pos, Vector3 scale, Material mat)
         {
             GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = name;
             go.transform.position = pos;
             go.transform.localScale = scale;
             AssignMaterial(go, mat);
+            return go;
         }
 
         private static void AssignMaterial(GameObject go, Material mat)

@@ -5,13 +5,15 @@ using UnityEngine;
 namespace ContextIsles.Runtime.Combat
 {
     /// <summary>
-    /// M1 prototype Boss: "OOM Construct" (geometric crystalline boss with 3 signature attacks:
-    /// Red Slam, Gold Charge [2.5s / 2.8s toggleable], and Blink Reposition) plus regular Toughness break.
-    /// Every hazard offers at least two valid counterplays (conservative + high-reward).
+    /// M1 prototype Boss "OOM Construct": Red Slam, Gold Charge (2.5s / 2.8s toggle), Blink Reposition,
+    /// plus regular Toughness break. Every hazard keeps at least two valid answers (docs/01 §七).
+    /// Presentation lives in <see cref="BossVisualPresenter"/>.
     /// </summary>
     public sealed class BossHallucinationController : MonoBehaviour
     {
         public const int BossEntityId = 1001;
+
+        private static readonly float[] BlinkAngleCandidates = { 0f, 50f, -50f, 100f, -100f, 150f, -150f };
 
         [Header("References")]
         [SerializeField] private CombatEventBus _eventBus;
@@ -27,7 +29,12 @@ namespace ContextIsles.Runtime.Combat
         [SerializeField] private float _redTelegraphSeconds = 1.0f;
         [SerializeField] private float _redSlamRadius = 5.2f;
         [SerializeField] private float _goldTelegraphSeconds = CombatBalanceDefaults.BossGoldTelegraphBaselineSeconds;
+        [SerializeField] private float _goldBlastRadius = 13f;
         [SerializeField] private float _breakDurationSeconds = CombatBalanceDefaults.BossBreakDurationSeconds;
+
+        [Header("Blink")]
+        [SerializeField] private float _blinkDistance = 13f;
+        [SerializeField] private float _arenaHalfExtent = 18.5f;
 
         private BossCombatState _state = BossCombatState.IdleMove;
         private int _currentHp;
@@ -40,14 +47,7 @@ namespace ContextIsles.Runtime.Combat
         private float _localHitstopRemaining;
         private bool _aiPausedForTest;
         private Vector3 _spawnPosition;
-
-        private Material _coreMat;
-        private Material _telegraphMat;
-
-        private static readonly Color BaseCoreColor = new Color(0.55f, 0.25f, 0.85f, 1f);
-        private static readonly Color RedAlertColor = new Color(0.95f, 0.20f, 0.22f, 1f);
-        private static readonly Color GoldAlertColor = new Color(1.0f, 0.82f, 0.16f, 1f);
-        private static readonly Color BrokenColor = new Color(0.32f, 0.72f, 0.96f, 1f);
+        private BossVisualPresenter _visuals;
 
         public BossCombatState CurrentState => _state;
         public int CurrentHp => _currentHp;
@@ -58,6 +58,9 @@ namespace ContextIsles.Runtime.Combat
         public bool IsInGoldTelegraph => _state == BossCombatState.GoldChargeTelegraph;
         public bool IsDefeated => _state == BossCombatState.Defeated;
         public float GoldTelegraphDurationSeconds => _goldTelegraphSeconds;
+        public float GoldBlastRadius => _goldBlastRadius;
+        public float RedSlamRadius => _redSlamRadius;
+        public float TelegraphRingRadius => _visuals != null ? _visuals.TelegraphRingRadius : 0f;
         public int LastAttackInstanceId => _nextAttackInstanceId;
 
         public event Action<int, Vector3, float, bool> BossAttackResolved;
@@ -85,26 +88,13 @@ namespace ContextIsles.Runtime.Combat
         private void Awake()
         {
             _spawnPosition = transform.position;
-            if (_coreRenderer != null)
-            {
-                _coreMat = CombatVfxPrimitives.CreateUrpColorMaterial(BaseCoreColor);
-                _coreRenderer.sharedMaterial = _coreMat;
-            }
-
-            if (_telegraphRingRenderer != null)
-            {
-                _telegraphMat = CombatVfxPrimitives.CreateUrpColorMaterial(RedAlertColor);
-                _telegraphRingRenderer.sharedMaterial = _telegraphMat;
-                _telegraphRingRenderer.enabled = false;
-            }
-
+            _visuals = new BossVisualPresenter(_coreRenderer, _telegraphRingRenderer, _orbitRing, _markPips);
             ResetEncounter();
         }
 
         private void OnDestroy()
         {
-            if (_coreMat != null) Destroy(_coreMat);
-            if (_telegraphMat != null) Destroy(_telegraphMat);
+            if (_visuals != null) _visuals.Dispose();
         }
 
         public void ResetEncounter()
@@ -133,22 +123,22 @@ namespace ContextIsles.Runtime.Combat
 
         public void ForceTelegraphForTest(BossCombatState state, float customDuration = -1f)
         {
-            if (state == BossCombatState.GoldChargeTelegraph)
+            float duration;
+            switch (state)
             {
-                EnterState(BossCombatState.GoldChargeTelegraph, customDuration > 0f ? customDuration : _goldTelegraphSeconds);
+                case BossCombatState.GoldChargeTelegraph: duration = _goldTelegraphSeconds; break;
+                case BossCombatState.RedSlamTelegraph: duration = _redTelegraphSeconds; break;
+                case BossCombatState.Broken: duration = _breakDurationSeconds; break;
+                default: duration = 1.5f; break;
             }
-            else if (state == BossCombatState.RedSlamTelegraph)
-            {
-                EnterState(BossCombatState.RedSlamTelegraph, customDuration > 0f ? customDuration : _redTelegraphSeconds);
-            }
-            else if (state == BossCombatState.Broken)
-            {
-                EnterState(BossCombatState.Broken, customDuration > 0f ? customDuration : _breakDurationSeconds);
-            }
-            else
-            {
-                EnterState(state, 1.5f);
-            }
+
+            EnterState(state, customDuration > 0f ? customDuration : duration);
+        }
+
+        public Vector3 ForceBlinkForTest()
+        {
+            PerformBlinkReposition();
+            return transform.position;
         }
 
         public void PauseVisualForHitstop(float unscaledSeconds)
@@ -158,14 +148,7 @@ namespace ContextIsles.Runtime.Combat
 
         public void UpdateMarkVisual(int activeStacks)
         {
-            if (_markPips == null) return;
-            for (int i = 0; i < _markPips.Length; i++)
-            {
-                if (_markPips[i] != null)
-                {
-                    _markPips[i].gameObject.SetActive(i < activeStacks);
-                }
-            }
+            if (_visuals != null) _visuals.UpdateMarkPips(activeStacks);
         }
 
         public bool ApplyDamage(int damage, float toughnessDamage, bool interruptGoldTelegraph)
@@ -195,7 +178,7 @@ namespace ContextIsles.Runtime.Combat
             {
                 EnterState(BossCombatState.Defeated, 999f);
                 UpdateMarkVisual(0);
-                CombatVfxPrimitives.SpawnExpandingRing(transform.position + Vector3.up, GoldAlertColor, 0.8f, 8f, 0.6f);
+                CombatVfxPrimitives.SpawnExpandingRing(transform.position + Vector3.up, BossVisualPresenter.GoldAlertColor, 0.8f, 8f, 0.6f);
                 BossDefeated?.Invoke();
             }
 
@@ -205,87 +188,76 @@ namespace ContextIsles.Runtime.Combat
 
         private void Update()
         {
-            if (_hitFlashRemaining > 0f)
-            {
-                _hitFlashRemaining = Mathf.Max(0f, _hitFlashRemaining - Time.unscaledDeltaTime);
-            }
+            if (_hitFlashRemaining > 0f) _hitFlashRemaining = Mathf.Max(0f, _hitFlashRemaining - Time.unscaledDeltaTime);
 
             if (_localHitstopRemaining > 0f)
             {
                 _localHitstopRemaining = Mathf.Max(0f, _localHitstopRemaining - Time.unscaledDeltaTime);
-                UpdateVisualTint();
+                _visuals.UpdateTint(_state, _hitFlashRemaining > 0f);
                 return;
             }
 
             float dt = Time.deltaTime;
-            if (_orbitRing != null && _state != BossCombatState.Defeated)
-            {
-                float spin = _state == BossCombatState.Broken ? 18f : (_state == BossCombatState.GoldChargeTelegraph ? 260f : 75f);
-                _orbitRing.Rotate(0f, spin * dt, 0f);
-            }
+            _visuals.Spin(_state, dt);
+            if (!_aiPausedForTest && _state != BossCombatState.Defeated) TickStateMachine(dt);
 
-            if (!_aiPausedForTest && _state != BossCombatState.Defeated)
-            {
-                TickStateMachine(dt);
-            }
-
-            UpdateVisualTint();
+            _visuals.UpdateTint(_state, _hitFlashRemaining > 0f);
             PublishTelemetry();
         }
 
         private void TickStateMachine(float dt)
         {
             _stateTimer += dt;
-            if (_state == BossCombatState.IdleMove && _playerTransform != null)
+            switch (_state)
             {
-                Vector3 toPlayer = _playerTransform.position - transform.position;
-                toPlayer.y = 0f;
-                if (toPlayer.magnitude > 4.2f)
-                {
-                    transform.position += toPlayer.normalized * (2.6f * dt);
-                }
+                case BossCombatState.IdleMove:
+                    ChasePlayer(dt);
+                    if (_stateTimer >= _stateDuration) StartNextAttack();
+                    break;
+                case BossCombatState.RedSlamTelegraph:
+                    if (_stateTimer >= _stateDuration)
+                    {
+                        ResolveAttack(_redSlamRadius, false, BossVisualPresenter.RedAlertColor, 0.35f);
+                        EnterState(BossCombatState.IdleMove, 2.0f);
+                    }
+                    break;
+                case BossCombatState.GoldChargeTelegraph:
+                    if (_stateTimer >= _stateDuration)
+                    {
+                        ResolveAttack(_goldBlastRadius, true, BossVisualPresenter.GoldAlertColor, 0.45f);
+                        EnterState(BossCombatState.IdleMove, 2.2f);
+                    }
+                    break;
+                case BossCombatState.BlinkDash:
+                    if (_stateTimer >= _stateDuration)
+                    {
+                        PerformBlinkReposition();
+                        EnterState(BossCombatState.IdleMove, 1.5f);
+                    }
+                    break;
+                case BossCombatState.Broken:
+                    if (_stateTimer >= _stateDuration)
+                    {
+                        _currentToughness = _maxToughness;
+                        EnterState(BossCombatState.IdleMove, 1.6f);
+                    }
+                    break;
+            }
+        }
 
-                if (_stateTimer >= _stateDuration)
-                {
-                    StartNextAttack();
-                }
-            }
-            else if (_state == BossCombatState.RedSlamTelegraph)
-            {
-                if (_stateTimer >= _stateDuration)
-                {
-                    int attackId = ++_nextAttackInstanceId;
-                    CombatVfxPrimitives.SpawnExpandingRing(transform.position + Vector3.up * 0.1f, RedAlertColor, 0.8f, _redSlamRadius * 2f, 0.35f);
-                    BossAttackResolved?.Invoke(attackId, transform.position, _redSlamRadius, false);
-                    EnterState(BossCombatState.IdleMove, 2.0f);
-                }
-            }
-            else if (_state == BossCombatState.GoldChargeTelegraph)
-            {
-                if (_stateTimer >= _stateDuration)
-                {
-                    int attackId = ++_nextAttackInstanceId;
-                    CombatVfxPrimitives.SpawnExpandingRing(transform.position + Vector3.up * 0.2f, GoldAlertColor, 1.0f, 36f, 0.45f);
-                    BossAttackResolved?.Invoke(attackId, transform.position, 22f, true);
-                    EnterState(BossCombatState.IdleMove, 2.2f);
-                }
-            }
-            else if (_state == BossCombatState.BlinkDash)
-            {
-                if (_stateTimer >= _stateDuration)
-                {
-                    PerformBlinkReposition();
-                    EnterState(BossCombatState.IdleMove, 1.5f);
-                }
-            }
-            else if (_state == BossCombatState.Broken)
-            {
-                if (_stateTimer >= _stateDuration)
-                {
-                    _currentToughness = _maxToughness;
-                    EnterState(BossCombatState.IdleMove, 1.6f);
-                }
-            }
+        private void ChasePlayer(float dt)
+        {
+            if (_playerTransform == null) return;
+            Vector3 toPlayer = _playerTransform.position - transform.position;
+            toPlayer.y = 0f;
+            if (toPlayer.magnitude > 4.2f) transform.position += toPlayer.normalized * (2.6f * dt);
+        }
+
+        private void ResolveAttack(float radius, bool isGold, Color vfxColor, float vfxSeconds)
+        {
+            int attackId = ++_nextAttackInstanceId;
+            CombatVfxPrimitives.SpawnExpandingRing(transform.position + Vector3.up * 0.15f, vfxColor, 0.8f, radius * 2f, vfxSeconds);
+            BossAttackResolved?.Invoke(attackId, transform.position, radius, isGold);
         }
 
         private void StartNextAttack()
@@ -297,26 +269,49 @@ namespace ContextIsles.Runtime.Combat
             else EnterState(BossCombatState.BlinkDash, 0.45f);
         }
 
+        /// <summary>
+        /// Repositions relative to the PLAYER (not the world origin): tries the direction away from the player first,
+        /// then fans out, clamped to the arena, keeping the candidate that ends up farthest from the player.
+        /// </summary>
         private void PerformBlinkReposition()
         {
-            CombatVfxPrimitives.SpawnExpandingRing(transform.position + Vector3.up, BaseCoreColor, 0.5f, 3.5f, 0.25f);
-            Vector3 anchor = _playerTransform != null ? _playerTransform.position : Vector3.zero;
-            Vector3 away = transform.position - anchor;
+            CombatVfxPrimitives.SpawnExpandingRing(transform.position + Vector3.up, BossVisualPresenter.BaseCoreColor, 0.5f, 3.5f, 0.25f);
+
+            Vector3 player = _playerTransform != null ? _playerTransform.position : Vector3.zero;
+            player.y = 0f;
+            Vector3 away = transform.position - player;
             away.y = 0f;
-            if (away.sqrMagnitude < 0.25f) away = Vector3.forward;
-            Vector3 candidate = -away.normalized * 11f;
-            candidate.x = Mathf.Clamp(candidate.x, -14f, 14f);
-            candidate.z = Mathf.Clamp(candidate.z, -14f, 14f);
-            candidate.y = 0f;
-            transform.position = candidate;
-            CombatVfxPrimitives.SpawnExpandingRing(transform.position + Vector3.up, BaseCoreColor, 0.5f, 3.5f, 0.25f);
+            Vector3 baseDir = away.sqrMagnitude > 0.25f ? away.normalized : Vector3.forward;
+
+            Vector3 best = transform.position;
+            float bestDist = -1f;
+            for (int i = 0; i < BlinkAngleCandidates.Length; i++)
+            {
+                Vector3 dir = Quaternion.Euler(0f, BlinkAngleCandidates[i], 0f) * baseDir;
+                Vector3 candidate = player + dir * _blinkDistance;
+                candidate.x = Mathf.Clamp(candidate.x, -_arenaHalfExtent, _arenaHalfExtent);
+                candidate.z = Mathf.Clamp(candidate.z, -_arenaHalfExtent, _arenaHalfExtent);
+                candidate.y = 0f;
+
+                float d = Vector3.Distance(candidate, player);
+                if (d > bestDist + 0.01f)
+                {
+                    best = candidate;
+                    bestDist = d;
+                }
+
+                if (d >= _blinkDistance - 0.01f) break;
+            }
+
+            transform.position = best;
+            CombatVfxPrimitives.SpawnExpandingRing(transform.position + Vector3.up, BossVisualPresenter.BaseCoreColor, 0.5f, 3.5f, 0.25f);
         }
 
         private void EnterBrokenState()
         {
             _currentToughness = 0f;
             EnterState(BossCombatState.Broken, _breakDurationSeconds);
-            CombatVfxPrimitives.SpawnExpandingRing(transform.position + Vector3.up, BrokenColor, 0.6f, 6.5f, 0.45f);
+            CombatVfxPrimitives.SpawnExpandingRing(transform.position + Vector3.up, BossVisualPresenter.BrokenColor, 0.6f, 6.5f, 0.45f);
             BossBroken?.Invoke();
         }
 
@@ -325,35 +320,7 @@ namespace ContextIsles.Runtime.Combat
             _state = next;
             _stateTimer = 0f;
             _stateDuration = Mathf.Max(0.05f, duration);
-
-            if (_telegraphRingRenderer != null)
-            {
-                bool showRed = next == BossCombatState.RedSlamTelegraph;
-                bool showGold = next == BossCombatState.GoldChargeTelegraph;
-                _telegraphRingRenderer.enabled = showRed || showGold;
-                if (showRed)
-                {
-                    _telegraphRingRenderer.transform.localScale = new Vector3(_redSlamRadius * 2f, 0.03f, _redSlamRadius * 2f);
-                    SetMatColor(_telegraphMat, RedAlertColor);
-                }
-                else if (showGold)
-                {
-                    _telegraphRingRenderer.transform.localScale = new Vector3(9.5f, 0.05f, 9.5f);
-                    SetMatColor(_telegraphMat, GoldAlertColor);
-                }
-            }
-        }
-
-        private void UpdateVisualTint()
-        {
-            if (_coreMat == null) return;
-            Color target = BaseCoreColor;
-            if (_hitFlashRemaining > 0f) target = Color.white;
-            else if (_state == BossCombatState.RedSlamTelegraph) target = RedAlertColor;
-            else if (_state == BossCombatState.GoldChargeTelegraph) target = GoldAlertColor;
-            else if (_state == BossCombatState.Broken) target = BrokenColor;
-            else if (_state == BossCombatState.Defeated) target = new Color(0.25f, 0.28f, 0.34f, 1f);
-            SetMatColor(_coreMat, target);
+            if (_visuals != null) _visuals.ShowTelegraphFor(next, _redSlamRadius, _goldBlastRadius);
         }
 
         private void PublishTelemetry()
@@ -370,13 +337,6 @@ namespace ContextIsles.Runtime.Combat
                 MaxToughness = _maxToughness,
                 GoldTelegraphDurationSeconds = _goldTelegraphSeconds
             });
-        }
-
-        private static void SetMatColor(Material mat, Color color)
-        {
-            if (mat == null) return;
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
-            else mat.color = color;
         }
     }
 }
