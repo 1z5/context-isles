@@ -189,8 +189,10 @@ namespace ContextIsles.Tests.PlayMode
             SetKeys(Key.E);
             yield return null;
             float start = Time.unscaledTime;
-            int guard = 0;
-            while (Time.unscaledTime - start < 0.7f && guard++ < 3000) yield return null;
+            // Clean zero-VRM batch runs can exceed 5000 FPS, so guard with wall-clock timeout instead of frame count.
+            double deadline = Time.realtimeSinceStartupAsDouble + 5.0;
+            while (Time.unscaledTime - start < 0.7f && Time.realtimeSinceStartupAsDouble < deadline) yield return null;
+            Assert.That(Time.unscaledTime - start, Is.GreaterThanOrEqualTo(0.7f), "Unscaled clock stalled before releasing E.");
             SetKeys();
             yield return null;
             yield return null;

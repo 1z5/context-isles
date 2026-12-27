@@ -35,8 +35,8 @@ namespace ContextIsles.Runtime.Combat
 
         public static EffortTier ComputeEffortTierFromHold(float holdSeconds)
         {
-            if (holdSeconds >= CombatBalanceDefaults.DeepSeekHigh.HoldSeconds) return EffortTier.High;
-            if (holdSeconds >= CombatBalanceDefaults.DeepSeekMedium.HoldSeconds) return EffortTier.Medium;
+            if (holdSeconds + 1e-5f >= CombatBalanceDefaults.DeepSeekHigh.HoldSeconds) return EffortTier.High;
+            if (holdSeconds + 1e-5f >= CombatBalanceDefaults.DeepSeekMedium.HoldSeconds) return EffortTier.Medium;
             return EffortTier.Low;
         }
 
@@ -78,8 +78,9 @@ namespace ContextIsles.Runtime.Combat
                 IsHoldingSkill = true;
                 HoldElapsedUnscaled = 0f;
             }
-            else if (IsHoldingSkill && kb.eKey.isPressed)
+            else if (IsHoldingSkill)
             {
+                // Include the release frame's dt so exact 27-frame (0.45s) and 60-frame (1.0s) holds do not undercount.
                 HoldElapsedUnscaled += unscaledDt;
             }
 

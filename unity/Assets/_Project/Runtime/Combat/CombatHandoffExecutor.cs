@@ -80,7 +80,7 @@ namespace ContextIsles.Runtime.Combat
                     totalDamage = LaunchHomingBarrage(result, tier);
                     break;
                 case HandoffActionType.ZoneCollapse:
-                    totalDamage = CombatDamageCalculator.ComputeRefactorDetonateDamage(EffortTier.Medium, 0.8f, false, _boss.IsBroken);
+                    totalDamage = CombatDamageCalculator.ComputeRefactorDetonateDamage(EffortTier.Medium, 0.8f, false, _boss.CurrentBreakKind);
                     _host.ApplyBossDamage(totalDamage, 25f, false, DamagePopKind.Skill);
                     CombatVfxPrimitives.SpawnExpandingRing(_boss.transform.position + Vector3.up * 0.2f, new Color(1.0f, 0.62f, 0.20f, 1f), 6.0f, 0.5f, 0.32f);
                     Banner($"领域坍缩爆发！({totalDamage})");
@@ -115,7 +115,7 @@ namespace ContextIsles.Runtime.Combat
             // Record golden stat BEFORE ApplyBossDamage so a killing Golden Handoff is reflected in BossDefeated lines.
             if (result.IsGolden) _host.RecordGoldenHandoff();
 
-            int damage = CombatDamageCalculator.ComputeRefactorDetonateDamage(tier, maturity, result.IsGolden, _boss.IsBroken);
+            int damage = CombatDamageCalculator.ComputeRefactorDetonateDamage(tier, maturity, result.IsGolden, _boss.CurrentBreakKind);
             bool broke = _host.ApplyBossDamage(
                 damage,
                 result.IsGolden ? 45f : 32f,
@@ -132,15 +132,25 @@ namespace ContextIsles.Runtime.Combat
             if (_timeScale != null) _timeScale.TriggerHitstop(0.08f, broke ? 0.095f : (result.IsGolden ? 0.075f : 0.045f));
             if (_cameraRig != null) _cameraRig.TriggerShake(result.IsGolden ? 0.24f : 0.14f, 0.16f);
 
-            if (result.IsGolden)
+            // Keep Golden timing reward and Gold Charge interrupt messaging strictly distinct so a late handoff
+            // after taking Gold Blast damage never misleads the player into thinking the Boss was interrupted.
+            if (result.IsGolden && result.InterruptedBoss)
             {
-                Banner($"黄金接力 · 重构截断！+{result.TokenAwarded} Token ({damage})");
-                // Never overwrite the BossDefeated victory bubble when the Golden Handoff is the killing blow.
+                Banner($"★ 黄金接力 · 完美打断金光！+{result.TokenAwarded} Token ({damage})");
                 if (!_boss.IsDefeated) _host.TryPublishDialogue(DialogueTrigger.GoldenHandoff);
+            }
+            else if (result.IsGolden)
+            {
+                Banner($"★ 黄金接力！+{result.TokenAwarded} Token ({damage})");
+                if (!_boss.IsDefeated) _host.TryPublishDialogue(DialogueTrigger.GoldenHandoff);
+            }
+            else if (result.InterruptedBoss)
+            {
+                Banner($"接力打断金光 · 过载破防！({damage})");
             }
             else
             {
-                Banner(result.InterruptedBoss ? $"接力截断打断金光！({damage})" : $"重构截断 ({damage})");
+                Banner($"重构引爆 ({damage})");
             }
 
             return damage;
@@ -149,7 +159,7 @@ namespace ContextIsles.Runtime.Combat
         private int LaunchHomingBarrage(HandoffResult result, EffortTier tier)
         {
             _host.LockMovementBriefly(0.14f);
-            int perMissile = CombatDamageCalculator.ComputeHomingMissileDamage(tier, _boss.IsBroken);
+            int perMissile = CombatDamageCalculator.ComputeHomingMissileDamage(tier, _boss.CurrentBreakKind);
             int consumedPayloadId = result.ConsumedPayloadId;
             int missileCount = result.MissileCount;
             Vector3 launchOrigin = _mover.transform.position + Vector3.up * 1.4f;

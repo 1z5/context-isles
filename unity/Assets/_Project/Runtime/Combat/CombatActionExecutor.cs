@@ -137,7 +137,7 @@ namespace ContextIsles.Runtime.Combat
             _host.TokenPool.GainFromNormalSwing(comboStep);
             if (!isClaude) _host.IncrementDeepSeekChainFocus();
 
-            int dmg = CombatDamageCalculator.ComputeNormalSwingDamage(characterId, comboStep, _boss.IsBroken);
+            int dmg = CombatDamageCalculator.ComputeNormalSwingDamage(characterId, comboStep, _boss.CurrentBreakKind);
             _host.ApplyBossDamage(dmg, CombatDamageCalculator.ComputeNormalSwingToughness(comboStep), false, DamagePopKind.Normal);
             _host.TriggerLocalHitstop(comboStep == 3 ? 0.042f : 0.020f);
 
@@ -174,7 +174,7 @@ namespace ContextIsles.Runtime.Combat
             _host.LockMovementBriefly(0.20f);
             if (_animator != null) _animator.PlaySkill();
 
-            int dmg = CombatDamageCalculator.ComputeBurstQDamage(_host.ActiveCharacterId, _boss.IsBroken);
+            int dmg = CombatDamageCalculator.ComputeBurstQDamage(_host.ActiveCharacterId, _boss.CurrentBreakKind);
             _host.ApplyBossDamage(dmg, 35f, false, DamagePopKind.BurstQ);
 
             Color burstColor = isClaude ? new Color(1.0f, 0.68f, 0.18f, 1f) : new Color(0.18f, 0.66f, 1.0f, 1f);
@@ -204,7 +204,7 @@ namespace ContextIsles.Runtime.Combat
                 return;
             }
 
-            int dmg = CombatDamageCalculator.ComputeNaturalOrbDetonationDamage(payload.EffortTier, focusStacks, _boss.IsBroken);
+            int dmg = CombatDamageCalculator.ComputeNaturalOrbDetonationDamage(payload.EffortTier, focusStacks, _boss.CurrentBreakKind);
             _host.ApplyBossDamage(dmg, 24f, false, DamagePopKind.NaturalDetonation, pos);
             Banner($"蓝鲸满蓄力自然核爆！({dmg})");
         }
@@ -256,9 +256,12 @@ namespace ContextIsles.Runtime.Combat
             _host.LockMovementBriefly(0.16f);
             if (_animator != null) _animator.PlaySkill();
 
-            int dashDmg = CombatDamageCalculator.ComputeClaudeSkillDashDamage(spec.Tier, _boss.IsBroken);
+            int dashDmg = CombatDamageCalculator.ComputeClaudeSkillDashDamage(spec.Tier, _boss.CurrentBreakKind);
             _host.ApplyBossDamage(dashDmg, 14f, false, DamagePopKind.Skill);
             CombatVfxPrimitives.SpawnSlashArc(_boss.transform.position + Vector3.up * 1.2f, _mover.transform.rotation, new Color(1.0f, 0.65f, 0.20f, 1f), 2.8f, 0.22f);
+
+            // Never attach a fresh TargetMark onto a Boss defeated by the dash strike itself.
+            if (!BossAlive) return true;
 
             var mark = new ContextPayload(_host.AllocatePayloadId(), PayloadType.TargetMark, CharacterIds.Claude, "claude_sonnet",
                 spec.Tier, spec.DurationSeconds, 0f, spec.InitialStacks,
@@ -276,7 +279,7 @@ namespace ContextIsles.Runtime.Combat
             int stacksBefore = activeMark.RecordedHits;
             if (activeMark.ApplyNormalHit(1) != MarkHitOutcome.MeleeFinisherTriggered) return;
 
-            int finDmg = CombatDamageCalculator.ComputeMarkMeleeFinisherDamage(stacksBefore, _boss.IsBroken);
+            int finDmg = CombatDamageCalculator.ComputeMarkMeleeFinisherDamage(stacksBefore, _boss.CurrentBreakKind);
             _host.ApplyBossDamage(finDmg, 20f, false, DamagePopKind.MeleeFinisher);
             CombatVfxPrimitives.SpawnExpandingRing(_boss.transform.position + Vector3.up, new Color(1.0f, 0.45f, 0.18f, 1f), 0.5f, 4.5f, 0.30f);
             _host.TriggerLocalHitstop(0.055f);

@@ -153,6 +153,7 @@ namespace ContextIsles.Runtime.Combat
             _attackLockRemaining = 0f;
             _movementLockRemaining = 0f;
             _burstQCooldownRemaining = 0f;
+            RestoreLocalAnimatorSpeed();
             _localAnimatorHitstopRemaining = 0f;
             _deepSeekChainFocusStacks = 0;
             _encounterElapsed = 0f;
@@ -183,11 +184,12 @@ namespace ContextIsles.Runtime.Combat
             if (frame.CursorRelockRequested && _cameraRig != null) _cameraRig.LockCursor();
             if (HandleMetaInput(frame)) return;
 
+            // Settle already-active payload expirations BEFORE processing same-frame R handoffs (docs/01 §五).
+            TickContextPayloads(dt);
             _executor.Tick(dt);
             if (frame.SkillReleased) ExecuteSkillE(frame.SkillTier);
 
             ProcessBufferedActions();
-            TickContextPayloads(dt);
             SyncBossMarkVisual();
             PublishUiState();
         }
@@ -267,7 +269,8 @@ namespace ContextIsles.Runtime.Combat
         {
             if (_boss == null) return false;
             if (damage > _maxSingleHit) _maxSingleHit = damage;
-            Vector3 pos = popPos ?? (_boss.transform.position + Vector3.up * 2.2f);
+            float jitterX = ((_nextPayloadId + damage) % 5 - 2) * 0.28f;
+            Vector3 pos = popPos ?? (_boss.transform.position + new Vector3(jitterX, 2.55f, 0f));
             if (_eventBus != null) _eventBus.PublishDamagePop(pos, damage, kind);
 
             bool prevSuppress = _suppressBreakDialogue;
@@ -375,6 +378,8 @@ namespace ContextIsles.Runtime.Combat
         {
             _input.CancelHold();
             _executor.CancelPendingStrike();
+            RestoreLocalAnimatorSpeed();
+            _localAnimatorHitstopRemaining = 0f;
             _attackLockRemaining = 0f;
             _movementLockRemaining = 0f;
         }

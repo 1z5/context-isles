@@ -124,43 +124,68 @@ namespace ContextIsles.Runtime.UI
 
         private void DrawBossBar()
         {
-            float barW = 760f;
+            float barW = 780f;
             float x = (1920f - barW) * 0.5f;
-            DrawBox(new Rect(x - 14f, 20f, barW + 28f, 108f), new Color(0.06f, 0.08f, 0.13f, 0.78f));
+            bool showAlertRow = _bossSnap.State == BossCombatState.RedSlamTelegraph
+                || _bossSnap.State == BossCombatState.GoldChargeTelegraph
+                || _bossSnap.State == BossCombatState.Broken
+                || _bossSnap.State == BossCombatState.Defeated;
+            float boxH = showAlertRow ? 132f : 92f;
+            DrawBox(new Rect(x - 14f, 18f, barW + 28f, boxH), new Color(0.06f, 0.08f, 0.13f, 0.82f));
 
-            string stateTag = GetBossStateLabel(_bossSnap.State, _bossSnap.StateRemainingSeconds);
-            GUI.Label(new Rect(x, 26f, barW, 30f),
-                $"死循环哨卫 · OOM 构造体   [金光 {_bossSnap.GoldTelegraphDurationSeconds:F1}s · F8切换]   {stateTag}",
-                _centerBoldStyle);
+            GUI.Label(new Rect(x, 22f, barW, 28f), "死循环哨卫 · OOM 构造体", _centerBoldStyle);
 
             float hpFrac = _bossSnap.MaxHp > 0 ? (float)_bossSnap.CurrentHp / _bossSnap.MaxHp : 0f;
-            DrawBar(new Rect(x, 60f, barW, 24f), hpFrac, new Color(0.88f, 0.24f, 0.30f, 1f));
-            GUI.Label(new Rect(x, 58f, barW, 26f), $"{_bossSnap.CurrentHp} / {_bossSnap.MaxHp}", _centerBoldStyle);
+            DrawBar(new Rect(x, 54f, barW, 24f), hpFrac, new Color(0.88f, 0.24f, 0.30f, 1f));
+            GUI.Label(new Rect(x, 52f, barW, 26f), $"{_bossSnap.CurrentHp} / {_bossSnap.MaxHp}", _centerBoldStyle);
 
             float toughFrac = _bossSnap.MaxToughness > 0.01f ? _bossSnap.CurrentToughness / _bossSnap.MaxToughness : 0f;
-            Color toughCol = _bossSnap.State == BossCombatState.Broken ? new Color(0.28f, 0.80f, 1f, 1f) : new Color(0.95f, 0.78f, 0.22f, 1f);
-            DrawBar(new Rect(x, 90f, barW, 12f), _bossSnap.State == BossCombatState.Broken ? (1f - _bossSnap.StateProgress) : toughFrac, toughCol);
+            Color toughCol = _bossSnap.State == BossCombatState.Broken
+                ? (_bossSnap.BreakKind == BossBreakKind.OverloadBreak ? new Color(0.24f, 0.88f, 1f, 1f) : new Color(0.28f, 0.66f, 0.74f, 1f))
+                : new Color(0.95f, 0.78f, 0.22f, 1f);
+            DrawBar(new Rect(x, 84f, barW, 12f), _bossSnap.State == BossCombatState.Broken ? (1f - _bossSnap.StateProgress) : toughFrac, toughCol);
+
+            if (showAlertRow)
+            {
+                bool hasOrb = _eligiblePayload != null && _eligiblePayload.IsActive && _eligiblePayload.Type == PayloadType.ChargeOrb;
+                Color alertBg = GetBossAlertColor(_bossSnap.State, _bossSnap.BreakKind, hasOrb);
+                Rect alertRect = new Rect(x, 102f, barW, 34f);
+                DrawBox(alertRect, alertBg);
+                GUI.Label(alertRect, GetBossActionPrompt(_bossSnap, hasOrb), _centerBoldStyle);
+            }
+
+            // Compact top-right mode badge keeps F8 out of the Boss title line.
+            string goldMode = _bossSnap.GoldTelegraphDurationSeconds > 2.65f ? "2.8s 默认" : "2.5s 挑战";
+            DrawBox(new Rect(1676f, 18f, 222f, 34f), new Color(0.06f, 0.08f, 0.13f, 0.76f));
+            GUI.Label(new Rect(1676f, 20f, 222f, 30f), $"[F8] 金光: {goldMode}", _centerBoldStyle);
         }
 
         private void DrawBottomCombatCluster()
         {
             float w = 720f;
             float x = (1920f - w) * 0.5f;
-            float y = 900f;
-            DrawBox(new Rect(x - 16f, y - 12f, w + 32f, 162f), new Color(0.06f, 0.08f, 0.13f, 0.82f));
+            float y = 928f;
+            DrawBox(new Rect(x - 16f, y - 12f, w + 32f, 134f), new Color(0.06f, 0.08f, 0.13f, 0.84f));
 
             // 1. Active ContextPayload bar (maturity + golden window 65%-90% highlight).
-            Rect ctxRect = new Rect(x, y, w, 30f);
+            Rect ctxRect = new Rect(x, y, w, 32f);
             if (_eligiblePayload != null && _eligiblePayload.IsActive)
             {
                 if (_eligiblePayload.Type == PayloadType.ChargeOrb)
                 {
                     bool golden = _eligiblePayload.IsInGoldenWindow();
+                    if (golden)
+                    {
+                        float pulse = 0.65f + 0.35f * Mathf.Sin(Time.unscaledTime * 16f);
+                        DrawBox(new Rect(ctxRect.x - 4f, ctxRect.y - 4f, ctxRect.width + 8f, ctxRect.height + 8f),
+                            new Color(1.0f, 0.88f, 0.20f, pulse));
+                    }
+
                     DrawBar(ctxRect, _eligiblePayload.Maturity, golden ? new Color(1.0f, 0.84f, 0.18f, 1f) : new Color(0.22f, 0.68f, 1.0f, 1f));
-                    DrawBox(new Rect(ctxRect.x + ctxRect.width * 0.65f, ctxRect.y, ctxRect.width * 0.25f, 4f), new Color(1f, 0.92f, 0.25f, 1f));
+                    DrawBox(new Rect(ctxRect.x + ctxRect.width * 0.65f, ctxRect.y, ctxRect.width * 0.25f, 4f), new Color(1f, 0.96f, 0.35f, 1f));
                     string msg = golden
-                        ? $"★ 黄金窗口 ({_eligiblePayload.Maturity * 100f:F0}%) — 立刻按 [R] 截断 +10 Token!"
-                        : $"DeepSeek [{_eligiblePayload.EffortTier}] 蓄力核 {_eligiblePayload.Maturity * 100f:F0}% — [R] 改写截断";
+                        ? $"★ 黄金窗 ({_eligiblePayload.Maturity * 100f:F0}%) — 立刻按 [R] (+10 Token)"
+                        : $"DeepSeek [{_eligiblePayload.EffortTier}] 水核 {_eligiblePayload.Maturity * 100f:F0}% — [R] 瞬移引爆";
                     GUI.Label(ctxRect, msg, _centerBoldStyle);
                 }
                 else if (_eligiblePayload.Type == PayloadType.TargetMark)
@@ -168,8 +193,8 @@ namespace ContextIsles.Runtime.UI
                     float frac = _eligiblePayload.MaxRecordedHits > 0 ? (float)_eligiblePayload.RecordedHits / _eligiblePayload.MaxRecordedHits : 0f;
                     DrawBar(ctxRect, frac, new Color(1.0f, 0.56f, 0.20f, 1f));
                     string msg = _eligiblePayload.RecordedHits >= _eligiblePayload.MaxRecordedHits
-                        ? $"★ Claude 标记满层 ({_eligiblePayload.RecordedHits}/{_eligiblePayload.MaxRecordedHits}) — 下刀近战终结 或 [R] 6发追踪导弹!"
-                        : $"Claude 断点标记 ({_eligiblePayload.RecordedHits}/{_eligiblePayload.MaxRecordedHits}) — 普攻叠层 或 [R] 追踪弹幕";
+                        ? $"★ 断点满层 ({_eligiblePayload.RecordedHits}/{_eligiblePayload.MaxRecordedHits}) — 下刀近战终结 或 [R] 追踪弹幕"
+                        : $"Claude 断点标记 ({_eligiblePayload.RecordedHits}/{_eligiblePayload.MaxRecordedHits}) — 普攻叠层 或 [R] 追踪";
                     GUI.Label(ctxRect, msg, _centerBoldStyle);
                 }
                 else
@@ -180,10 +205,10 @@ namespace ContextIsles.Runtime.UI
             }
             else
             {
-                DrawBox(ctxRect, new Color(0.16f, 0.19f, 0.25f, 0.7f));
+                DrawBox(ctxRect, new Color(0.16f, 0.19f, 0.25f, 0.75f));
                 string holdHint = _encounter.IsHoldingSkillE
-                    ? $"长按 E 思考强度预览: [{_encounter.PreviewHoldEffortTier}]（松手释放 / 闪避取消）"
-                    : "无活跃上下文载体 — 按 [E] 释放技能生成（[R] 暗置）";
+                    ? $"长按 E 思考强度: [{_encounter.PreviewHoldEffortTier}]（松手释放 / 闪避取消）"
+                    : "无活跃载体 — 按 [E] 铺水核/标记（[R] 待命）";
                 GUI.Label(ctxRect, holdHint, _centerBoldStyle);
             }
 
@@ -197,43 +222,37 @@ namespace ContextIsles.Runtime.UI
             GUI.Label(tokRect, $"共享 Token: {_tokenCurrent} / {_tokenMax}{qStatus}", _centerBoldStyle);
 
             // 3. Player HP & Active Party Badges.
-            Rect hpRect = new Rect(x, y + 80f, 360f, 22f);
+            Rect hpRect = new Rect(x, y + 80f, 360f, 26f);
             DrawBar(hpRect, (float)_encounter.PlayerHp / Mathf.Max(1, _encounter.PlayerMaxHp), new Color(0.32f, 0.84f, 0.44f, 1f));
-            GUI.Label(hpRect, $"HP {_encounter.PlayerHp}/{_encounter.PlayerMaxHp}", _smallStyle);
+            GUI.Label(new Rect(hpRect.x + 8f, hpRect.y + 1f, hpRect.width - 16f, 24f), $"HP {_encounter.PlayerHp} / {_encounter.PlayerMaxHp}", _smallStyle);
 
             bool isDeep = _encounter.ActiveCharacterId == CharacterIds.DeepSeek;
-            DrawBox(new Rect(x + 380f, y + 76f, 165f, 32f), isDeep ? new Color(0.18f, 0.54f, 0.96f, 0.95f) : new Color(0.16f, 0.20f, 0.28f, 0.8f));
-            GUI.Label(new Rect(x + 380f, y + 78f, 165f, 28f), $"[1] 蓝鲸娘 ({_encounter.DeepSeekChainFocusStacks}/3)", _centerBoldStyle);
+            DrawBox(new Rect(x + 380f, y + 78f, 165f, 32f), isDeep ? new Color(0.18f, 0.54f, 0.96f, 0.95f) : new Color(0.16f, 0.20f, 0.28f, 0.8f));
+            GUI.Label(new Rect(x + 380f, y + 80f, 165f, 28f), $"[1] 蓝鲸娘 ({_encounter.DeepSeekChainFocusStacks}/3)", _centerBoldStyle);
 
-            DrawBox(new Rect(x + 555f, y + 76f, 165f, 32f), !isDeep ? new Color(0.95f, 0.50f, 0.20f, 0.95f) : new Color(0.16f, 0.20f, 0.28f, 0.8f));
-            GUI.Label(new Rect(x + 555f, y + 78f, 165f, 28f), "[2] Claude", _centerBoldStyle);
-
-            GUI.Label(new Rect(x, y + 114f, w, 28f),
-                "标准循环：极限闪避(+25) → DeepSeek 长按E[Med](-25) → 黄金窗按R(+10)破防 → 按Q(-60)",
-                _smallStyle);
+            DrawBox(new Rect(x + 555f, y + 78f, 165f, 32f), !isDeep ? new Color(0.95f, 0.50f, 0.20f, 0.95f) : new Color(0.16f, 0.20f, 0.28f, 0.8f));
+            GUI.Label(new Rect(x + 555f, y + 80f, 165f, 28f), "[2] Claude", _centerBoldStyle);
         }
 
         private void DrawKeybindLegend()
         {
-            DrawBox(new Rect(24f, 24f, 330f, 250f), new Color(0.06f, 0.08f, 0.13f, 0.72f));
-            GUI.Label(new Rect(38f, 34f, 310f, 232f),
+            DrawBox(new Rect(20f, 18f, 336f, 198f), new Color(0.06f, 0.08f, 0.13f, 0.72f));
+            GUI.Label(new Rect(34f, 26f, 312f, 184f),
                 "M1 战斗键位\n" +
-                "WASD: 移动   Space: 跳跃\n" +
-                "左键: 3段普攻 (+5/+5/+10)\n" +
-                "右键 / Shift: 闪避 (极限+25)\n" +
-                "E 点按/长按: Low(-15)/Med(-25)\n" +
-                "R: 零死锁上下文接力\n" +
-                "Q: 爆发终结技 (-60)\n" +
-                "1/2: 切人   Tab: 锁定Boss\n" +
-                "Esc/Alt: 放/锁鼠标(左键回锁)  F5: 重置  F6: 切场景",
+                "WASD 移动 · Space 跳\n" +
+                "左键 普攻 · 右键/Shift 闪避\n" +
+                "E 点/长按蓄力 · R 接力 · Q 大招\n" +
+                "1/2 切人 · Tab 锁敌\n" +
+                "Esc/Alt 放/锁鼠 (左键回锁)\n" +
+                "F5 重开 · F6 切场 · F9 震屏",
                 _smallStyle);
         }
 
         private void DrawBanner()
         {
             if (_bannerRemaining <= 0f || string.IsNullOrEmpty(_bannerText)) return;
-            DrawBox(new Rect(560f, 140f, 800f, 40f), new Color(0.08f, 0.11f, 0.18f, 0.85f));
-            GUI.Label(new Rect(560f, 144f, 800f, 34f), _bannerText, _centerBoldStyle);
+            DrawBox(new Rect(560f, 160f, 800f, 38f), new Color(0.08f, 0.11f, 0.18f, 0.88f));
+            GUI.Label(new Rect(560f, 162f, 800f, 34f), _bannerText, _centerBoldStyle);
         }
 
         private void DrawDialogueBubble()
@@ -293,15 +312,38 @@ namespace ContextIsles.Runtime.UI
             _damageStyle = new GUIStyle(_labelStyle) { alignment = TextAnchor.MiddleCenter, fontSize = 30 };
         }
 
-        private static string GetBossStateLabel(BossCombatState state, float rem)
+        private static string GetBossActionPrompt(in BossTelemetrySnapshot snap, bool hasOrb)
+        {
+            switch (snap.State)
+            {
+                case BossCombatState.RedSlamTelegraph:
+                    return $"红光重击 {snap.StateRemainingSeconds:F1}s — [右键/Shift] 极限闪避 (+25 Token) 或跑出红圈";
+                case BossCombatState.GoldChargeTelegraph:
+                    return hasOrb
+                        ? $"★ 金光蓄力 {snap.StateRemainingSeconds:F1}s — 已有水核：立刻按 [R] 打断进 5s 过载破防！"
+                        : $"★ 金光蓄力 {snap.StateRemainingSeconds:F1}s — 点 [E] 铺水核再 [R] 打断，或躲柱后掩体";
+                case BossCombatState.Broken:
+                    return snap.BreakKind == BossBreakKind.OverloadBreak
+                        ? $"★ 过载破防 {snap.StateRemainingSeconds:F1}s (1.55x 易伤) — 倾泻 [Q] 或满蓄力水核！"
+                        : $"失衡破韧 {snap.StateRemainingSeconds:F1}s (1.25x 易伤)";
+                case BossCombatState.Defeated:
+                    return "已击败 — 按 [F5] 立即重开";
+                default:
+                    return string.Empty;
+            }
+        }
+
+        private static Color GetBossAlertColor(BossCombatState state, BossBreakKind breakKind, bool hasOrb)
         {
             switch (state)
             {
-                case BossCombatState.RedSlamTelegraph: return $"[红光重击 {rem:F1}s!]";
-                case BossCombatState.GoldChargeTelegraph: return $"[★ 金光蓄力 {rem:F1}s — 按R截断或躲掩体!]";
-                case BossCombatState.Broken: return $"[破防瘫痪 {rem:F1}s · 1.5x伤害!]";
-                case BossCombatState.Defeated: return "[已击败 · 按F5重开]";
-                default: return string.Empty;
+                case BossCombatState.RedSlamTelegraph: return new Color(0.68f, 0.14f, 0.18f, 0.88f);
+                case BossCombatState.GoldChargeTelegraph:
+                    return hasOrb ? new Color(0.76f, 0.56f, 0.08f, 0.94f) : new Color(0.54f, 0.40f, 0.08f, 0.88f);
+                case BossCombatState.Broken:
+                    return breakKind == BossBreakKind.OverloadBreak ? new Color(0.10f, 0.48f, 0.68f, 0.90f) : new Color(0.14f, 0.34f, 0.44f, 0.84f);
+                default:
+                    return new Color(0.18f, 0.22f, 0.28f, 0.84f);
             }
         }
 

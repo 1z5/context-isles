@@ -21,6 +21,19 @@ namespace ContextIsles.Runtime.Combat
             return mat;
         }
 
+        public static Material CreateUrpTransparentMaterial(Color color)
+        {
+            Material mat = CreateUrpColorMaterial(color);
+            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
+            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 0f);
+            if (mat.HasProperty("_SrcBlend")) mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (mat.HasProperty("_DstBlend")) mat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            if (mat.HasProperty("_ZWrite")) mat.SetFloat("_ZWrite", 0f);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            return mat;
+        }
+
         public static void SpawnExpandingRing(Vector3 pos, Color color, float startScale, float endScale, float duration)
         {
             GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);

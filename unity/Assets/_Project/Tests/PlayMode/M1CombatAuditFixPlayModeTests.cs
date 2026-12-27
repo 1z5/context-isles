@@ -217,8 +217,9 @@ namespace ContextIsles.Tests.PlayMode
             SetKeys(Key.E);
             yield return null;
             float start = Time.unscaledTime;
-            int guard = 0;
-            while (Time.unscaledTime - start < 0.55f && guard++ < 2000) yield return null;
+            double deadline = Time.realtimeSinceStartupAsDouble + 5.0;
+            while (Time.unscaledTime - start < 0.55f && Time.realtimeSinceStartupAsDouble < deadline) yield return null;
+            Assert.That(Time.unscaledTime - start, Is.GreaterThanOrEqualTo(0.55f), "Unscaled clock stalled while holding E.");
             Assert.That(_encounter.IsHoldingSkillE, Is.True);
 
             // Switch to Claude while still holding E, then release E.

@@ -99,7 +99,8 @@ namespace ContextIsles.Tests.PlayMode
             Assert.That(handoff.ExecutorId, Is.EqualTo("claude"));
             Assert.That(handoff.IsGolden, Is.True);
             Assert.That(handoff.InterruptedBoss, Is.True);
-            Assert.That(_boss.IsBroken, Is.True, "RefactorDetonate must interrupt Gold Telegraph into 5.0s Break.");
+            Assert.That(_boss.IsBroken, Is.True, "RefactorDetonate must interrupt Gold Telegraph into 5.0s OverloadBreak.");
+            Assert.That(_boss.CurrentBreakKind, Is.EqualTo(BossBreakKind.OverloadBreak));
             Assert.That(_encounter.ActiveCharacterId, Is.EqualTo("claude"));
             Assert.That(_encounter.TokenPool.Current, Is.EqualTo(60), "50 + 25 - 25 + 10 = 60 Token.");
             Assert.That(_boss.CurrentHp, Is.LessThan(hpBeforeR));
@@ -199,12 +200,13 @@ namespace ContextIsles.Tests.PlayMode
 
             // Move beside Boss and break toughness purely with normal attacks (zero R handoff).
             PlacePlayer(bossPos - Vector3.forward * 2.4f);
-            for (int i = 0; i < 20 && !_boss.IsBroken; i++)
+            for (int i = 0; i < 32 && !_boss.IsBroken; i++)
             {
                 yield return PerformNormalAttackAndWaitForStrike();
             }
 
             Assert.That(_boss.IsBroken, Is.True, "Boss must remain breakable via regular toughness depletion without R handoff.");
+            Assert.That(_boss.CurrentBreakKind, Is.EqualTo(BossBreakKind.Stagger), "Regular toughness depletion grants Stagger, distinct from Gold OverloadBreak.");
         }
     }
 }

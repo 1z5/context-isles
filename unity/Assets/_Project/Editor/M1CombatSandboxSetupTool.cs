@@ -77,6 +77,8 @@ namespace ContextIsles.Editor
             TimeScaleManager timeScale = systems.AddComponent<TimeScaleManager>();
             CombatEventBus eventBus = systems.AddComponent<CombatEventBus>();
             systems.AddComponent<DevSceneHotSwap>();
+            CombatAudioCuePlayer audioCues = systems.AddComponent<CombatAudioCuePlayer>();
+            audioCues.ConfigureForEditor(eventBus);
 
             // Player root (public SOs only; local VRM overrides resolve automatically in Editor / LocalDev).
             GameObject player = new GameObject("PlayerRoot");
@@ -136,7 +138,7 @@ namespace ContextIsles.Editor
         private static BossHallucinationController CreateBossObject(CombatEventBus eventBus, Transform playerTransform, Material pipMat)
         {
             GameObject bossGo = new GameObject("Boss_OOMConstruct");
-            bossGo.transform.position = new Vector3(0f, 0f, 8.5f);
+            bossGo.transform.position = new Vector3(0f, 0f, 5.5f);
 
             GameObject core = GameObject.CreatePrimitive(PrimitiveType.Cube);
             core.name = "BossCore";

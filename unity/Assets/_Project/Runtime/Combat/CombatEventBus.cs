@@ -29,6 +29,7 @@ namespace ContextIsles.Runtime.Combat
     public struct BossTelemetrySnapshot
     {
         public BossCombatState State;
+        public BossBreakKind BreakKind;
         public float StateProgress;
         public float StateRemainingSeconds;
         public int CurrentHp;
