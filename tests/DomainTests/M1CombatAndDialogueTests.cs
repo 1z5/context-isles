@@ -141,5 +141,21 @@ namespace ContextIsles.Domain.Tests
             Assert.That(dodgeOnDeepSeek, Is.Not.Null);
             Assert.That(dodgeOnDeepSeek.SpeakerId, Is.EqualTo(CharacterIds.DeepSeek));
         }
+
+        [Test]
+        public void TwoTierBreak_OverloadBreakOutScalesStaggerAndDefaultGoldWindowIs2800ms()
+        {
+            int baseQ = CombatDamageCalculator.ComputeBurstQDamage(CharacterIds.Claude, BossBreakKind.None);
+            int staggerQ = CombatDamageCalculator.ComputeBurstQDamage(CharacterIds.Claude, BossBreakKind.Stagger);
+            int overloadQ = CombatDamageCalculator.ComputeBurstQDamage(CharacterIds.Claude, BossBreakKind.OverloadBreak);
+
+            Assert.That(staggerQ, Is.EqualTo(550));
+            Assert.That(overloadQ, Is.EqualTo(682));
+            Assert.That(overloadQ, Is.GreaterThan(staggerQ));
+            Assert.That(staggerQ, Is.GreaterThan(baseQ));
+
+            Assert.That(CombatBalanceDefaults.BossGoldTelegraphDefaultSeconds, Is.EqualTo(2.8f).Within(0.001f));
+            Assert.That(CombatBalanceDefaults.BossStaggerBreakDurationSeconds, Is.LessThan(CombatBalanceDefaults.BossOverloadBreakDurationSeconds));
+        }
     }
 }

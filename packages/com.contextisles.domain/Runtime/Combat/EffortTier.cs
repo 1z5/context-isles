@@ -71,7 +71,11 @@ namespace ContextIsles.Domain.Combat
         public const float GoldenWindowMax = 0.90f;
         public const float BossGoldTelegraphBaselineSeconds = 2.5f;
         public const float BossGoldTelegraphAltSeconds = 2.8f;
-        public const float BossBreakDurationSeconds = 5.0f;
+        public const float BossGoldTelegraphDefaultSeconds = 2.8f;
+        public const float BossGoldTelegraphChallengeSeconds = 2.5f;
+        public const float BossStaggerBreakDurationSeconds = 2.5f;
+        public const float BossOverloadBreakDurationSeconds = 5.0f;
+        public const float BossBreakDurationSeconds = BossOverloadBreakDurationSeconds;
 
         public const int DefaultMarkMaxStacks = 6;
 

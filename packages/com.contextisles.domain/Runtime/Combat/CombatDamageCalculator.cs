@@ -20,20 +20,39 @@ namespace ContextIsles.Domain.Combat
         public float DurationSeconds { get; }
     }
 
+    public enum BossBreakKind
+    {
+        None = 0,
+        Stagger = 1,
+        OverloadBreak = 2
+    }
+
     /// <summary>
-    /// Pure M1 damage, toughness, and effort-tier scaling rules aligned with docs/01 v1.4.
-    /// Explicitly separates Low (emergency interrupt) vs Medium (primary golden burst) vs
-    /// Natural Full Charge (highest single-hit ceiling) to preserve real tactical trade-offs.
+    /// Pure M1 damage, toughness, and effort-tier scaling rules aligned with docs/01 v1.7.
+    /// Differentiates regular toughness Stagger (2.5s / 1.25x) from Gold Charge OverloadBreak (5.0s / 1.55x),
+    /// and separates Low (emergency interrupt) vs Medium (primary golden burst) vs Natural Full Charge.
     /// </summary>
     public static class CombatDamageCalculator
     {
-        public const float BossBreakMultiplier = 1.5f;
+        public const float StaggerBreakMultiplier = 1.25f;
+        public const float OverloadBreakMultiplier = 1.55f;
+        public const float BossBreakMultiplier = OverloadBreakMultiplier;
         public const int MaxChainFocusStacks = 3;
         public const float ChainFocusBonusPerStack = 0.15f; // up to +45% on natural orb detonation
 
         public static readonly ClaudeMarkSpec ClaudeLow = new ClaudeMarkSpec(EffortTier.Low, 0.0f, 15, 1, 6.0f);
         public static readonly ClaudeMarkSpec ClaudeMedium = new ClaudeMarkSpec(EffortTier.Medium, 0.45f, 25, 2, 6.0f);
         public static readonly ClaudeMarkSpec ClaudeHigh = new ClaudeMarkSpec(EffortTier.High, 1.0f, 40, 3, 8.0f);
+
+        public static float GetBreakMultiplier(BossBreakKind breakKind)
+        {
+            switch (breakKind)
+            {
+                case BossBreakKind.Stagger: return StaggerBreakMultiplier;
+                case BossBreakKind.OverloadBreak: return OverloadBreakMultiplier;
+                default: return 1.0f;
+            }
+        }
 
         public static ClaudeMarkSpec GetClaudeMarkSpec(EffortTier tier)
         {
@@ -52,6 +71,9 @@ namespace ContextIsles.Domain.Combat
         }
 
         public static int ComputeNormalSwingDamage(string characterId, int swingIndex, bool isBossBroken)
+            => ComputeNormalSwingDamage(characterId, swingIndex, isBossBroken ? BossBreakKind.OverloadBreak : BossBreakKind.None);
+
+        public static int ComputeNormalSwingDamage(string characterId, int swingIndex, BossBreakKind breakKind)
         {
             float baseDmg;
             bool isClaude = string.Equals(characterId, CharacterIds.Claude, StringComparison.Ordinal);
@@ -70,7 +92,7 @@ namespace ContextIsles.Domain.Combat
                     throw new ArgumentOutOfRangeException(nameof(swingIndex), swingIndex, "Swing index must be 1, 2, or 3.");
             }
 
-            return ApplyBreakMultiplier(baseDmg, isBossBroken);
+            return ApplyBreakMultiplier(baseDmg, breakKind);
         }
 
         public static float ComputeNormalSwingToughness(int swingIndex)
@@ -85,6 +107,9 @@ namespace ContextIsles.Domain.Combat
         }
 
         public static int ComputeClaudeSkillDashDamage(EffortTier tier, bool isBossBroken)
+            => ComputeClaudeSkillDashDamage(tier, isBossBroken ? BossBreakKind.OverloadBreak : BossBreakKind.None);
+
+        public static int ComputeClaudeSkillDashDamage(EffortTier tier, BossBreakKind breakKind)
         {
             float baseDmg;
             switch (tier)
@@ -96,10 +121,13 @@ namespace ContextIsles.Domain.Combat
                 default: baseDmg = 65f; break;
             }
 
-            return ApplyBreakMultiplier(baseDmg, isBossBroken);
+            return ApplyBreakMultiplier(baseDmg, breakKind);
         }
 
         public static int ComputeNaturalOrbDetonationDamage(EffortTier tier, int chainFocusStacks, bool isBossBroken)
+            => ComputeNaturalOrbDetonationDamage(tier, chainFocusStacks, isBossBroken ? BossBreakKind.OverloadBreak : BossBreakKind.None);
+
+        public static int ComputeNaturalOrbDetonationDamage(EffortTier tier, int chainFocusStacks, BossBreakKind breakKind)
         {
             float baseDmg;
             switch (tier)
@@ -113,10 +141,13 @@ namespace ContextIsles.Domain.Combat
 
             int clampedStacks = Math.Max(0, Math.Min(MaxChainFocusStacks, chainFocusStacks));
             float focusMult = 1f + clampedStacks * ChainFocusBonusPerStack;
-            return ApplyBreakMultiplier(baseDmg * focusMult, isBossBroken);
+            return ApplyBreakMultiplier(baseDmg * focusMult, breakKind);
         }
 
         public static int ComputeRefactorDetonateDamage(EffortTier tier, float maturity, bool isGolden, bool isBossBroken)
+            => ComputeRefactorDetonateDamage(tier, maturity, isGolden, isBossBroken ? BossBreakKind.OverloadBreak : BossBreakKind.None);
+
+        public static int ComputeRefactorDetonateDamage(EffortTier tier, float maturity, bool isGolden, BossBreakKind breakKind)
         {
             float clampedMat = Math.Max(0f, Math.Min(1f, maturity));
             float baseDmg;
@@ -148,18 +179,24 @@ namespace ContextIsles.Domain.Combat
             }
 
             float total = baseDmg + (isGolden ? goldenBonus : 0f);
-            return ApplyBreakMultiplier(total, isBossBroken);
+            return ApplyBreakMultiplier(total, breakKind);
         }
 
         public static int ComputeMarkMeleeFinisherDamage(int stacks, bool isBossBroken)
+            => ComputeMarkMeleeFinisherDamage(stacks, isBossBroken ? BossBreakKind.OverloadBreak : BossBreakKind.None);
+
+        public static int ComputeMarkMeleeFinisherDamage(int stacks, BossBreakKind breakKind)
         {
             int clamped = Math.Max(1, stacks);
             // True-damage melee finisher rewards staying on Claude for the (N+1)th hit.
             float baseDmg = 95f + clamped * 36f;
-            return ApplyBreakMultiplier(baseDmg, isBossBroken);
+            return ApplyBreakMultiplier(baseDmg, breakKind);
         }
 
         public static int ComputeHomingMissileDamage(EffortTier tier, bool isBossBroken)
+            => ComputeHomingMissileDamage(tier, isBossBroken ? BossBreakKind.OverloadBreak : BossBreakKind.None);
+
+        public static int ComputeHomingMissileDamage(EffortTier tier, BossBreakKind breakKind)
         {
             float perMissile;
             switch (tier)
@@ -171,7 +208,7 @@ namespace ContextIsles.Domain.Combat
                 default: perMissile = 46f; break;
             }
 
-            return ApplyBreakMultiplier(perMissile, isBossBroken);
+            return ApplyBreakMultiplier(perMissile, breakKind);
         }
 
         /// <summary>
@@ -185,14 +222,17 @@ namespace ContextIsles.Domain.Combat
         }
 
         public static int ComputeBurstQDamage(string characterId, bool isBossBroken)
+            => ComputeBurstQDamage(characterId, isBossBroken ? BossBreakKind.OverloadBreak : BossBreakKind.None);
+
+        public static int ComputeBurstQDamage(string characterId, BossBreakKind breakKind)
         {
             float baseDmg = string.Equals(characterId, CharacterIds.Claude, StringComparison.Ordinal) ? 440f : 420f;
-            return ApplyBreakMultiplier(baseDmg, isBossBroken);
+            return ApplyBreakMultiplier(baseDmg, breakKind);
         }
 
-        private static int ApplyBreakMultiplier(float rawDamage, bool isBossBroken)
+        private static int ApplyBreakMultiplier(float rawDamage, BossBreakKind breakKind)
         {
-            float scaled = isBossBroken ? rawDamage * BossBreakMultiplier : rawDamage;
+            float scaled = rawDamage * GetBreakMultiplier(breakKind);
             return (int)Math.Round(scaled, MidpointRounding.AwayFromZero);
         }
     }
