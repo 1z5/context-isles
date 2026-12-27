@@ -1,4 +1,4 @@
-# 05 · 质量门禁驱动路线图（M0–M5 · v2.4 · 2026-12-27 修订）
+# 05 · 质量门禁驱动路线图（M0–M5 · v2.5 · 2026-12-27 修订）
 
 > 本项目不设死板周数截止线，采用 **「质量门禁驱动 + 慢工出细活 + 人机结对教学」** 推进。只保留一条专业防返工纪律：**M0–M2 先用灰盒/占位验证玩法与手感，M3–M5 再放开手脚死磕精品美术与演出。**
 
@@ -53,6 +53,8 @@
 
 - [x] 纯 C# 领域层扩展 `CombatDamageCalculator`（防 `Low → R → Q` 退化伤害阶梯）与 `IDialogueProvider` / `LocalPresetDialogueProvider`（`dotnet test` **41/41**）
 - [x] 搭建 `CombatEventBus`、`CombatInputBuffer`（150ms 非缩放输入缓冲）、`CombatEncounterController` / `CombatActionExecutor` / `CombatOrbVisualTracker`、`BossHallucinationController`（红光重击 / 2.5s & 2.8s `F8` 对照金光蓄力 / 瞬移拉远 / 常规削韧破防）与中文 `CombatHudController`
-- [x] 解绑左键普攻（改 `Alt` 锁/放鼠标、`Tab`/中键锁定 Boss、`F9` 震屏开关），生成公开场景 `CombatSandbox.unity`（含双掩体柱）并支持 `F6` 与 `M0Playground` 热切换
+- [x] 解绑左键普攻（战斗场进场自动锁鼠标、`Alt` 锁/放、`Tab` 锁定 Boss、中键保留自由视角、`F9` 震屏开关），生成公开场景 `CombatSandbox.unity`（含双掩体柱）并支持 `F6` 与 `M0Playground` 热切换
 - [x] 跑通 **EditMode（10/10）**、**PlayMode（13/13，含 4 项 M1 战斗闭环测试）**、公开包（`RestrictedAssets=0`、`Warnings=3`）与直进战斗场的 **`ContextIslesCombatDemo.app`**
+- [x] **M1 评审修复**：Claude E/Q 射程（8m/9m）与水核爆炸半径（4m）判定；Boss 瞬移改为相对玩家拉远；金光预警圈与真实伤害半径（13m）一致；DeepSeek Q 的领域推迟到 M2（不再抢占水核接力资格）；长按 E 改用真实时间并对齐领域层门槛（0.45s/1.0s）；F5 硬重置 Token；拆分战斗编排器（输入/受击/接力），掩体改为 `CombatCover` 组件，`dotnet test` **42/42**、EditMode **10/10**、PlayMode **23/23**
+- [x] **战斗动作**：接入 Mixamo 三段近战（Claude）与单手/双手施法（DeepSeek），按手部峰值速度自动定位出招帧，出招在按键后约 0.11–0.18s 命中，移动可取消收招
 - [ ] **待你亲手实机试玩验收**：体验 `2.5s` vs `2.8s`（按 `F8`）金光窗口、检验是否退化为只用 `Low → R → Q`，以及提出动作/手感微调意见后再扩展 M1 二阶段或进 M2！
