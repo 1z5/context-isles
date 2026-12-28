@@ -59,8 +59,8 @@ namespace ContextIsles.Runtime.Cinematics
                 dir.y = 0f;
                 Vector3 forward = dir.sqrMagnitude > 0.05f ? dir.normalized : Vector3.forward;
 
-                _startPos = casterPos - forward * 1.4f + Vector3.up * 0.8f;
-                _apexPos = Vector3.Lerp(casterPos, targetPos, 0.42f) + Vector3.up * 4.8f;
+                _startPos = casterPos - forward * 1.4f + Vector3.up * 1.8f;
+                _apexPos = Vector3.Lerp(casterPos, targetPos, 0.42f) + Vector3.up * 5.8f;
                 _crashPos = targetPos + Vector3.up * 0.4f;
 
                 Material bodyMat = CreateHdrMat(new Color(0.14f, 0.72f, 1.55f, 0.82f), transparent: true);

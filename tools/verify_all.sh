@@ -23,6 +23,11 @@ done
 
 mkdir -p "$ROOT/assets_staging"
 
+CONNECT_WAS_CLEAN=0
+if git -C "$ROOT" diff --quiet -- unity/ProjectSettings/UnityConnectSettings.asset 2>/dev/null; then
+  CONNECT_WAS_CLEAN=1
+fi
+
 echo "=== [1/5] Repository Isolation & Pure C# Domain Gate ==="
 cd "$ROOT"
 if git ls-files | grep -qE "AssetsRestricted|assets_staging"; then
@@ -93,8 +98,21 @@ if [ "$MODE" = "metal" ]; then
     -logFile "$ROOT/assets_staging/verify-metal-$TS.log"
   cat "$OUT_JSON"
   ls -la "$SHOTS_DIR"
+  python3 - "$OUT_JSON" <<'PY'
+import json, sys
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert float(data.get("avgFps", 0)) > 0, "avgFps must be > 0"
+assert 0 < float(data.get("p95FrameMs", 999)) <= 16.7, f"p95FrameMs exceeded 16.7ms: {data.get('p95FrameMs')}"
+assert float(data.get("onePercentLowFps", 0)) >= 50.0, f"onePercentLowFps < 50: {data.get('onePercentLowFps')}"
+assert int(data.get("fallResetCount", -1)) == 0, f"Unexpected fall resets: {data.get('fallResetCount')}"
+assert int(data.get("errorShaderCount", -1)) == 0, f"Unexpected error shaders: {data.get('errorShaderCount')}"
+assert len(data.get("screenshots", [])) >= 8, f"Expected >= 8 screenshots, got {len(data.get('screenshots', []))}"
+print("  Metal JSON assertions PASSED.")
+PY
 fi
 
-# Revert UnityConnectSettings if Unity build dirtied it.
-git checkout -- unity/ProjectSettings/UnityConnectSettings.asset 2>/dev/null || true
+# Only revert UnityConnectSettings if it was clean before this script ran.
+if [ "$CONNECT_WAS_CLEAN" -eq 1 ]; then
+  git checkout -- unity/ProjectSettings/UnityConnectSettings.asset 2>/dev/null || true
+fi
 echo "=== ALL CONTEXTISLES GATES PASSED ($MODE) ==="

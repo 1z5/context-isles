@@ -226,6 +226,52 @@ namespace ContextIsles.Domain.Tests
             }
         }
 
+        [Test]
+        public void SaveService_LoadDetailed_DistinguishesStatusAndCreatesNonOverwritingBackup()
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), "contextisles_save_detail_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDir);
+            try
+            {
+                string missing = Path.Combine(tempDir, "missing.json");
+                SaveLoadResult rMissing = SaveService.LoadDetailed(missing);
+                Assert.That(rMissing.Status, Is.EqualTo(SaveLoadStatus.CreatedNew));
+                Assert.That(rMissing.IsWriteProtected, Is.False);
+
+                string valid = Path.Combine(tempDir, "valid.json");
+                SaveService.SaveAtomic(valid, new SaveData { TotalCrystals = 250, BridgeRepaired = true });
+                SaveLoadResult rValid = SaveService.LoadDetailed(valid);
+                Assert.That(rValid.Status, Is.EqualTo(SaveLoadStatus.LoadedOk));
+                Assert.That(rValid.IsWriteProtected, Is.False);
+                Assert.That(rValid.Data.TotalCrystals, Is.EqualTo(250));
+
+                string future = Path.Combine(tempDir, "future.json");
+                const string futurePayload = "{\"schema_version\": 9999, \"total_crystals\": 5000}";
+                File.WriteAllText(future, futurePayload);
+                SaveLoadResult rFuture = SaveService.LoadDetailed(future);
+                Assert.That(rFuture.Status, Is.EqualTo(SaveLoadStatus.UnsupportedFutureVersion));
+                Assert.That(rFuture.FoundSchemaVersion, Is.EqualTo(9999));
+                Assert.That(rFuture.IsWriteProtected, Is.True);
+
+                string corrupt = Path.Combine(tempDir, "corrupt.json");
+                File.WriteAllText(corrupt, "{\"schema_version\": 1, \"broken");
+                SaveLoadResult rCorrupt = SaveService.LoadDetailed(corrupt);
+                Assert.That(rCorrupt.Status, Is.EqualTo(SaveLoadStatus.CorruptedJson));
+                Assert.That(rCorrupt.IsWriteProtected, Is.True);
+
+                string bak1 = SaveService.BackupFile(future);
+                string bak2 = SaveService.BackupFile(future);
+                Assert.That(bak1 != null && File.Exists(bak1), Is.True);
+                Assert.That(bak2 != null && File.Exists(bak2) && bak2 != bak1, Is.True);
+                Assert.That(File.ReadAllText(bak1), Is.EqualTo(futurePayload));
+                Assert.That(File.ReadAllText(bak2), Is.EqualTo(futurePayload));
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+            }
+        }
+
         private static void AssertDefaultSave(SaveData data, string label)
         {
             Assert.That(data, Is.Not.Null, label);

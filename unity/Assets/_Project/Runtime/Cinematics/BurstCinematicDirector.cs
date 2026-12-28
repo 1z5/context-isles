@@ -238,14 +238,14 @@ namespace ContextIsles.Runtime.Cinematics
             Vector3 impactMid = Vector3.Lerp(_caster.position, _targetPos, 0.52f) + Vector3.up * 1.65f;
 
             // Phase 1 (0..0.52): tight anime front-3/4 close-up portrait framing hero + rising Ult VFX.
-            // Claude melee Q lunges toward the target, so keep her lens cleanly offset to the right in front-3/4
-            // (always showcasing her face & golden slash storm without placing the Boss between lens and Claude!).
+            // Claude melee Q lunges toward target, so offset slightly closer & right-front-3/4 with SphereCast guard
+            // to keep Boss/pillars from clipping into the right side of the frame.
             Vector3 closeStart = isClaude
-                ? heroFace + right * 1.65f + _casterForward * 1.65f - Vector3.up * 0.06f
-                : heroFace + _casterForward * 2.25f - right * 0.95f - Vector3.up * 0.08f;
+                ? heroFace + right * 1.45f + _casterForward * 1.65f - Vector3.up * 0.04f
+                : heroFace + _casterForward * 2.25f - right * 0.85f - Vector3.up * 0.10f;
             Vector3 closeMid = isClaude
-                ? heroFace + right * 2.05f + _casterForward * 1.15f + Vector3.up * 0.16f
-                : heroFace + _casterForward * 2.50f + right * 0.45f + Vector3.up * 0.25f;
+                ? heroFace + right * 1.75f + _casterForward * 1.35f + Vector3.up * 0.14f
+                : heroFace + _casterForward * 2.45f + right * 0.35f + Vector3.up * 0.14f;
             Vector3 wideEnd = _caster.position - _casterForward * 4.8f + right * (isClaude ? 1.8f : -1.8f) + Vector3.up * 2.65f;
 
             Vector3 camPos;
@@ -256,17 +256,35 @@ namespace ContextIsles.Runtime.Cinematics
             {
                 float t = Mathf.SmoothStep(0f, 1f, u / 0.52f);
                 camPos = Vector3.Lerp(closeStart, closeMid, t);
-                lookTarget = Vector3.Lerp(heroFace, heroFace + Vector3.up * 0.28f, t);
+                lookTarget = Vector3.Lerp(heroFace, heroFace + Vector3.up * 0.22f, t);
                 fov = Mathf.Lerp(34f, 40f, t);
-                dutch = isClaude ? Mathf.Lerp(6f, 2f, t) : Mathf.Lerp(-5f, -2f, t);
+                dutch = isClaude ? Mathf.Lerp(5f, 2f, t) : Mathf.Lerp(-4f, -1.5f, t);
             }
             else
             {
                 float t = Mathf.SmoothStep(0f, 1f, (u - 0.52f) / 0.48f);
                 camPos = Vector3.Lerp(closeMid, wideEnd, t);
-                lookTarget = Vector3.Lerp(heroFace + Vector3.up * 0.28f, impactMid, t);
+                lookTarget = Vector3.Lerp(heroFace + Vector3.up * 0.22f, impactMid, t);
                 fov = Mathf.Lerp(40f, 52f, t);
-                dutch = Mathf.Lerp(isClaude ? 2f : -2f, 0f, t);
+                dutch = Mathf.Lerp(isClaude ? 2f : -1.5f, 0f, t);
+            }
+
+            // Anti-occlusion SphereCast: pull camera cleanly in front of Boss/pillars if obstructed.
+            Vector3 toCam = camPos - lookTarget;
+            float camDist = toCam.magnitude;
+            if (camDist > 0.45f)
+            {
+                Vector3 dir = toCam / camDist;
+                RaycastHit[] hits = Physics.SphereCastAll(lookTarget, 0.25f, dir, camDist, ~0, QueryTriggerInteraction.Ignore);
+                float nearest = camDist;
+                for (int i = 0; i < hits.Length; i++)
+                {
+                    Transform ht = hits[i].transform;
+                    if (ht == null || ht == _caster || ht.IsChildOf(_caster)) continue;
+                    if (hits[i].distance > 0.2f && hits[i].distance < nearest) nearest = hits[i].distance;
+                }
+
+                if (nearest < camDist) camPos = lookTarget + dir * Mathf.Max(0.75f, nearest - 0.2f);
             }
 
             _burstCamera.transform.position = camPos;

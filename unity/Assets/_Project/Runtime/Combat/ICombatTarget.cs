@@ -13,6 +13,7 @@ namespace ContextIsles.Runtime.Combat
         int EntityId { get; }
         string DisplayName { get; }
         bool IsAlive { get; }
+        bool IsCombatEligible { get; }
         bool IsBoss { get; }
         bool IsElite { get; }
         bool IsBroken { get; }
@@ -74,9 +75,13 @@ namespace ContextIsles.Runtime.Combat
             return null;
         }
 
-        public ICombatTarget FindPrimaryTarget(Vector3 from, float maxSearchRange = 42f, ICombatTarget preferred = null)
+        public ICombatTarget FindPrimaryTarget(
+            Vector3 from,
+            float maxSearchRange = 32f,
+            ICombatTarget preferred = null,
+            float maxVerticalDelta = 4.5f)
         {
-            if (preferred != null && preferred.IsAlive && FlatDistance(from, preferred.Position) <= maxSearchRange)
+            if (IsEligibleInRange(preferred, from, maxSearchRange, maxVerticalDelta))
             {
                 return preferred;
             }
@@ -86,34 +91,36 @@ namespace ContextIsles.Runtime.Combat
             for (int i = 0; i < _targets.Count; i++)
             {
                 ICombatTarget t = _targets[i];
-                if (t == null || !t.IsAlive) continue;
+                if (!IsEligibleInRange(t, from, maxSearchRange, maxVerticalDelta)) continue;
                 float d = FlatDistance(from, t.Position);
-                if (d <= maxSearchRange && d < bestDist)
+                if (d < bestDist)
                 {
                     bestDist = d;
                     nearest = t;
                 }
             }
 
-            if (nearest != null) return nearest;
-
-            // Fallback when the only registered target is a Boss beyond normal aggro range (e.g. CombatSandbox tests).
-            for (int i = 0; i < _targets.Count; i++)
-            {
-                ICombatTarget t = _targets[i];
-                if (t != null && t.IsAlive && t.IsBoss) return t;
-            }
-
-            return null;
+            return nearest;
         }
 
-        public int FindAliveInRadius(Vector3 center, float radius, List<ICombatTarget> results)
+        public bool HasAnyEngagedNearby(Vector3 from, float maxRange = 22f, float maxVerticalDelta = 4.5f)
+        {
+            for (int i = 0; i < _targets.Count; i++)
+            {
+                if (IsEligibleInRange(_targets[i], from, maxRange, maxVerticalDelta)) return true;
+            }
+
+            return false;
+        }
+
+        public int FindAliveInRadius(Vector3 center, float radius, List<ICombatTarget> results, float maxVerticalDelta = 3.5f)
         {
             results.Clear();
             for (int i = 0; i < _targets.Count; i++)
             {
                 ICombatTarget t = _targets[i];
-                if (t == null || !t.IsAlive) continue;
+                if (t == null || !t.IsAlive || !t.IsCombatEligible) continue;
+                if (Mathf.Abs(center.y - t.Position.y) > maxVerticalDelta) continue;
                 if (FlatDistance(center, t.Position) <= radius + t.BodyRadius)
                 {
                     results.Add(t);
@@ -121,6 +128,13 @@ namespace ContextIsles.Runtime.Combat
             }
 
             return results.Count;
+        }
+
+        private static bool IsEligibleInRange(ICombatTarget t, Vector3 from, float maxRange, float maxVerticalDelta)
+        {
+            if (t == null || !t.IsAlive || !t.IsCombatEligible) return false;
+            if (Mathf.Abs(from.y - t.Position.y) > maxVerticalDelta) return false;
+            return FlatDistance(from, t.Position) <= maxRange;
         }
 
         public static float FlatDistance(Vector3 a, Vector3 b)

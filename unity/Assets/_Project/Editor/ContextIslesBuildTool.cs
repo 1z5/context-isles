@@ -39,6 +39,31 @@ namespace ContextIsles.Editor
             }
         }
 
+        [MenuItem("ContextIsles/Build/Public MainIsland macOS (Zero Restricted Playable Demo)")]
+        public static void BuildPublicMainIslandStandalone()
+        {
+            CleanupTempLocalResources();
+            EditorSceneManager.OpenScene(M2MainIslandSetupTool.MainIslandScenePath, OpenSceneMode.Single);
+
+            string outputPath = Path.GetFullPath(Path.Combine(Application.dataPath, "../../assets_staging/Builds/PublicMainIsland/ContextIslesPublicDemo.app"));
+            Directory.CreateDirectory(Path.GetDirectoryName(outputPath));
+
+            BuildReport report = BuildStandalone(outputPath, firstScenePath: M2MainIslandSetupTool.MainIslandScenePath);
+            EnsureBuildSucceeded(report, "PublicMainIsland");
+            LogBuildReportWarnings(report, "PublicMainIsland");
+
+            int restrictedCount = CountPackedPathsContaining(report, "Assets/AssetsRestricted/");
+            int vrmCount = CountPackedPathsEndingWith(report, ".vrm");
+            int mixamoCount = CountPackedPathsContaining(report, "FreeLicensed/Mixamo/");
+            Debug.Log($"[ContextIsles Build] PublicMainIsland report: packedAssets={CountTotalPackedAssets(report)}, RestrictedAssets={restrictedCount}, VRM={vrmCount}, Mixamo={mixamoCount}, Warnings={report.summary.totalWarnings}");
+
+            if (restrictedCount > 0 || vrmCount > 0 || mixamoCount > 0)
+            {
+                throw new InvalidOperationException(
+                    $"PublicMainIsland build leaked restricted assets! Restricted={restrictedCount}, VRM={vrmCount}, Mixamo={mixamoCount}");
+            }
+        }
+
         [MenuItem("ContextIsles/Build/LocalDev Standalone macOS (With Local Models)")]
         public static void BuildLocalDevStandalone()
         {

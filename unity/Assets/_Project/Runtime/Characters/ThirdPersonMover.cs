@@ -48,6 +48,7 @@ namespace ContextIsles.Runtime.Characters
         private int _currentDodgeId;
         private Vector3 _dodgeDirection;
         private bool _attackMovementPaused;
+        private bool _uiInputPaused;
         private Vector3 _queuedLungeDisplacement;
         private float _speedBoostMultiplier = 1f;
         private float _speedBoostRemaining;
@@ -75,6 +76,21 @@ namespace ContextIsles.Runtime.Characters
             if (paused)
             {
                 _currentHorizontalVelocity = Vector3.zero;
+            }
+        }
+
+        public void SetUiInputPaused(bool paused)
+        {
+            _uiInputPaused = paused;
+            if (paused)
+            {
+                _currentHorizontalVelocity = Vector3.zero;
+                _queuedLungeDisplacement = Vector3.zero;
+                _dodgeRemaining = 0f;
+                _verticalVelocity = Mathf.Min(0f, _verticalVelocity);
+                _externalJumpQueued = false;
+                _externalDodgeQueued = false;
+                NormalizedSpeed = 0f;
             }
         }
 
@@ -184,6 +200,12 @@ namespace ContextIsles.Runtime.Characters
 
         private void Update()
         {
+            if (_uiInputPaused)
+            {
+                NormalizedSpeed = 0f;
+                return;
+            }
+
             float dt = Time.deltaTime;
             if (dt <= 0f)
             {

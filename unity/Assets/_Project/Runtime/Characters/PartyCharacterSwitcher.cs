@@ -17,8 +17,19 @@ namespace ContextIsles.Runtime.Characters
         private CharacterAvatarSpawner _spawner;
         private CharacterController _controller;
         private bool _inputPaused;
+        private int _resumeSuppressFrames;
+        private bool _waitForDigitRelease;
 
-        public void SetInputPaused(bool paused) => _inputPaused = paused;
+        public void SetInputPaused(bool paused)
+        {
+            if (_inputPaused && !paused)
+            {
+                _resumeSuppressFrames = 2;
+                _waitForDigitRelease = true;
+            }
+
+            _inputPaused = paused;
+        }
 
         public int CurrentIndex => _currentIndex;
         public int PartyCount => _partyMembers != null ? _partyMembers.Length : 0;
@@ -46,10 +57,22 @@ namespace ContextIsles.Runtime.Characters
         private void Update()
         {
             if (_inputPaused) return;
+            if (_resumeSuppressFrames > 0)
+            {
+                _resumeSuppressFrames--;
+                return;
+            }
+
             Keyboard kb = Keyboard.current;
             if (kb == null || _partyMembers == null || _partyMembers.Length < 2)
             {
                 return;
+            }
+
+            if (_waitForDigitRelease)
+            {
+                if (kb.digit1Key.isPressed || kb.digit2Key.isPressed || kb.digit3Key.isPressed) return;
+                _waitForDigitRelease = false;
             }
 
             if (kb.digit1Key.wasPressedThisFrame)

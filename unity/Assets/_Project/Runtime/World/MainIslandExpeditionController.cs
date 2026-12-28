@@ -59,6 +59,10 @@ namespace ContextIsles.Runtime.World
 
         private SaveData _saveData = new SaveData();
         private string _saveFilePath;
+        private bool _saveWriteProtected;
+        private string _saveWarningBanner = string.Empty;
+        private string _lastSaveError = string.Empty;
+        private bool _hasUnsavedSettlement;
         private int _nextEnemyEntityId = 2000;
         private bool _bossEngaged;
         private bool _isSettlementOpen;
@@ -73,6 +77,10 @@ namespace ContextIsles.Runtime.World
         public IReadOnlyList<IslandEnemyAgent> ActiveEnemies => _allActiveEnemies;
         public bool BossEngaged => _bossEngaged;
         public bool IsBurstCinematicPlaying => _encounter != null && _encounter.BurstCinematic != null && _encounter.BurstCinematic.IsPlaying;
+        public bool IsSaveWriteProtected => _saveWriteProtected;
+        public string SaveWarningBanner => _saveWarningBanner;
+        public string LastSaveError => _lastSaveError;
+        public bool HasUnsavedSettlement => _hasUnsavedSettlement;
 
 #if UNITY_EDITOR
         public void ConfigureForEditor(
@@ -127,14 +135,99 @@ namespace ContextIsles.Runtime.World
         public void OverrideSavePathForTest(string path)
         {
             _saveFilePath = path;
-            _saveData = SaveService.LoadOrCreate(_saveFilePath);
+            LoadSaveFromDisk();
             ApplyPersistentWorldVisuals();
         }
 
         private void Awake()
         {
             _saveFilePath = Path.Combine(Application.persistentDataPath, "contextisles_save.json");
-            _saveData = SaveService.LoadOrCreate(_saveFilePath);
+            LoadSaveFromDisk();
+        }
+
+        private void LoadSaveFromDisk()
+        {
+            SaveLoadResult result = SaveService.LoadDetailed(_saveFilePath);
+            _saveData = result.Data;
+            _saveWriteProtected = result.IsWriteProtected;
+            _lastSaveError = string.Empty;
+            _hasUnsavedSettlement = false;
+
+            if (result.Status == SaveLoadStatus.UnsupportedFutureVersion)
+            {
+                _saveWarningBanner = $"检测到更高版本存档 (v{result.FoundSchemaVersion})，已开启写保护避免覆盖原档";
+            }
+            else if (result.Status == SaveLoadStatus.CorruptedJson)
+            {
+                _saveWarningBanner = "检测到损坏存档文件，已保留原文件并开启写保护";
+            }
+            else
+            {
+                _saveWarningBanner = string.Empty;
+            }
+        }
+
+        private bool TryPersistSave(out string error)
+        {
+            if (_saveWriteProtected)
+            {
+                error = string.IsNullOrEmpty(_saveWarningBanner) ? "存档当前处于写保护状态" : _saveWarningBanner;
+                return false;
+            }
+
+            try
+            {
+                SaveService.SaveAtomic(_saveFilePath, _saveData);
+                error = string.Empty;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return false;
+            }
+        }
+
+        public bool RetrySaveSettlement()
+        {
+            if (TryPersistSave(out string err))
+            {
+                _lastSaveError = string.Empty;
+                _hasUnsavedSettlement = false;
+                PublishBanner("存档重试保存成功！");
+                return true;
+            }
+
+            _lastSaveError = err;
+            _hasUnsavedSettlement = true;
+            PublishBanner($"存档保存仍失败：{err}");
+            return false;
+        }
+
+        public bool BackupAndResetCorruptSave()
+        {
+            try
+            {
+                SaveService.BackupFile(_saveFilePath);
+                _saveWriteProtected = false;
+                _saveWarningBanner = string.Empty;
+                _lastSaveError = string.Empty;
+                _hasUnsavedSettlement = false;
+                if (!TryPersistSave(out string err))
+                {
+                    _lastSaveError = err;
+                    return false;
+                }
+
+                ApplyPersistentWorldVisuals();
+                PublishBanner("已备份原存档并重置为新档");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _lastSaveError = ex.Message;
+                return false;
+            }
         }
 
         private void OnEnable()
@@ -205,12 +298,14 @@ namespace ContextIsles.Runtime.World
             {
                 _summitBoss.gameObject.SetActive(true);
                 _summitBoss.ResetEncounter();
+                _summitBoss.SetSleeping(true);
                 _summitBoss.PauseAiForTest(true);
+                _summitBoss.SetUiPaused(false);
                 if (_encounter != null) _encounter.Targets.Register(_summitBoss);
             }
 
             ApplyAtmosphere(isTide: true);
-            if (_combatHud != null) _combatHud.ConfigureVisibility(bossBarVisible: false, showF8Badge: false, compactModeForIsland: true);
+            if (_combatHud != null) _combatHud.ConfigureVisibility(bossBarVisible: false, showF8Badge: false, compactModeForIsland: true, combatClusterVisible: true);
             PublishBanner("算力潮汐已开启！清据点选 3 件插件，登上栈顶击败 OOM 构造体！");
         }
 
@@ -256,12 +351,18 @@ namespace ContextIsles.Runtime.World
                 case WorldInteractableKind.ComputeShard:
                     if (SaveService.TryCollectShard(_saveData, target.InteractableId))
                     {
-                        SaveService.SaveAtomic(_saveFilePath, _saveData);
                         target.IsAvailable = false;
                         target.gameObject.SetActive(false);
                         if (_audioDirector != null) _audioDirector.PlayShardCollect();
                         CombatVfxPrimitives.SpawnExpandingRing(target.transform.position, new Color(0.25f, 0.90f, 1.0f, 1f), 0.4f, 4.0f, 0.35f);
-                        PublishBanner($"收集隐藏算力碎片！永久 +{SaveService.ShardCrystalReward} 结晶（总计 {_saveData.TotalCrystals}）");
+                        if (TryPersistSave(out string err))
+                        {
+                            PublishBanner($"收集隐藏算力碎片！永久 +{SaveService.ShardCrystalReward} 结晶（总计 {_saveData.TotalCrystals}）");
+                        }
+                        else
+                        {
+                            PublishBanner($"已拾取碎片（+{SaveService.ShardCrystalReward}），暂未写入磁盘：{err}");
+                        }
                     }
                     break;
             }
@@ -278,6 +379,22 @@ namespace ContextIsles.Runtime.World
             }
 
             if (_runState.Phase == ExpeditionPhase.Settled) return "出征已结算，返回营地查看世界变化";
+
+            // Second-run shortcut guidance once the hard-light bridge is repaired.
+            if (_saveData.BridgeRepaired)
+            {
+                if (_runState.IsNodeCleared(ExpeditionNodeIds.TowerShrine))
+                {
+                    targetPos = _summitBoss != null ? _summitBoss.transform.position : new Vector3(0f, 20f, 46f);
+                    return "已领塔前补给！直上栈顶挑战《OOM 构造体》，或折返清据点补齐剩余插件";
+                }
+
+                if (!_runState.IsNodeCleared(ExpeditionNodeIds.MeadowPack) && !_runState.IsNodeCleared(ExpeditionNodeIds.RuinsElite))
+                {
+                    targetPos = _towerShrine != null ? _towerShrine.transform.position : new Vector3(0f, 9f, 22f);
+                    return "双路线可选：过断桥直奔塔前补给速通 Boss（少 2 插件），或先下草原/废墟凑齐 3 插件";
+                }
+            }
 
             if (!_runState.IsNodeCleared(ExpeditionNodeIds.MeadowPack))
             {
@@ -323,6 +440,7 @@ namespace ContextIsles.Runtime.World
 
         private void HandleModalHotkeys()
         {
+            if (IsBurstCinematicPlaying) return;
             Keyboard kb = Keyboard.current;
             if (kb == null) return;
 
@@ -348,8 +466,9 @@ namespace ContextIsles.Runtime.World
             if (dist <= 22f && Mathf.Abs(_mover.transform.position.y - _summitBoss.transform.position.y) < 6f)
             {
                 _bossEngaged = true;
+                _summitBoss.SetSleeping(false);
                 _summitBoss.PauseAiForTest(false);
-                if (_combatHud != null) _combatHud.ConfigureVisibility(bossBarVisible: true, showF8Badge: true, compactModeForIsland: true);
+                if (_combatHud != null) _combatHud.ConfigureVisibility(bossBarVisible: true, showF8Badge: true, compactModeForIsland: true, combatClusterVisible: true);
                 PublishBanner("进入栈顶决战祭坛！死循环哨卫 · OOM 构造体 苏醒！");
             }
         }
@@ -369,6 +488,8 @@ namespace ContextIsles.Runtime.World
 
             if (_summitBoss != null)
             {
+                _summitBoss.SetSleeping(true);
+                _summitBoss.SetUiPaused(false);
                 _summitBoss.PauseAiForTest(true);
                 _summitBoss.gameObject.SetActive(false);
             }
@@ -386,7 +507,7 @@ namespace ContextIsles.Runtime.World
 
             ApplyPersistentWorldVisuals();
             ApplyAtmosphere(isTide: false);
-            if (_combatHud != null) _combatHud.ConfigureVisibility(bossBarVisible: false, showF8Badge: false, compactModeForIsland: true);
+            if (_combatHud != null) _combatHud.ConfigureVisibility(bossBarVisible: false, showF8Badge: false, compactModeForIsland: true, combatClusterVisible: false);
             if (_cameraRig != null && !Application.isBatchMode) _cameraRig.LockCursor();
 
             if (publishReturnBanter) TriggerCampPartnerChat();
@@ -431,9 +552,15 @@ namespace ContextIsles.Runtime.World
         {
             IslandEnemyAgent agent = IslandEnemyAgent.Spawn(++_nextEnemyEntityId, kind, pos, _encounter, _mover != null ? _mover.transform : null);
             agent.Defeated += HandleEnemyDefeated;
+            agent.ElitePhase2Triggered += HandleElitePhase2Triggered;
             _allActiveEnemies.Add(agent);
             if (_encounter != null) _encounter.Targets.Register(agent);
             return agent;
+        }
+
+        private void HandleElitePhase2Triggered(IslandEnemyAgent elite)
+        {
+            PublishBanner("★ 废墟精英金光蓄力！按 [E] 铺水核 → [R] 接力打断触发过载破防！");
         }
 
         private void HandleEnemyDefeated(IslandEnemyAgent enemy)
@@ -452,7 +579,7 @@ namespace ContextIsles.Runtime.World
                 if (_runState.RecordNodeCleared(ExpeditionNodeIds.RuinsElite, 50))
                 {
                     _saveData.BridgeRepaired = true;
-                    SaveService.SaveAtomic(_saveFilePath, _saveData);
+                    TryPersistSave(out _);
                     ApplyPersistentWorldVisuals();
                     if (_audioDirector != null) _audioDirector.PlayBridgeRepaired();
                     if (_repairedBridgeRoot != null)
@@ -489,7 +616,17 @@ namespace ContextIsles.Runtime.World
 
             ExpeditionSettlement settlement = _runState.CompleteRun(outcome);
             SaveService.TrySettleExpedition(_saveData, settlement);
-            SaveService.SaveAtomic(_saveFilePath, _saveData);
+            if (TryPersistSave(out string saveErr))
+            {
+                _lastSaveError = string.Empty;
+                _hasUnsavedSettlement = false;
+            }
+            else
+            {
+                _lastSaveError = saveErr;
+                _hasUnsavedSettlement = true;
+            }
+
             ApplyPersistentWorldVisuals();
 
             _pendingModChoices.Clear();
@@ -497,6 +634,10 @@ namespace ContextIsles.Runtime.World
             if (outcome == ExpeditionOutcome.Victory && _audioDirector != null) _audioDirector.PlayVictoryFanfare();
             if (_encounter != null) _encounter.SetInputPausedForUi(true);
             if (_cameraRig != null && !Application.isBatchMode) _cameraRig.UnlockCursor();
+            if (_hasUnsavedSettlement)
+            {
+                PublishBanner($"⚠ 结算完成但存档写入失败：{saveErr}（可在结算界面点击重试）");
+            }
         }
 
         private void ApplyPersistentWorldVisuals()
@@ -557,6 +698,8 @@ namespace ContextIsles.Runtime.World
                 IslandEnemyAgent e = _allActiveEnemies[i];
                 if (e != null)
                 {
+                    e.Defeated -= HandleEnemyDefeated;
+                    e.ElitePhase2Triggered -= HandleElitePhase2Triggered;
                     if (_encounter != null) _encounter.Targets.Unregister(e);
                     Destroy(e.gameObject);
                 }

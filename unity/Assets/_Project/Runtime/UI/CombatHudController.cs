@@ -44,13 +44,17 @@ namespace ContextIsles.Runtime.UI
         private bool _bossBarVisible = true;
         private bool _showF8Badge = true;
         private bool _compactModeForIsland;
+        private bool _combatClusterVisible = true;
 
-        public void ConfigureVisibility(bool bossBarVisible, bool showF8Badge, bool compactModeForIsland = false)
+        public void ConfigureVisibility(bool bossBarVisible, bool showF8Badge, bool compactModeForIsland = false, bool combatClusterVisible = true)
         {
             _bossBarVisible = bossBarVisible;
             _showF8Badge = showF8Badge;
             _compactModeForIsland = compactModeForIsland;
+            _combatClusterVisible = combatClusterVisible;
         }
+
+        public bool IsCombatClusterVisible => _combatClusterVisible;
 
 #if UNITY_EDITOR
         public void ConfigureForEditor(CombatEventBus eventBus, CombatEncounterController encounter)
@@ -124,7 +128,7 @@ namespace ContextIsles.Runtime.UI
             GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(scaleX, scaleY, 1f));
 
             if (_bossBarVisible) DrawBossBar();
-            DrawBottomCombatCluster();
+            if (_combatClusterVisible) DrawBottomCombatCluster();
             DrawKeybindLegend();
             DrawBanner();
             DrawDialogueBubble();
@@ -256,21 +260,38 @@ namespace ContextIsles.Runtime.UI
         private void DrawKeybindLegend()
         {
             string f6Hint = (Application.isEditor || Debug.isDebugBuild) ? " · F6 切场" : string.Empty;
-            string legend = _compactModeForIsland
-                ? "算力群岛键位\n" +
-                  "WASD 移动 · Space 跳/空中滑翔\n" +
-                  "左键 普攻 · 右键/Shift 闪避\n" +
-                  "E 蓄力 · R 接力 · Q 大招\n" +
-                  "1/2 切人 · F 互动 · Tab 锁敌\n" +
-                  $"Esc/Alt 放/锁鼠{f6Hint}"
-                : "M1 战斗键位\n" +
-                  "WASD 移动 · Space 跳/滑翔\n" +
-                  "左键 普攻 · 右键/Shift 闪避\n" +
-                  "E 点/长按蓄力 · R 接力 · Q 大招\n" +
-                  "1/2 切人 · Tab 锁敌\n" +
-                  "Esc/Alt 放/锁鼠 (左键回锁)\n" +
-                  $"F5 重开{f6Hint} · F9 震屏";
-            float h = _compactModeForIsland ? 174f : 198f;
+            string legend;
+            float h;
+            if (_compactModeForIsland && !_combatClusterVisible)
+            {
+                legend = "算力群岛 · 营地\n" +
+                         "WASD 移动 · Space 跳/滑翔\n" +
+                         "1/2 切人 · F 对话/出征\n" +
+                         $"Esc/Alt 放/锁鼠{f6Hint}";
+                h = 122f;
+            }
+            else if (_compactModeForIsland)
+            {
+                legend = "算力群岛键位\n" +
+                         "WASD 移动 · Space 跳/空中滑翔\n" +
+                         "左键 普攻 · 右键/Shift 闪避\n" +
+                         "E 蓄力 · R 接力 · Q 大招\n" +
+                         "1/2 切人 · F 互动 · Tab 锁敌\n" +
+                         $"Esc/Alt 放/锁鼠{f6Hint}";
+                h = 174f;
+            }
+            else
+            {
+                legend = "M1 战斗键位\n" +
+                         "WASD 移动 · Space 跳/滑翔\n" +
+                         "左键 普攻 · 右键/Shift 闪避\n" +
+                         "E 点/长按蓄力 · R 接力 · Q 大招\n" +
+                         "1/2 切人 · Tab 锁敌\n" +
+                         "Esc/Alt 放/锁鼠 (左键回锁)\n" +
+                         $"F5 重开{f6Hint} · F9 震屏";
+                h = 198f;
+            }
+
             DrawBox(new Rect(20f, 18f, 336f, h), new Color(0.06f, 0.08f, 0.13f, 0.72f));
             GUI.Label(new Rect(34f, 26f, 312f, h - 14f), legend, _smallStyle);
         }

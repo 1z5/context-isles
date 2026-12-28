@@ -48,21 +48,27 @@ namespace ContextIsles.Runtime.Combat
 
         public HandoffResult Execute()
         {
-            ICombatTarget primary = _host.GetPrimaryTarget();
-            if (primary == null || !primary.IsAlive || _mover == null) return HandoffResult.Failed();
-
+            if (_mover == null) return HandoffResult.Failed();
             ContextPayload preview = _host.ContextManager.GetEligiblePayload();
             if (preview == null) return HandoffResult.Failed();
+
+            ICombatTarget primary = _host.GetPrimaryTarget();
+            bool isZoneCollapse = preview.Type == PayloadType.FieldZone;
+            if (!isZoneCollapse && (primary == null || !primary.IsAlive || !primary.IsCombatEligible))
+            {
+                return HandoffResult.Failed();
+            }
 
             EffortTier tier = preview.EffortTier;
             float maturity = preview.Maturity;
             var markTargets = new List<int>(preview.TargetEntityIds);
+            bool bossInGold = primary != null && primary.IsInGoldTelegraph;
 
             HandoffResult result = _host.ContextManager.TryExecuteHandoff(
                 _host.ActiveCharacterId,
                 _host.PartnerCharacterId,
                 _host.TokenPool,
-                primary.IsInGoldTelegraph,
+                bossInGold,
                 _host.Mods.GoldenWindowMin,
                 _host.Mods.GoldenWindowMax);
             if (!result.Succeeded) return result;
@@ -180,14 +186,21 @@ namespace ContextIsles.Runtime.Combat
 
         private int ResolveZoneCollapse(HandoffResult result, ICombatTarget primary)
         {
-            Vector3 zoneCenter = _orbs.Consume(result.ConsumedPayloadId, primary.Position);
+            Vector3 fallbackPos = primary != null ? primary.Position : _mover.transform.position;
+            Vector3 zoneCenter = _orbs.Consume(result.ConsumedPayloadId, fallbackPos);
             float pullRadius = CombatModEffectRunner.FieldZoneRadius * 1.25f;
 
-            Vector3 landing = ComputeSafeTeleportPosition(zoneCenter, _mover.transform.position, primary.TargetTransform);
-            _mover.TeleportTo(landing, zoneCenter - landing);
-            _host.LockMovementBriefly(0.16f);
+            bool zoneInReach = CombatTargetRegistry.FlatDistance(zoneCenter, _mover.transform.position) <= 24f
+                && Mathf.Abs(zoneCenter.y - _mover.transform.position.y) <= 4.5f;
+            if (zoneInReach)
+            {
+                Transform ignoreTr = primary != null ? primary.TargetTransform : null;
+                Vector3 landing = ComputeSafeTeleportPosition(zoneCenter, _mover.transform.position, ignoreTr);
+                _mover.TeleportTo(landing, zoneCenter - landing);
+                _host.LockMovementBriefly(0.16f);
+            }
 
-            int count = _host.Targets.FindAliveInRadius(zoneCenter, pullRadius, _hitBuffer);
+            int count = _host.Targets.FindAliveInRadius(zoneCenter, pullRadius, _hitBuffer, maxVerticalDelta: 3.5f);
             int total = 0;
             for (int i = 0; i < count; i++)
             {
@@ -198,18 +211,17 @@ namespace ContextIsles.Runtime.Combat
                 _host.ApplyDamageToTarget(t, dmg, 28f, t.IsInGoldTelegraph, DamagePopKind.GoldenHandoff);
             }
 
-            if (count == 0 && primary.IsAlive)
-            {
-                int dmg = CombatDamageCalculator.ComputeRefactorDetonateDamage(EffortTier.Medium, 0.8f, false, primary.CurrentBreakKind);
-                total = dmg;
-                _host.ApplyDamageToTarget(primary, dmg, 25f, false, DamagePopKind.Skill);
-            }
-
             CombatVfxPrimitives.SpawnExpandingRing(zoneCenter + Vector3.up * 0.25f, new Color(1.0f, 0.62f, 0.20f, 1f), pullRadius * 1.6f, 0.6f, 0.34f);
             CombatVfxPrimitives.SpawnExpandingRing(zoneCenter + Vector3.up * 0.35f, new Color(0.24f, 0.82f, 1.0f, 1f), 0.8f, pullRadius * 1.4f, 0.36f);
+            if (count == 0)
+            {
+                Banner("领域范围内无目标，坍缩落空");
+                return 0;
+            }
+
             if (_timeScale != null) _timeScale.TriggerHitstop(0.08f, 0.07f);
             if (_cameraRig != null) _cameraRig.TriggerShake(0.24f, 0.18f);
-            Banner($"★ 领域坍缩聚怪斩杀！命中 {Mathf.Max(1, count)} 目标 ({total})");
+            Banner($"★ 领域坍缩聚怪斩杀！命中 {count} 目标 ({total})");
             return total;
         }
 

@@ -72,22 +72,22 @@ namespace ContextIsles.Editor
             GameObject world = new GameObject("FloatingIslandGeometry");
             // 1. Camp Plateau (+8m)
             CreateBlock(world.transform, "CampPlateau", new Vector3(0f, 7.5f, -34f), new Vector3(24f, 1f, 22f), campStoneMat);
-            // 2. Meadow Clearing (0m)
-            CreateBlock(world.transform, "MeadowClearing", new Vector3(0f, -0.5f, -2f), new Vector3(36f, 1f, 26f), meadowMat);
+            // 2. Meadow Clearing (0m, extended west to -19.5 so all lanes of Ramp_MeadowToRuins start cleanly)
+            CreateBlock(world.transform, "MeadowClearing", new Vector3(-0.75f, -0.5f, -2f), new Vector3(37.5f, 1f, 26f), meadowMat);
             // Ramp: Camp (+8m, z=-23) down to Meadow (0m, z=-7) -> 26.6 deg
             CreateRamp(world.transform, "Ramp_CampToMeadow", new Vector3(9f, 8.0f, -23f), new Vector3(9f, 0.0f, -7f), 5.6f, campStoneMat);
 
-            // 3. Data Ruins (+4m)
-            CreateBlock(world.transform, "DataRuinsPlateau", new Vector3(-26f, 3.5f, 16f), new Vector3(22f, 1f, 22f), ruinsMat);
+            // 3. Data Ruins (+4m, extended east to -13.5 so all lanes ±2m of Ramp_MeadowToRuins land flush with zero overhang)
+            CreateBlock(world.transform, "DataRuinsPlateau", new Vector3(-25.25f, 3.5f, 16f), new Vector3(23.5f, 1f, 22f), ruinsMat);
             CreateBlock(world.transform, "RuinsPillar_A", new Vector3(-32f, 6.5f, 12f), new Vector3(2.2f, 5f, 2.2f), ruinsMat);
             CreateBlock(world.transform, "RuinsPillar_B", new Vector3(-20f, 6.5f, 20f), new Vector3(2.2f, 5f, 2.2f), ruinsMat);
-            // Ramp: Meadow (0m) to Ruins (+4m) -> 23.0 deg
-            CreateRamp(world.transform, "Ramp_MeadowToRuins", new Vector3(-14f, 0.0f, 4f), new Vector3(-19f, 4.0f, 12f), 5.6f, ruinsMat);
+            // Ramp: Meadow (0m, z=-5.25) to Ruins (+4m, z=4.95) -> flush with DataRuins south edge z=5.0
+            CreateRamp(world.transform, "Ramp_MeadowToRuins", new Vector3(-16.5f, 0.0f, -5.25f), new Vector3(-16.5f, 4.0f, 4.95f), 5.6f, ruinsMat);
 
             // 4. Tower Shrine Plaza (+9m)
             CreateBlock(world.transform, "TowerShrinePlaza", new Vector3(0f, 8.5f, 22f), new Vector3(16f, 1f, 16f), campStoneMat);
-            // Ramp: Ruins (+4m) to Tower (+9m) -> 26.6 deg
-            CreateRamp(world.transform, "Ramp_RuinsToTower", new Vector3(-17f, 4.0f, 22f), new Vector3(-7f, 9.0f, 22f), 5.6f, ruinsMat);
+            // Ramp: Ruins (+4m, x=-17) to Tower (+9m, x=-8.1) -> flush with Tower west edge x=-8.0
+            CreateRamp(world.transform, "Ramp_RuinsToTower", new Vector3(-17f, 4.0f, 22f), new Vector3(-8.1f, 9.0f, 22f), 5.6f, ruinsMat);
 
             // Broken Bridge vs Repaired Glowing Shortcut Bridge (Camp z=-23 -> Tower z=14, 1.5 deg)
             GameObject brokenBridge = new GameObject("BrokenBridgeDebris");
@@ -103,8 +103,8 @@ namespace ContextIsles.Editor
 
             // 5. Summit Boss Altar (+14m, 32m x 32m with 2 sculpted CombatCover pillars)
             CreateBlock(world.transform, "SummitBossPlaza", new Vector3(0f, 13.5f, 56f), new Vector3(32f, 1f, 32f), summitMat);
-            // Ramp: Tower (+9m, z=29.5) to Summit (+14m, z=41) -> 23.5 deg
-            CreateRamp(world.transform, "Ramp_TowerToSummit", new Vector3(0f, 9.0f, 29.5f), new Vector3(0f, 14.0f, 41.0f), 6.2f, summitMat);
+            // Ramp: Tower (+9m, z=29.5) to Summit (+14m, z=39.9) -> flush with Summit south edge z=40.0
+            CreateRamp(world.transform, "Ramp_TowerToSummit", new Vector3(0f, 9.0f, 29.5f), new Vector3(0f, 14.0f, 39.9f), 6.2f, summitMat);
             M3IslandEnvironmentBuilder.BuildSculptedCoverPillar(world.transform, "SummitCover_Left", new Vector3(-7.5f, 15.8f, 53f), pal);
             M3IslandEnvironmentBuilder.BuildSculptedCoverPillar(world.transform, "SummitCover_Right", new Vector3(7.5f, 15.8f, 53f), pal);
 
@@ -295,6 +295,7 @@ namespace ContextIsles.Editor
             BossHallucinationController boss = bossGo.AddComponent<BossHallucinationController>();
             boss.ConfigureForEditor(eventBus, playerTransform, coreRenderer, telegraphRenderer, orbitRing.transform, pips);
             boss.ConfigureArenaForEditor(new Vector3(0f, 14f, 56f), 14.5f, 11.0f);
+            boss.ConfigureStatsForEditor(5400, 260f);
             return boss;
         }
 

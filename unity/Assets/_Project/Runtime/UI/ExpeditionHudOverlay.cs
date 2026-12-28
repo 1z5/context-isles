@@ -78,8 +78,32 @@ namespace ContextIsles.Runtime.UI
             GUI.Label(new Rect(1536f, 24f, 350f, 28f), $"算力结晶: {save.TotalCrystals}   通关: {save.TotalClears} 次", _bodyStyle);
             GUI.Label(new Rect(1536f, 54f, 350f, 28f), $"世界状态: {bridgeTag}   本局结晶: +{run.RawCrystals}", _bodyStyle);
 
+            if (_expedition.IsSaveWriteProtected)
+            {
+                DrawBox(new Rect(1520f, 138f, 380f, 36f), new Color(0.68f, 0.42f, 0.06f, 0.92f));
+                GUI.Label(new Rect(1528f, 142f, 364f, 28f), "⚠ 存档写保护中（已保留原档）", _centerBold);
+            }
+
             // Top-center objective compass (hidden while Boss HP bar occupies top-center or modal is open).
             if (_expedition.BossEngaged || _expedition.IsModDraftOpen || _expedition.IsSettlementOpen) return;
+
+            // Elite gold-charge onboarding callout when fighting RuinElite.
+            if (run.Phase == ExpeditionPhase.TideActive && _playerTransform != null)
+            {
+                IReadOnlyList<IslandEnemyAgent> enemies = _expedition.ActiveEnemies;
+                for (int i = 0; i < enemies.Count; i++)
+                {
+                    IslandEnemyAgent e = enemies[i];
+                    if (e != null && e.IsAlive && e.IsElite && e.IsInGoldTelegraph
+                        && Vector3.Distance(_playerTransform.position, e.Position) <= 30f)
+                    {
+                        DrawBox(new Rect(420f, 18f, 1080f, 54f), new Color(0.76f, 0.54f, 0.06f, 0.95f));
+                        GUI.Label(new Rect(432f, 25f, 1056f, 38f),
+                            "★ 精英金光蓄力！按 [E] 铺水核 → [R] 接力打断并过载破防（或按 Shift 闪避）", _centerBold);
+                        return;
+                    }
+                }
+            }
 
             string objective = _expedition.GetCurrentObjectiveText(out Vector3 targetPos);
             string distSuffix = _playerTransform != null
@@ -162,17 +186,20 @@ namespace ContextIsles.Runtime.UI
                 float x = startX + i * (cardW + gap);
                 Color accent = GetArchetypeColor(mod.Archetype);
 
-                DrawBox(new Rect(x, y, cardW, cardH), new Color(0.08f, 0.11f, 0.18f, 0.96f));
-                DrawBox(new Rect(x, y, cardW, 10f), accent);
-                GUI.Label(new Rect(x + 24f, y + 28f, cardW - 48f, 32f), $"[{i + 1}] {mod.ArchetypeLabel}", _bodyStyle);
-                GUI.Label(new Rect(x + 24f, y + 68f, cardW - 48f, 44f), mod.DisplayName, _titleStyle);
-                GUI.Label(new Rect(x + 24f, y + 135f, cardW - 48f, 180f), mod.Description, _bodyStyle);
-
-                if (GUI.Button(new Rect(x + 50f, y + 340f, cardW - 100f, 54f), $"选择 [{i + 1}]", _buttonStyle))
+                Rect cardRect = new Rect(x, y, cardW, cardH);
+                if (GUI.Button(cardRect, GUIContent.none, GUIStyle.none))
                 {
                     _expedition.SelectPromptMod(i);
                     return;
                 }
+
+                DrawBox(cardRect, new Color(0.08f, 0.11f, 0.18f, 0.96f));
+                DrawBox(new Rect(x, y, cardW, 10f), accent);
+                GUI.Label(new Rect(x + 24f, y + 28f, cardW - 48f, 32f), $"[{i + 1}] {mod.ArchetypeLabel}", _bodyStyle);
+                GUI.Label(new Rect(x + 24f, y + 68f, cardW - 48f, 44f), mod.DisplayName, _titleStyle);
+                GUI.Label(new Rect(x + 24f, y + 135f, cardW - 48f, 180f), mod.Description, _bodyStyle);
+                DrawBox(new Rect(x + 50f, y + 340f, cardW - 100f, 54f), new Color(0.18f, 0.24f, 0.34f, 0.95f));
+                GUI.Label(new Rect(x + 50f, y + 340f, cardW - 100f, 54f), $"点击卡片 或 按 [{i + 1}] 选择", _centerBold);
             }
         }
 
@@ -204,9 +231,25 @@ namespace ContextIsles.Runtime.UI
                 $"装配提示词插件：{s.ActiveModCount} 件\n" +
                 $"本次结算算力结晶：+{s.AwardedCrystals}（累计持有：{_expedition.SaveData.TotalCrystals}）\n\n" +
                 worldUnlock;
-            GUI.Label(new Rect(panel.x + 60f, panel.y + 110f, panel.width - 120f, 370f), stats, _bodyStyle);
+            GUI.Label(new Rect(panel.x + 60f, panel.y + 110f, panel.width - 120f, 310f), stats, _bodyStyle);
 
-            if (GUI.Button(new Rect(panel.x + 210f, panel.y + 520f, 380f, 62f), "返回营地 [Enter / 点击]", _buttonStyle))
+            if (!string.IsNullOrEmpty(_expedition.LastSaveError))
+            {
+                DrawBox(new Rect(panel.x + 50f, panel.y + 422f, panel.width - 100f, 76f), new Color(0.56f, 0.14f, 0.16f, 0.94f));
+                GUI.Label(new Rect(panel.x + 66f, panel.y + 430f, panel.width - 132f, 60f),
+                    $"⚠ 存档写入失败：{_expedition.LastSaveError}\n已保留本次结算进度，请重试保存或先返回营地。", _bodyStyle);
+
+                if (GUI.Button(new Rect(panel.x + 80f, panel.y + 520f, 290f, 62f), "重试保存", _buttonStyle))
+                {
+                    _expedition.RetrySaveSettlement();
+                }
+
+                if (GUI.Button(new Rect(panel.x + 410f, panel.y + 520f, 310f, 62f), "返回营地 [Enter]", _buttonStyle))
+                {
+                    _expedition.ConfirmSettlementAndReturnToCamp();
+                }
+            }
+            else if (GUI.Button(new Rect(panel.x + 210f, panel.y + 520f, 380f, 62f), "返回营地 [Enter / 点击]", _buttonStyle))
             {
                 _expedition.ConfirmSettlementAndReturnToCamp();
             }

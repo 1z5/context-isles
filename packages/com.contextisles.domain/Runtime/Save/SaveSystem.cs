@@ -30,6 +30,25 @@ namespace ContextIsles.Domain.Save
         public List<string> CollectedShardIds { get; set; } = new List<string>();
     }
 
+    public enum SaveLoadStatus
+    {
+        CreatedNew = 0,
+        LoadedOk = 1,
+        UnsupportedFutureVersion = 2,
+        CorruptedJson = 3,
+        ReadError = 4
+    }
+
+    public sealed class SaveLoadResult
+    {
+        public SaveData Data { get; set; } = new SaveData();
+        public SaveLoadStatus Status { get; set; } = SaveLoadStatus.CreatedNew;
+        public int FoundSchemaVersion { get; set; }
+        public string ErrorMessage { get; set; } = string.Empty;
+        public bool IsWriteProtected =>
+            Status == SaveLoadStatus.UnsupportedFutureVersion || Status == SaveLoadStatus.CorruptedJson;
+    }
+
     /// <summary>
     /// Idempotent settlement + atomic JSON persistence (.tmp -> replace) with zero UnityEngine
     /// or external JSON package dependencies, identical across netstandard2.1 and .NET 11.
@@ -106,22 +125,109 @@ namespace ContextIsles.Domain.Save
             }
         }
 
-        public static SaveData LoadOrCreate(string filePath)
+        public static SaveData LoadOrCreate(string filePath) => LoadDetailed(filePath).Data;
+
+        public static SaveLoadResult LoadDetailed(string filePath)
         {
             if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
             {
-                return new SaveData();
+                return new SaveLoadResult { Data = new SaveData(), Status = SaveLoadStatus.CreatedNew };
+            }
+
+            string json;
+            try
+            {
+                json = File.ReadAllText(filePath, Encoding.UTF8);
+            }
+            catch (Exception ex)
+            {
+                return new SaveLoadResult
+                {
+                    Data = new SaveData(),
+                    Status = SaveLoadStatus.ReadError,
+                    ErrorMessage = ex.Message
+                };
+            }
+
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                return new SaveLoadResult
+                {
+                    Data = new SaveData(),
+                    Status = SaveLoadStatus.CorruptedJson,
+                    ErrorMessage = "Save file is empty."
+                };
             }
 
             try
             {
-                string json = File.ReadAllText(filePath, Encoding.UTF8);
-                return DeserializeJson(json);
+                var parser = new SimpleJsonReader(json);
+                Dictionary<string, object> root = parser.ReadObject();
+                if (root == null)
+                {
+                    return new SaveLoadResult
+                    {
+                        Data = new SaveData(),
+                        Status = SaveLoadStatus.CorruptedJson,
+                        ErrorMessage = "Root JSON value is not an object."
+                    };
+                }
+
+                parser.EnsureEndOfInput();
+                int version = ReadInt(root, "schema_version", -1);
+                if (version > SaveData.CurrentSchemaVersion)
+                {
+                    return new SaveLoadResult
+                    {
+                        Data = new SaveData(),
+                        Status = SaveLoadStatus.UnsupportedFutureVersion,
+                        FoundSchemaVersion = version,
+                        ErrorMessage = $"Unsupported save schema version {version} (current {SaveData.CurrentSchemaVersion})."
+                    };
+                }
+
+                if (version < 1)
+                {
+                    return new SaveLoadResult
+                    {
+                        Data = new SaveData(),
+                        Status = SaveLoadStatus.CorruptedJson,
+                        FoundSchemaVersion = version,
+                        ErrorMessage = $"Invalid save schema version {version}."
+                    };
+                }
+
+                return new SaveLoadResult
+                {
+                    Data = ParseValidRoot(root, version),
+                    Status = SaveLoadStatus.LoadedOk,
+                    FoundSchemaVersion = version
+                };
             }
-            catch
+            catch (Exception ex)
             {
-                return new SaveData();
+                return new SaveLoadResult
+                {
+                    Data = new SaveData(),
+                    Status = SaveLoadStatus.CorruptedJson,
+                    ErrorMessage = ex.Message
+                };
             }
+        }
+
+        public static string BackupFile(string filePath)
+        {
+            if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath)) return null;
+            string stamp = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+            string backupPath = $"{filePath}.bak.{stamp}";
+            int suffix = 1;
+            while (File.Exists(backupPath))
+            {
+                backupPath = $"{filePath}.bak.{stamp}_{suffix++}";
+            }
+
+            File.Copy(filePath, backupPath, overwrite: false);
+            return backupPath;
         }
 
         public static string SerializeJson(SaveData data)
@@ -161,7 +267,12 @@ namespace ContextIsles.Domain.Save
                 return new SaveData();
             }
 
-            var data = new SaveData
+            return ParseValidRoot(root, version);
+        }
+
+        private static SaveData ParseValidRoot(Dictionary<string, object> root, int version)
+        {
+            return new SaveData
             {
                 SchemaVersion = version,
                 TotalCrystals = Math.Max(0, ReadInt(root, "total_crystals", 0)),
@@ -177,7 +288,6 @@ namespace ContextIsles.Domain.Save
                 SettledExpeditionIds = ReadStringList(root, "settled_expedition_ids"),
                 CollectedShardIds = ReadStringList(root, "collected_shard_ids")
             };
-            return data;
         }
 
         private static void EnsureLists(SaveData data)

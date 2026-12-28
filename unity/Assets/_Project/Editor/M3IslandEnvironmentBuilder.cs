@@ -286,6 +286,16 @@ namespace ContextIsles.Editor
             CreateNoCollider(parent, PrimitiveType.Cylinder, "CampPoolBasin", new Vector3(-8.2f, 8.08f, -36.5f), new Vector3(5.2f, 0.14f, 4.4f), pal.TrimStone);
             CreateNoCollider(parent, PrimitiveType.Cylinder, "CampPoolWater", new Vector3(-8.2f, 8.15f, -36.5f), new Vector3(4.5f, 0.06f, 3.8f), pal.CampPoolWater);
 
+            // M3.5 Camp Hearth Rug + Cozy Rest Pavilion & Bench behind spawn/campfire (all non-colliding).
+            CreateNoCollider(parent, PrimitiveType.Cylinder, "CampHearthRing", new Vector3(0f, 8.02f, -33f), new Vector3(5.8f, 0.04f, 5.8f), pal.SummitAltar);
+            BuildCampRestPavilion(parent, new Vector3(-4.2f, 8.0f, -41.4f), pal);
+
+            // M3.5 Distinct Landmark 1: Cyan Tide Departure Arch framing TideAnchor (-4.5, 8, -30).
+            BuildLandmarkArch(parent, "TideDepartureArch", new Vector3(-4.5f, 8.0f, -30f), Quaternion.Euler(0f, 18f, 0f), 4.6f, 4.4f, pal.TrimStone, pal.HoloCyan);
+
+            // M3.5 Distinct Landmark 2: Warm Meadow Trailhead Lantern Gate framing Ramp_CampToMeadow top (9, 8, -23.5).
+            BuildLandmarkArch(parent, "MeadowTrailheadGate", new Vector3(9.0f, 8.0f, -23.5f), Quaternion.identity, 6.2f, 4.6f, pal.TreeTrunk, pal.LanternWarm);
+
             // Anime Sakura & Emerald Trees around Camp perimeter (never blocking spawns/ramps!).
             BuildAnimeTree(parent, new Vector3(-9.6f, 8.0f, -42.5f), 1.15f, pal.TreeTrunk, pal.FoliageSakura);
             BuildAnimeTree(parent, new Vector3(9.6f, 8.0f, -42.0f), 1.25f, pal.TreeTrunk, pal.FoliageEmerald);
@@ -293,13 +303,51 @@ namespace ContextIsles.Editor
             BuildAnimeTree(parent, new Vector3(-10.2f, 8.0f, -29.0f), 1.05f, pal.TreeTrunk, pal.FoliageMint);
         }
 
+        private static void BuildCampRestPavilion(Transform parent, Vector3 groundPos, Palette pal)
+        {
+            var root = new GameObject("CampRestPavilion");
+            root.transform.SetParent(parent, false);
+            root.transform.position = groundPos;
+
+            CreateNoCollider(root.transform, PrimitiveType.Cube, "Deck", new Vector3(0f, 0.08f, 0f), new Vector3(5.2f, 0.16f, 3.6f), pal.TrimStone);
+            Vector3[] posts =
+            {
+                new Vector3(-2.3f, 1.45f, -1.5f), new Vector3(2.3f, 1.45f, -1.5f),
+                new Vector3(-2.3f, 1.45f, 1.5f), new Vector3(2.3f, 1.45f, 1.5f)
+            };
+            for (int i = 0; i < posts.Length; i++)
+            {
+                CreateNoCollider(root.transform, PrimitiveType.Cylinder, $"Post_{i}", posts[i], new Vector3(0.20f, 1.45f, 0.20f), pal.TreeTrunk);
+            }
+
+            CreateNoCollider(root.transform, PrimitiveType.Cube, "RoofBeamMain", new Vector3(0f, 2.95f, 0f), new Vector3(5.8f, 0.18f, 4.1f), pal.SummitAltar);
+            CreateNoCollider(root.transform, PrimitiveType.Cube, "RoofGlowTrim", new Vector3(0f, 3.06f, 0f), new Vector3(5.9f, 0.08f, 4.2f), pal.LanternWarm);
+            // Cozy bench inside pavilion.
+            CreateNoCollider(root.transform, PrimitiveType.Cube, "BenchSeat", new Vector3(0f, 0.56f, -0.5f), new Vector3(2.8f, 0.14f, 0.72f), pal.TreeTrunk);
+            CreateNoCollider(root.transform, PrimitiveType.Cube, "BenchBack", new Vector3(0f, 0.96f, -0.82f), new Vector3(2.8f, 0.62f, 0.12f), pal.TreeTrunk);
+            CreateNoCollider(root.transform, PrimitiveType.Cube, "BenchLegL", new Vector3(-1.1f, 0.30f, -0.5f), new Vector3(0.18f, 0.42f, 0.60f), pal.TrimStone);
+            CreateNoCollider(root.transform, PrimitiveType.Cube, "BenchLegR", new Vector3(1.1f, 0.30f, -0.5f), new Vector3(0.18f, 0.42f, 0.60f), pal.TrimStone);
+        }
+
+        private static void BuildLandmarkArch(Transform parent, string name, Vector3 baseCenter, Quaternion rot, float span, float height, Material pillarMat, Material glowMat)
+        {
+            var root = new GameObject(name);
+            root.transform.SetParent(parent, false);
+            root.transform.SetPositionAndRotation(baseCenter, rot);
+            float half = span * 0.5f;
+            CreateNoCollider(root.transform, PrimitiveType.Cube, "PillarL", new Vector3(-half, height * 0.5f, 0f), new Vector3(0.55f, height, 0.55f), pillarMat);
+            CreateNoCollider(root.transform, PrimitiveType.Cube, "PillarR", new Vector3(half, height * 0.5f, 0f), new Vector3(0.55f, height, 0.55f), pillarMat);
+            CreateNoCollider(root.transform, PrimitiveType.Cube, "CrossBeam", new Vector3(0f, height + 0.15f, 0f), new Vector3(span + 1.4f, 0.52f, 0.72f), pillarMat);
+            CreateNoCollider(root.transform, PrimitiveType.Cube, "BeaconStrip", new Vector3(0f, height + 0.48f, 0f), new Vector3(span + 0.6f, 0.18f, 0.42f), glowMat);
+        }
+
         private static void BuildMeadowScenery(Transform parent, Palette pal)
         {
-            // Stepping stone trail from Camp ramp bottom (9,0,-7) through Meadow toward Ruins ramp (-14,0,4).
+            // Stepping stone trail from Camp ramp bottom (9,0,-7) through Meadow toward new Ramp_MeadowToRuins base (-16.5,0,-5.25).
             Vector3[] stones =
             {
-                new Vector3(8.5f, 0.03f, -5.5f), new Vector3(6.8f, 0.03f, -3.8f), new Vector3(4.6f, 0.03f, -2.5f),
-                new Vector3(-5.2f, 0.03f, -0.5f), new Vector3(-8.4f, 0.03f, 1.2f), new Vector3(-11.5f, 0.03f, 2.8f)
+                new Vector3(8.5f, 0.03f, -6.2f), new Vector3(5.5f, 0.03f, -5.8f), new Vector3(2.2f, 0.03f, -5.4f),
+                new Vector3(-5.0f, 0.03f, -5.4f), new Vector3(-9.5f, 0.03f, -5.3f), new Vector3(-13.8f, 0.03f, -5.25f)
             };
             for (int i = 0; i < stones.Length; i++)
             {
@@ -347,6 +395,13 @@ namespace ContextIsles.Editor
                 new Vector3(-6.8f, 9f, 28.8f), new Vector3(6.8f, 9f, 28.8f)
             };
             for (int i = 0; i < towerCorners.Length; i++) BuildLanternPost(parent, towerCorners[i], pal);
+
+            // M3.5 Distinct Landmark 3: Tall Golden Tower Beacon Spire visible straight from Camp spawn.
+            CreateNoCollider(parent, PrimitiveType.Cube, "TowerBeaconBase", new Vector3(0f, 11.2f, 27.6f), new Vector3(2.6f, 4.4f, 2.6f), pal.SummitAltar);
+            CreateNoCollider(parent, PrimitiveType.Cube, "TowerBeaconShaft", new Vector3(0f, 17.5f, 27.6f), new Vector3(1.1f, 9.0f, 1.1f), pal.TrimStone);
+            GameObject beaconCore = CreateNoCollider(parent, PrimitiveType.Cube, "TowerBeaconCore", new Vector3(0f, 22.8f, 27.6f), new Vector3(1.3f, 1.8f, 1.3f), pal.HoloGold);
+            beaconCore.transform.localRotation = Quaternion.Euler(35f, 45f, 0f);
+            beaconCore.AddComponent<FloatingAccentMotion>().Configure(32f, 0.25f, 1.6f);
 
             // Dramatic perimeter obelisk ring framing Summit Boss Altar (+14m, center 0, 56, 32x32).
             Vector3[] altarPillars =

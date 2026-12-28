@@ -55,12 +55,19 @@ namespace ContextIsles.Runtime.Combat
         }
 
         /// <returns>True when the player actually took damage.</returns>
-        public bool Resolve(int attackId, Vector3 attackerPos, float radius, bool isGoldBlast, int customDamage = -1)
+        public bool Resolve(int attackId, Vector3 attackerPos, float radius, bool isGoldBlast, int customDamage = -1, float maxVerticalDelta = 3.2f)
         {
             if (_mover == null) return false;
 
             Vector3 playerPos = _mover.transform.position;
+            float verticalDelta = Mathf.Abs(attackerPos.y - playerPos.y);
+            if (verticalDelta > maxVerticalDelta) return false;
             if (HorizontalDistance(attackerPos, playerPos) > radius) return false;
+
+            if (!isGoldBlast && verticalDelta > 1.2f && IsBlockedBySolidGeometry(attackerPos, playerPos, _mover.transform))
+            {
+                return false;
+            }
 
             if (isGoldBlast && IsBlockedByCover(attackerPos, playerPos))
             {
@@ -122,6 +129,26 @@ namespace ContextIsles.Runtime.Combat
             {
                 Collider col = hits[i].collider;
                 if (col != null && col.GetComponentInParent<CombatCover>() != null) return true;
+            }
+
+            return false;
+        }
+
+        private static bool IsBlockedBySolidGeometry(Vector3 attackerPos, Vector3 playerPos, Transform playerRoot)
+        {
+            Vector3 origin = attackerPos + Vector3.up * 0.5f;
+            Vector3 delta = (playerPos + Vector3.up * 0.5f) - origin;
+            float dist = delta.magnitude;
+            if (dist < 0.1f) return false;
+
+            RaycastHit[] hits = Physics.RaycastAll(origin, delta / dist, dist, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < hits.Length; i++)
+            {
+                Collider col = hits[i].collider;
+                if (col == null) continue;
+                if (playerRoot != null && (col.transform == playerRoot || col.transform.IsChildOf(playerRoot))) continue;
+                if (col.GetComponentInParent<BossHallucinationController>() != null || col.GetComponentInParent<IslandEnemyAgent>() != null) continue;
+                return true;
             }
 
             return false;

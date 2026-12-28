@@ -55,6 +55,7 @@ namespace ContextIsles.Runtime.Combat
         private float _hitstopRemaining;
         private float _slowRemaining;
         private int _patternIndex;
+        private bool _phase2Triggered;
         private Vector3 _telegraphWorldCenter;
 
         public int EntityId => _entityId;
@@ -63,6 +64,7 @@ namespace ContextIsles.Runtime.Combat
         public int CurrentHp => _currentHp;
         public int MaxHp => _maxHp;
         public bool IsAlive => gameObject.activeInHierarchy && _state != BossCombatState.Defeated;
+        public bool IsCombatEligible => IsAlive;
         public bool IsBoss => false;
         public bool IsElite => _kind == IslandEnemyKind.RuinElite;
         public bool IsBroken => _state == BossCombatState.Broken;
@@ -74,6 +76,7 @@ namespace ContextIsles.Runtime.Combat
         public Transform TargetTransform => transform;
 
         public event Action<IslandEnemyAgent> Defeated;
+        public event Action<IslandEnemyAgent> ElitePhase2Triggered;
 
         public static IslandEnemyAgent Spawn(
             int entityId,
@@ -100,19 +103,19 @@ namespace ContextIsles.Runtime.Combat
             switch (kind)
             {
                 case IslandEnemyKind.Slime404:
-                    _maxHp = 260; _maxToughness = 50f; _moveSpeed = 3.6f; _aggroRadius = 18f;
+                    _maxHp = 280; _maxToughness = 55f; _moveSpeed = 3.6f; _aggroRadius = 18f;
                     _attackRange = 2.6f; _attackRadius = 2.8f; _attackDamage = 55;
                     _baseColor = new Color(0.92f, 0.30f, 0.68f, 1f);
                     BuildStylizedSlimeVisual();
                     break;
                 case IslandEnemyKind.DriftDrone:
-                    _maxHp = 340; _maxToughness = 65f; _moveSpeed = 3.2f; _aggroRadius = 22f;
+                    _maxHp = 520; _maxToughness = 70f; _moveSpeed = 3.2f; _aggroRadius = 22f;
                     _attackRange = 10.5f; _attackRadius = 2.4f; _attackDamage = 70;
                     _baseColor = new Color(0.18f, 0.72f, 0.92f, 1f);
                     BuildStylizedDroneVisual();
                     break;
                 default:
-                    _maxHp = 1350; _maxToughness = 150f; _moveSpeed = 3.4f; _aggroRadius = 22f;
+                    _maxHp = 2100; _maxToughness = 200f; _moveSpeed = 3.4f; _aggroRadius = 22f;
                     _attackRange = 4.5f; _attackRadius = 4.4f; _attackDamage = 115;
                     _baseColor = new Color(0.62f, 0.16f, 0.32f, 1f);
                     BuildStylizedEliteVisual();
@@ -236,6 +239,12 @@ namespace ContextIsles.Runtime.Combat
                 Defeated?.Invoke(this);
                 gameObject.SetActive(false);
             }
+            else if (_kind == IslandEnemyKind.RuinElite && !_phase2Triggered && _currentHp <= _maxHp / 2 && _state != BossCombatState.Broken)
+            {
+                _phase2Triggered = true;
+                SetState(BossCombatState.GoldChargeTelegraph, 2.8f, 9.5f);
+                ElitePhase2Triggered?.Invoke(this);
+            }
 
             return broke;
         }
@@ -317,7 +326,15 @@ namespace ContextIsles.Runtime.Combat
         {
             if (_player == null) return;
             float distToPlayer = CombatTargetRegistry.FlatDistance(transform.position, _player.position);
-            if (distToPlayer > _aggroRadius && _state == BossCombatState.IdleMove) return;
+            float verticalDelta = Mathf.Abs(transform.position.y - _player.position.y);
+            bool isRanged = _kind == IslandEnemyKind.DriftDrone;
+            float maxAggroVertical = isRanged ? 6.5f : 2.6f;
+
+            if (_state == BossCombatState.IdleMove)
+            {
+                if (distToPlayer > _aggroRadius || verticalDelta > maxAggroVertical) return;
+                if (isRanged && !HasClearLineOfSightToPlayer()) return;
+            }
 
             _stateTimer += dt;
             if (_state == BossCombatState.Broken)
@@ -337,23 +354,25 @@ namespace ContextIsles.Runtime.Combat
                 Vector3 toPlayer = _player.position - transform.position;
                 toPlayer.y = 0f;
                 float speed = _slowRemaining > 0f ? _moveSpeed * 0.55f : _moveSpeed;
-                float stopDist = _kind == IslandEnemyKind.DriftDrone ? 7.5f : 2.1f;
+                float stopDist = isRanged ? 7.5f : 2.1f;
                 if (toPlayer.magnitude > stopDist)
                 {
                     Vector3 next = transform.position + toPlayer.normalized * (speed * dt);
                     if (CombatTargetRegistry.FlatDistance(next, _homePosition) <= 18f) transform.position = next;
                 }
 
-                if (_stateTimer >= _stateDuration && distToPlayer <= _attackRange + 1.5f)
+                bool verticalOk = verticalDelta <= maxAggroVertical;
+                bool losOk = !isRanged || HasClearLineOfSightToPlayer();
+                if (_stateTimer >= _stateDuration && distToPlayer <= _attackRange + 1.5f && verticalOk && losOk)
                 {
                     bool eliteGold = _kind == IslandEnemyKind.RuinElite && (_patternIndex++ % 2 == 1);
                     if (eliteGold) SetState(BossCombatState.GoldChargeTelegraph, 2.8f, 9.5f);
-                    else SetState(BossCombatState.RedSlamTelegraph, _kind == IslandEnemyKind.DriftDrone ? 0.9f : 0.75f, _attackRadius);
+                    else SetState(BossCombatState.RedSlamTelegraph, isRanged ? 0.9f : 0.75f, _attackRadius);
                 }
             }
             else if (_state == BossCombatState.RedSlamTelegraph || _state == BossCombatState.GoldChargeTelegraph)
             {
-                if (_telegraphRenderer != null && _kind == IslandEnemyKind.DriftDrone)
+                if (_telegraphRenderer != null && isRanged)
                 {
                     _telegraphRenderer.transform.position = _telegraphWorldCenter + Vector3.up * 0.04f;
                 }
@@ -362,7 +381,7 @@ namespace ContextIsles.Runtime.Combat
                 {
                     bool isGold = _state == BossCombatState.GoldChargeTelegraph;
                     float radius = isGold ? 9.5f : _attackRadius;
-                    Vector3 impactCenter = _kind == IslandEnemyKind.DriftDrone ? _telegraphWorldCenter : transform.position;
+                    Vector3 impactCenter = isRanged ? _telegraphWorldCenter : transform.position;
                     int dmg = isGold ? 190 : _attackDamage;
                     CombatVfxPrimitives.SpawnExpandingRing(
                         impactCenter + Vector3.up * 0.15f,
@@ -372,6 +391,27 @@ namespace ContextIsles.Runtime.Combat
                     SetState(BossCombatState.IdleMove, _kind == IslandEnemyKind.RuinElite ? 1.7f : 1.5f);
                 }
             }
+        }
+
+        private bool HasClearLineOfSightToPlayer()
+        {
+            if (_player == null) return false;
+            Vector3 origin = transform.position + Vector3.up * 1.4f;
+            Vector3 target = _player.position + Vector3.up * 1.1f;
+            Vector3 delta = target - origin;
+            float dist = delta.magnitude;
+            if (dist < 0.2f) return true;
+
+            RaycastHit[] hits = Physics.RaycastAll(origin, delta / dist, dist, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < hits.Length; i++)
+            {
+                Transform t = hits[i].transform;
+                if (t == null || t == transform || t.IsChildOf(transform)) continue;
+                if (t == _player || t.IsChildOf(_player)) continue;
+                return false;
+            }
+
+            return true;
         }
 
         private void EnterBreak(BossBreakKind kind, float duration)

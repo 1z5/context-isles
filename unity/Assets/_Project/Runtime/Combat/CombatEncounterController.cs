@@ -128,8 +128,15 @@ namespace ContextIsles.Runtime.Combat
         public void SetInputPausedForUi(bool paused)
         {
             _inputPausedForUi = paused;
-            if (_switcher != null) _switcher.SetInputPaused(paused);
-            if (_mover != null) _mover.SetAttackMovementPaused(paused);
+            bool cinematicPlaying = _burstCinematic != null && _burstCinematic.IsPlaying;
+            if (_switcher != null) _switcher.SetInputPaused(paused || cinematicPlaying);
+            if (_mover != null)
+            {
+                _mover.SetUiInputPaused(paused);
+                _mover.SetAttackMovementPaused(paused);
+            }
+
+            if (_boss != null) _boss.SetUiPaused(paused);
             if (_cameraRig != null) _cameraRig.IsUiPaused = paused;
             if (paused)
             {
@@ -142,7 +149,9 @@ namespace ContextIsles.Runtime.Combat
         public ICombatTarget GetPrimaryTarget()
         {
             if (_mover == null) return _boss;
-            return _targets.FindPrimaryTarget(_mover.transform.position);
+            float maxRange = _sandboxAutoResetOnStart ? 60f : 28f;
+            float maxVertical = _sandboxAutoResetOnStart ? 8f : 4.5f;
+            return _targets.FindPrimaryTarget(_mover.transform.position, maxRange, null, maxVertical);
         }
 
         private void Awake()
@@ -236,18 +245,20 @@ namespace ContextIsles.Runtime.Combat
 
         private void Update()
         {
-            float dt = Time.deltaTime;
-            _encounterElapsed += dt;
-
             TickLocalAnimatorHitstop(Time.unscaledDeltaTime);
-            TickCooldowns(dt);
-            if (_hazards != null) _hazards.IsCinematicInvulnerable = _burstCinematic != null && _burstCinematic.IsPlaying;
+            bool cinematicPlaying = _burstCinematic != null && _burstCinematic.IsPlaying;
+            if (_hazards != null) _hazards.IsCinematicInvulnerable = cinematicPlaying;
+            if (_switcher != null) _switcher.SetInputPaused(_inputPausedForUi || cinematicPlaying);
 
             if (_inputPausedForUi)
             {
                 PublishUiState();
                 return;
             }
+
+            float dt = Time.deltaTime;
+            _encounterElapsed += dt;
+            TickCooldowns(dt);
 
             if (_cameraRig != null)
             {
@@ -443,7 +454,10 @@ namespace ContextIsles.Runtime.Combat
             if (_comboResetTimer > 0f && (_comboResetTimer -= dt) <= 0f) _comboStep = 0;
             if (_attackLockRemaining > 0f) _attackLockRemaining = Mathf.Max(0f, _attackLockRemaining - dt);
             if (_movementLockRemaining > 0f && (_movementLockRemaining -= dt) <= 0f && _mover != null) _mover.SetAttackMovementPaused(false);
-            if (!_targets.HasAnyAlive()) _tokenPool.RegenerateOutOfCombat(dt, _outOfCombatRegenPerSecond);
+            bool inCombat = _mover != null
+                ? _targets.HasAnyEngagedNearby(_mover.transform.position, _sandboxAutoResetOnStart ? 60f : 22f, _sandboxAutoResetOnStart ? 8f : 4.5f)
+                : _targets.HasAnyAlive();
+            if (!inCombat) _tokenPool.RegenerateOutOfCombat(dt, _outOfCombatRegenPerSecond);
         }
 
         private void ProcessBufferedActions()

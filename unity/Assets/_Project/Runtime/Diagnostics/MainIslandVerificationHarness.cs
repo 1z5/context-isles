@@ -152,6 +152,7 @@ namespace ContextIsles.Runtime.Diagnostics
                 if (_cameraRig != null) _cameraRig.SetExternalOrbit(true, 12f, 15f, 7.2f);
                 yield return WaitUnscaled(0.2f);
                 _encounter.TokenPool.ResetToBaseline();
+                _encounter.Boss.SetSleeping(false);
                 _encounter.Boss.ForceTelegraphForTest(BossCombatState.GoldChargeTelegraph, 3.2f);
                 _encounter.Boss.PauseAiForTest(false);
                 _encounter.ExecuteSkillE(EffortTier.Medium);
@@ -162,6 +163,7 @@ namespace ContextIsles.Runtime.Diagnostics
                 // 3b. M3b DeepSeek Q Cinematic Ult (Cinemachine 3 + Timeline + Colossal Abyssal Whale + Letterbox).
                 _encounter.SoftResetCombatState();
                 _encounter.Boss.ResetEncounter();
+                _encounter.Boss.SetSleeping(false);
                 _encounter.Boss.PauseAiForTest(true);
                 _mover.TeleportTo(bossPos + new Vector3(0f, 0.08f, -6.5f), Vector3.forward);
                 if (_switcher != null) _switcher.SwitchToIndex(0);
@@ -175,6 +177,7 @@ namespace ContextIsles.Runtime.Diagnostics
                 // 3c. M3b Claude Q Cinematic Ult (Cinemachine 3 + Timeline + Golden Refactor Slash Storm).
                 _encounter.SoftResetCombatState();
                 _encounter.Boss.ResetEncounter();
+                _encounter.Boss.SetSleeping(false);
                 _encounter.Boss.PauseAiForTest(true);
                 _mover.TeleportTo(bossPos + new Vector3(0f, 0.08f, -5.0f), Vector3.forward);
                 if (_switcher != null) _switcher.SwitchToIndex(1);

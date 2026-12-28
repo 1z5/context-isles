@@ -49,12 +49,16 @@ namespace ContextIsles.Runtime.Combat
         private float _localHitstopRemaining;
         private float _slowRemaining;
         private bool _aiPausedForTest;
+        private bool _isSleeping;
+        private bool _uiPaused;
+        private bool _phase2Triggered;
         private Vector3 _spawnPosition;
         private BossVisualPresenter _visuals;
 
         public int EntityId => BossEntityId;
         public string DisplayName => "死循环哨卫 · OOM 构造体";
         public bool IsAlive => gameObject.activeInHierarchy && _state != BossCombatState.Defeated;
+        public bool IsCombatEligible => IsAlive && !_isSleeping;
         public bool IsBoss => true;
         public bool IsElite => false;
         public Vector3 Position => transform.position;
@@ -105,6 +109,12 @@ namespace ContextIsles.Runtime.Combat
             _arenaHalfExtent = halfExtent;
             _blinkDistance = blinkDistance;
         }
+
+        public void ConfigureStatsForEditor(int maxHp, float maxToughness)
+        {
+            _maxHp = Mathf.Max(100, maxHp);
+            _maxToughness = Mathf.Max(20f, maxToughness);
+        }
 #endif
 
         private void Awake()
@@ -129,6 +139,8 @@ namespace ContextIsles.Runtime.Combat
             _hitFlashRemaining = 0f;
             _localHitstopRemaining = 0f;
             _slowRemaining = 0f;
+            _phase2Triggered = false;
+            _uiPaused = false;
             EnterState(BossCombatState.IdleMove, 1.1f);
             UpdateMarkVisual(0);
             PublishTelemetry();
@@ -144,6 +156,8 @@ namespace ContextIsles.Runtime.Combat
         }
 
         public void PauseAiForTest(bool paused) => _aiPausedForTest = paused;
+        public void SetSleeping(bool sleeping) => _isSleeping = sleeping;
+        public void SetUiPaused(bool paused) => _uiPaused = paused;
 
         public void ForceTelegraphForTest(BossCombatState state, float customDuration = -1f)
         {
@@ -212,6 +226,15 @@ namespace ContextIsles.Runtime.Combat
                 CombatVfxPrimitives.SpawnExpandingRing(transform.position + Vector3.up, BossVisualPresenter.GoldAlertColor, 0.8f, 8f, 0.6f);
                 BossDefeated?.Invoke();
             }
+            else if (!_phase2Triggered && _maxHp >= 4500 && _currentHp <= _maxHp / 2 && _state != BossCombatState.Broken)
+            {
+                _phase2Triggered = true;
+                EnterState(BossCombatState.GoldChargeTelegraph, _goldTelegraphSeconds);
+                if (_eventBus != null)
+                {
+                    _eventBus.PublishStatusBanner("⚠ OOM 构造体进入二阶段过载！准备 [E→R] 黄金接力打断金光！");
+                }
+            }
 
             PublishTelemetry();
             return triggeredBreak;
@@ -219,6 +242,7 @@ namespace ContextIsles.Runtime.Combat
 
         private void Update()
         {
+            if (_uiPaused) return;
             if (_hitFlashRemaining > 0f) _hitFlashRemaining = Mathf.Max(0f, _hitFlashRemaining - Time.unscaledDeltaTime);
 
             if (_localHitstopRemaining > 0f)
