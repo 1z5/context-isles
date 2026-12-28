@@ -43,6 +43,7 @@ namespace ContextIsles.Runtime.Combat
         public int CurrentHp { get; private set; }
         public int PerfectDodgeCount { get; private set; }
         public bool AutoReviveOnZeroHp { get; set; } = true;
+        public bool IsCinematicInvulnerable { get; set; }
 
         public event Action PerfectDodged;
         public event Action PlayerDowned;
@@ -73,7 +74,7 @@ namespace ContextIsles.Runtime.Combat
                 return false;
             }
 
-            if (_mover.IsInvulnerable) return false;
+            if (_mover.IsInvulnerable || IsCinematicInvulnerable) return false;
 
             int dmg = customDamage > 0 ? customDamage : (isGoldBlast ? GoldBlastDamage : RedSlamDamage);
             CurrentHp = Mathf.Max(0, CurrentHp - dmg);

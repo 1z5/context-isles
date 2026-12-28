@@ -72,6 +72,7 @@ namespace ContextIsles.Runtime.World
         public IslandWorldInteractable NearbyInteractable => _nearbyInteractable;
         public IReadOnlyList<IslandEnemyAgent> ActiveEnemies => _allActiveEnemies;
         public bool BossEngaged => _bossEngaged;
+        public bool IsBurstCinematicPlaying => _encounter != null && _encounter.BurstCinematic != null && _encounter.BurstCinematic.IsPlaying;
 
 #if UNITY_EDITOR
         public void ConfigureForEditor(

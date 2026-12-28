@@ -159,6 +159,35 @@ namespace ContextIsles.Runtime.Diagnostics
                 _encounter.Boss.PauseAiForTest(true);
                 yield return CaptureShot("03_gold_telegraph_window.png");
 
+                // 3b. M3b DeepSeek Q Cinematic Ult (Cinemachine 3 + Timeline + Colossal Abyssal Whale + Letterbox).
+                _encounter.SoftResetCombatState();
+                _encounter.Boss.ResetEncounter();
+                _encounter.Boss.PauseAiForTest(true);
+                _mover.TeleportTo(bossPos + new Vector3(0f, 0.08f, -6.5f), Vector3.forward);
+                if (_switcher != null) _switcher.SwitchToIndex(0);
+                yield return WaitUnscaled(0.15f);
+                _encounter.TokenPool.GainFromNormalSwing(3); // 50 -> 60
+                _encounter.ExecuteBurstQ();
+                yield return WaitUnscaled(0.36f); // Peak hero close-up + breaching Abyssal Whale!
+                yield return CaptureShot("07_deepseek_ult_cinematic.png");
+                yield return WaitUnscaled(0.75f); // Let burst finish & restore camera cleanly.
+
+                // 3c. M3b Claude Q Cinematic Ult (Cinemachine 3 + Timeline + Golden Refactor Slash Storm).
+                _encounter.SoftResetCombatState();
+                _encounter.Boss.ResetEncounter();
+                _encounter.Boss.PauseAiForTest(true);
+                _mover.TeleportTo(bossPos + new Vector3(0f, 0.08f, -5.0f), Vector3.forward);
+                if (_switcher != null) _switcher.SwitchToIndex(1);
+                yield return WaitUnscaled(0.15f);
+                _encounter.TokenPool.GainFromNormalSwing(3); // 50 -> 60
+                _encounter.ExecuteBurstQ();
+                yield return WaitUnscaled(0.36f); // Peak Claude close-up + golden slash storm!
+                yield return CaptureShot("08_claude_ult_cinematic.png");
+                yield return WaitUnscaled(0.75f);
+                if (_switcher != null) _switcher.SwitchToIndex(0);
+                if (_cameraRig != null) _cameraRig.SetExternalOrbit(true, 12f, 15f, 7.2f);
+                yield return WaitUnscaled(0.15f);
+
                 // 4. 3-Choice Prompt Mod Modal.
                 for (int i = 0; i < _expedition.ActiveEnemies.Count; i++)
                 {

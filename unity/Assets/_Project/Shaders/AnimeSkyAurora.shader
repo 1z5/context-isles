@@ -116,42 +116,42 @@ Shader "ContextIsles/AnimeSkyAurora"
                 float sunDisc = smoothstep(0.9975, 0.9990, sunDot);
                 sky += _SunColor.rgb * (sunHalo + sunDisc * 1.4) * smoothstep(-0.08, 0.12, y);
 
-                // Twinkling stars in Tide twilight (visible right above horizon y > 0.02).
+                // Twinkling stars in Tide twilight (seamless continuous 3D dome coordinates — zero atan2 seam!).
                 if (_StarIntensity > 0.01 && y > 0.02)
                 {
-                    float2 starUv = float2(atan2(dir.x, dir.z) * 18.0, y * 52.0);
+                    float2 starUv = (dir.xz / (abs(y) + 0.32)) * 24.0;
                     float2 cell = floor(starUv);
                     float rnd = Hash21(cell);
-                    float starMask = step(0.980, rnd);
+                    float starMask = step(0.982, rnd);
                     float twinkle = 0.6 + 0.4 * sin(_Time.y * (2.5 + rnd * 5.0) + rnd * 30.0);
                     float d = length(frac(starUv) - 0.5);
                     float starDot = smoothstep(0.32, 0.04, d) * starMask * twinkle;
                     sky += float3(0.90, 0.95, 1.0) * starDot * _StarIntensity * smoothstep(0.02, 0.16, y);
                 }
 
-                // Soft stylized anime clouds visible along horizon & mid-sky (y in 0.01..0.55).
+                // Soft stylized anime clouds along horizon & mid-sky (seamless dir.xz projection).
                 if (y > 0.005 && _CloudOpacity > 0.01)
                 {
-                    float angle = atan2(dir.x, dir.z);
-                    float2 cloudUv = float2(angle * 2.4 + _Time.y * 0.018, y * 5.5);
+                    float2 cloudUv = dir.xz * 3.2 + float2(_Time.y * 0.014, _Time.y * 0.008);
                     float n = Fbm(cloudUv);
-                    float cloudMask = smoothstep(0.46, 0.68, n) * smoothstep(0.01, 0.10, y) * smoothstep(0.75, 0.28, y);
+                    float cloudMask = smoothstep(0.46, 0.68, n) * smoothstep(0.01, 0.10, y) * smoothstep(0.78, 0.28, y);
                     float cloudLit = smoothstep(0.46, 0.82, n);
                     float3 cloudCol = lerp(_HorizonColor.rgb * 0.90, _CloudColor.rgb, cloudLit);
                     sky = lerp(sky, cloudCol, cloudMask * _CloudOpacity);
                 }
 
-                // Shimmering Compute Tide Aurora curtains framed directly in third-person horizon sky (y in 0.02..0.48)!
+                // Shimmering Compute Tide Aurora curtains framed in third-person horizon sky (100% seamless 360 deg!).
                 if (_AuroraIntensity > 0.01 && y > 0.01)
                 {
-                    float angle = atan2(dir.x, dir.z);
-                    float waveA = 0.14 + sin(angle * 3.0 + _Time.y * 0.35) * 0.06 + sin(angle * 6.0 - _Time.y * 0.22) * 0.025;
-                    float waveB = 0.24 + cos(angle * 2.5 - _Time.y * 0.28) * 0.05;
+                    float phaseA = dir.x * 3.2 + dir.z * 2.1;
+                    float phaseB = dir.z * 2.8 - dir.x * 2.4;
+                    float waveA = 0.15 + sin(phaseA + _Time.y * 0.35) * 0.06 + cos(phaseB - _Time.y * 0.22) * 0.03;
+                    float waveB = 0.25 + cos(phaseB * 1.15 - _Time.y * 0.28) * 0.05;
                     float bandA = exp(-abs(y - waveA) * 14.0);
                     float bandB = exp(-abs(y - waveB) * 16.0);
-                    float curtain = Fbm(float2(angle * 5.5 + _Time.y * 0.12, y * 4.0 - _Time.y * 0.18));
+                    float curtain = Fbm(dir.xz * 4.2 + float2(_Time.y * 0.10, -_Time.y * 0.14));
                     float auroraMask = saturate(bandA + bandB * 0.75) * smoothstep(0.28, 0.76, curtain) * smoothstep(0.01, 0.08, y);
-                    float colorBlend = saturate(sin(angle * 2.2 + _Time.y * 0.25) * 0.5 + 0.5);
+                    float colorBlend = saturate(sin(phaseA * 0.85 + _Time.y * 0.25) * 0.5 + 0.5);
                     float3 auroraCol = lerp(_AuroraColorA.rgb, _AuroraColorB.rgb, colorBlend);
                     sky += auroraCol * auroraMask * _AuroraIntensity * 0.95;
                 }

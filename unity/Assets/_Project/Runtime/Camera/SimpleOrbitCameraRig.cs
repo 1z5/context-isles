@@ -39,13 +39,26 @@ namespace ContextIsles.Runtime.CameraRig
         private bool _externalOrbitEnabled;
         private bool _isTargetLocked;
         private bool _isUiPaused;
+        private bool _cinematicOverride;
+        private float _baseFieldOfView = 55f;
+        private Camera _attachedCamera;
         private float _shakeAmplitude;
         private float _shakeRemainingUnscaled;
 
         public bool IsTargetLocked => _isTargetLocked && _lockOnCandidate != null && _lockOnCandidate.gameObject.activeInHierarchy;
         public bool IsCursorLocked => Cursor.lockState == CursorLockMode.Locked;
-        public bool RequiresClickToRelock => !_isUiPaused && _lockCursorOnStart && !Application.isBatchMode && Cursor.lockState != CursorLockMode.Locked;
+        public bool RequiresClickToRelock => !_isUiPaused && !_cinematicOverride && _lockCursorOnStart && !Application.isBatchMode && Cursor.lockState != CursorLockMode.Locked;
         public bool IsUiPaused { get => _isUiPaused; set => _isUiPaused = value; }
+        public bool IsCinematicOverride => _cinematicOverride;
+
+        public void SetCinematicOverride(bool active)
+        {
+            _cinematicOverride = active;
+            if (!active && _attachedCamera != null)
+            {
+                _attachedCamera.fieldOfView = _baseFieldOfView;
+            }
+        }
         public bool ScreenShakeEnabled
         {
             get => _enableScreenShake;
@@ -114,6 +127,8 @@ namespace ContextIsles.Runtime.CameraRig
 
         private void Start()
         {
+            _attachedCamera = GetComponent<Camera>();
+            if (_attachedCamera != null) _baseFieldOfView = _attachedCamera.fieldOfView;
             _yaw = (_useExplicitInitialYaw || _target == null) ? _initialYaw : _target.eulerAngles.y;
             _currentDistance = _distance;
             if (_lockCursorOnStart && !Application.isBatchMode)
@@ -124,7 +139,7 @@ namespace ContextIsles.Runtime.CameraRig
 
         private void LateUpdate()
         {
-            if (_target == null)
+            if (_target == null || _cinematicOverride)
             {
                 return;
             }

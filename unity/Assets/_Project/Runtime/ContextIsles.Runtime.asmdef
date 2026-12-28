@@ -5,6 +5,7 @@
     "ContextIsles.Domain",
     "Unity.InputSystem",
     "Unity.Cinemachine",
+    "Unity.Timeline",
     "Unity.RenderPipelines.Core.Runtime",
     "Unity.RenderPipelines.Universal.Runtime"
   ],

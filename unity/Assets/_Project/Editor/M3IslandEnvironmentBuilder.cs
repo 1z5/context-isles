@@ -129,8 +129,8 @@ namespace ContextIsles.Editor
             cam.allowHDR = true;
             cam.allowMSAA = true;
 
-            UniversalAdditionalCameraData camData = cam.GetComponent<UniversalAdditionalCameraData>()
-                ?? cam.gameObject.AddComponent<UniversalAdditionalCameraData>();
+            UniversalAdditionalCameraData camData = cam.GetComponent<UniversalAdditionalCameraData>();
+            if (camData == null) camData = cam.gameObject.AddComponent<UniversalAdditionalCameraData>();
             camData.renderPostProcessing = true;
             camData.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
             camData.antialiasingQuality = AntialiasingQuality.Medium;

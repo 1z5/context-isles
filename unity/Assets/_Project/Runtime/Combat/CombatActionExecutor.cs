@@ -205,7 +205,8 @@ namespace ContextIsles.Runtime.Combat
 
             Color burstColor = isClaude ? new Color(1.0f, 0.68f, 0.18f, 1f) : new Color(0.18f, 0.66f, 1.0f, 1f);
             CombatVfxPrimitives.SpawnExpandingRing(center + Vector3.up * 0.4f, burstColor, 0.8f, 9.5f, 0.48f);
-            if (_timeScale != null) _timeScale.TriggerHitstop(0.08f, 0.085f);
+            _host.TriggerBurstCinematic(_host.ActiveCharacterId, center);
+            if (_host.BurstCinematic == null && _timeScale != null) _timeScale.TriggerHitstop(0.08f, 0.085f);
             if (_cameraRig != null) _cameraRig.TriggerShake(0.30f, 0.22f);
 
             // DeepSeek Q spawns a visible slow+DoT FieldZone (7s). If a ChargeOrb is already eligible, register as

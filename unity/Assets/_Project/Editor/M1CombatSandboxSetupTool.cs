@@ -1,6 +1,7 @@
 using System;
 using ContextIsles.Runtime.CameraRig;
 using ContextIsles.Runtime.Characters;
+using ContextIsles.Runtime.Cinematics;
 using ContextIsles.Runtime.Combat;
 using ContextIsles.Runtime.Core;
 using ContextIsles.Runtime.UI;
@@ -113,9 +114,10 @@ namespace ContextIsles.Editor
             orbitRig.SetTargetForEditor(player.transform, 0f, 17f, 4.8f);
             orbitRig.ConfigureCombatCameraForEditor(boss.transform, lockCursorOnLeftClick: false, lockCursorOnStart: true);
 
-            // Encounter Controller + HUD wired cleanly via serialized fields.
+            // Encounter Controller + Cinemachine 3 / Timeline Burst Q Director + HUD.
+            BurstCinematicDirector burstCinematic = M3bBurstCinematicSetupTool.AttachToScene(systems, cam, orbitRig, timeScale);
             CombatEncounterController encounter = systems.AddComponent<CombatEncounterController>();
-            encounter.ConfigureForEditor(eventBus, timeScale, mover, switcher, spawner, loco, orbitRig, boss);
+            encounter.ConfigureForEditor(eventBus, timeScale, mover, switcher, spawner, loco, orbitRig, boss, sandboxAutoResetOnStart: true, burstCinematic: burstCinematic);
             audioCues.ConfigureForEditor(eventBus, encounter);
 
             CombatHudController hud = systems.AddComponent<CombatHudController>();

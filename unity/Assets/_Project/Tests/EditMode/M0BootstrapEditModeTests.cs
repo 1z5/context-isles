@@ -173,6 +173,20 @@ namespace ContextIsles.Tests.EditMode
             Assert.That(registry.FindModelPrefab("claude"), Is.Not.Null, "LocalCharacterOverrides.asset missing 'claude' prefab binding.");
         }
 
+        [Test]
+        public void BurstTimelineAssets_ExistAndHaveNoRestrictedDependencies()
+        {
+            var deepSeekTl = AssetDatabase.LoadAssetAtPath<UnityEngine.Timeline.TimelineAsset>(M3bBurstCinematicSetupTool.DeepSeekTimelinePath);
+            var claudeTl = AssetDatabase.LoadAssetAtPath<UnityEngine.Timeline.TimelineAsset>(M3bBurstCinematicSetupTool.ClaudeTimelinePath);
+
+            Assert.That(deepSeekTl, Is.Not.Null, "Missing DeepSeek_BurstQ.playable");
+            Assert.That(claudeTl, Is.Not.Null, "Missing Claude_BurstQ.playable");
+            Assert.That(deepSeekTl.duration, Is.GreaterThan(0.5d));
+            Assert.That(claudeTl.duration, Is.GreaterThan(0.5d));
+            AssertNoRestrictedDependencies(M3bBurstCinematicSetupTool.DeepSeekTimelinePath);
+            AssertNoRestrictedDependencies(M3bBurstCinematicSetupTool.ClaudeTimelinePath);
+        }
+
         private static void AssertNoRestrictedDependencies(string assetPath)
         {
             string[] deps = AssetDatabase.GetDependencies(assetPath, true);

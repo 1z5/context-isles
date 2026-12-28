@@ -7,6 +7,8 @@
     "ContextIsles.Domain",
     "ContextIsles.Runtime",
     "Unity.InputSystem",
+    "Unity.Cinemachine",
+    "Unity.Timeline",
     "VRM10"
   ],
   "includePlatforms": [],

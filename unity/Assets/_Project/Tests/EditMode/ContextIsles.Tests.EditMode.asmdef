@@ -7,6 +7,7 @@
     "ContextIsles.Domain",
     "ContextIsles.Runtime",
     "ContextIsles.Editor",
+    "Unity.Timeline",
     "VRM10"
   ],
   "includePlatforms": [

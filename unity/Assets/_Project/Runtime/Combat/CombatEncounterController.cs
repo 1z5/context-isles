@@ -5,6 +5,7 @@ using ContextIsles.Domain.Dialogue;
 using ContextIsles.Domain.Progression;
 using ContextIsles.Runtime.CameraRig;
 using ContextIsles.Runtime.Characters;
+using ContextIsles.Runtime.Cinematics;
 using ContextIsles.Runtime.Core;
 using UnityEngine;
 
@@ -27,6 +28,7 @@ namespace ContextIsles.Runtime.Combat
         [SerializeField] private CharacterLocomotionAnimator _locomotionAnimator;
         [SerializeField] private SimpleOrbitCameraRig _cameraRig;
         [SerializeField] private BossHallucinationController _boss;
+        [SerializeField] private BurstCinematicDirector _burstCinematic;
         [SerializeField] private bool _sandboxAutoResetOnStart = true;
 
         [Header("Player Combat Tuning")]
@@ -77,6 +79,7 @@ namespace ContextIsles.Runtime.Combat
         public bool HasPendingNormalStrike => _executor != null && _executor.HasPendingNormalStrike;
         public bool LastNormalStrikeHit => _executor != null && _executor.LastNormalStrikeHit;
         public bool IsInputPausedForUi => _inputPausedForUi;
+        public BurstCinematicDirector BurstCinematic => _burstCinematic;
 
         public string ActiveCharacterId =>
             _switcher != null && _switcher.CurrentCharacter != null ? _switcher.CurrentCharacter.CharacterId : CharacterIds.DeepSeek;
@@ -99,7 +102,8 @@ namespace ContextIsles.Runtime.Combat
             CharacterLocomotionAnimator locomotionAnimator,
             SimpleOrbitCameraRig cameraRig,
             BossHallucinationController boss,
-            bool sandboxAutoResetOnStart = true)
+            bool sandboxAutoResetOnStart = true,
+            BurstCinematicDirector burstCinematic = null)
         {
             _eventBus = eventBus;
             _timeScaleManager = timeScaleManager;
@@ -110,6 +114,7 @@ namespace ContextIsles.Runtime.Combat
             _cameraRig = cameraRig;
             _boss = boss;
             _sandboxAutoResetOnStart = sandboxAutoResetOnStart;
+            _burstCinematic = burstCinematic;
         }
 #endif
 
@@ -184,10 +189,13 @@ namespace ContextIsles.Runtime.Combat
             }
 
             RestoreLocalAnimatorSpeed();
+            if (_burstCinematic != null) _burstCinematic.CancelImmediate();
         }
 
         public void SoftResetCombatState()
         {
+            if (_burstCinematic != null) _burstCinematic.CancelImmediate();
+            if (_hazards != null) _hazards.IsCinematicInvulnerable = false;
             _tokenPool.ResetToBaseline();
             _contextManager.ResetForNewEncounter();
             _dialogueProvider.ResetCooldowns();
@@ -233,6 +241,7 @@ namespace ContextIsles.Runtime.Combat
 
             TickLocalAnimatorHitstop(Time.unscaledDeltaTime);
             TickCooldowns(dt);
+            if (_hazards != null) _hazards.IsCinematicInvulnerable = _burstCinematic != null && _burstCinematic.IsPlaying;
 
             if (_inputPausedForUi)
             {
@@ -266,6 +275,13 @@ namespace ContextIsles.Runtime.Combat
         public int ConsumeDeepSeekChainFocus() { int v = _deepSeekChainFocusStacks; _deepSeekChainFocusStacks = 0; return v; }
         public void RecordGoldenHandoff() { _goldenHandoffCount++; GoldenHandoffRecorded?.Invoke(); }
         public void ScheduleEchoRefactorBlades(ICombatTarget target, int baseDamage) => _modRunner.ScheduleEchoRefactorBlades(target, baseDamage);
+
+        public void TriggerBurstCinematic(string characterId, Vector3 targetPos)
+        {
+            if (_burstCinematic == null || _mover == null) return;
+            _burstCinematic.PlayBurst(characterId, _mover.transform, targetPos);
+            if (_hazards != null) _hazards.IsCinematicInvulnerable = _burstCinematic.IsPlaying;
+        }
 
         public void LockMovementBriefly(float seconds)
         {
