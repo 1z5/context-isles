@@ -2,6 +2,12 @@
 
 All notable milestone and tuning changes for ContextIsles are recorded here (keeping `docs/01-combat-design.md` focused on frozen gameplay rules).
 
+## M3b · Cinemachine 3 + Timeline Q-Burst Cinematics & Unified Gate CLI (2026-12-28)
+- **Unified verification CLI**: Added `tools/verify_all.sh` (`fast` / `--metal` / `--metal-quick`) chaining Git isolation check, `DomainTests`, Unity EditMode & PlayMode, Public zero-restricted build smoke, and LocalDev 1080p Metal benchmark + visual captures.
+- **Decoupled Q-Burst Ultimate Cutscenes**: Added `IBurstCinematicPlayer`, `BurstCinematicDirector`, `BurstCinematicVfx`, and `M3bBurstCinematicSetupTool` generating `DeepSeek_BurstQ.playable` & `Claude_BurstQ.playable` (`TimelineAsset`) wired with `CinemachineBrain` + `CinemachineCamera` across `MainIsland.unity` and `CombatSandbox.unity`.
+- **Visual & camera polish**: Full-screen widescreen letterbox + Ultimate callout titles (auto-hiding normal HUD during the 0.95s burst), breaching Sapphire Abyssal Whale (DeepSeek Q) & translucent HDR Golden Refactor Slash Storm (Claude Q) framed cleanly from a side-3/4 angle, seamless 360° `dir.xz` Aurora sky coordinates (removing `atan2` seam), cinematic invulnerability (`PlayerHazardResolver.IsCinematicInvulnerable`), and `UniversalAdditionalCameraData` post-FX component fix.
+- **Verification**: `dotnet test` 50/50, EditMode 12/12, PlayMode 40/40, Public `RestrictedAssets=0 / VRM=0 / Mixamo=0`, 60s 1080p Apple M5 Metal benchmark `408.40 FPS` (`P95 = 3.292 ms`, `1% low = 256.23 FPS`, `0` fall resets, `0` error shaders), and 8-screenshot visual audit including both Q Ultimates.
+
 ## M3a · De-Grayboxing, Dual-VRM `lilToon` Migration & Dynamic BGM/SFX (2026-12-27)
 - **Original URP 17 HLSL shaders (MIT)**: Added `ContextIsles/AnimeSkyAurora`, `ContextIsles/StylizedGround`, `ContextIsles/StylizedWater`, and `ContextIsles/HologramRunes`, plus HDR Bloom + ACES Tonemapping + SMAA Global `Volume` and smooth `IslandAtmosphereController` Camp ⇄ Tide sky/aurora/fog transitions.
 - **Floating-island architecture & stylized enemies**: Added rocky under-spires beneath all 5 plateaus, 6 distant floating sky-islets with sakura trees, shimmering sky-sea water, Camp crystal spring pool, sakura/emerald anime trees, warm stone lanterns, glowing hologram Campfire Terminal & Tide Anchor obelisk, stepping-stone trails, wildflowers, Ruins stone arch, sculpted `CombatCover` pillars, ambient sky motes, and multi-part silhouettes for `Slime404`, `DriftDrone`, `RuinElite`, and `Boss_OOMConstruct`.

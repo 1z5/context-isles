@@ -1,4 +1,4 @@
-# 05 · 质量门禁驱动路线图（M0–M5 · v3.0 · 2026-12-27 修订）
+# 05 · 质量门禁驱动路线图（M0–M5 · v3.1 · 2026-12-28 修订）
 
 > 本项目不设死板周数截止线，采用 **「质量门禁驱动 + 慢工出细活 + 人机结对教学」** 推进。只保留一条专业防返工纪律：**M0–M2 先用灰盒/占位验证玩法与手感，M3–M5 再放开手脚死磕精品美术与演出。**
 
@@ -86,4 +86,9 @@
   - `dotnet test` **50/50** · EditMode **11/11** · PlayMode **38/38** · `Public` 公开包 `RestrictedAssets=0 / VRM=0 / Mixamo=0` 且通过 `check_m0_player.py --smoke`
   - **M3a 1080p Metal 60 秒带怪+后处理基准**（Apple M5 / 1920×1080 / 18,884 帧）：平均 **314.73 FPS**、`P95 = 3.992 ms`、`1% low = 221.96 FPS`、超 16.7ms 仅 `0.011%`、切人 4 次峰值 `3.350 ms`、掉出地图 `0` 次、`errorShaderCount = 0`
   - **6 张 1080p 截图复验**：逐张核验营地全景、双角色 `lilToon` 正面特写（蓝鲸娘与 Claude 面部/眼睛/描边均干净无瑕疵）、草原清怪、栈顶 Boss 与极光幕、三选一插件弹窗与结算卡
-- [ ] **下一步（M3b 前置）**：请花 5～10 分钟试玩新版 `ContextIslesMainIslandDemo.app` 并填录 [docs/playtest/M1.md](playtest/M1.md)，确认底盘手感后再进入 **M3b**（Cinemachine 3 + Timeline Q 大招运镜 & Blender 终版 Claude 精修）！
+- [x] **M3b（Cinemachine 3 + Timeline 双角色 Q 大招特写 & 统一一键验证门禁）已完成**：
+  - 新增统一本地验证入口 [tools/verify_all.sh](../tools/verify_all.sh)（支持默认快速门禁 / `--metal` 60 秒全量 / `--metal-quick` 10 秒快测）
+  - 新增解耦大招演出管线 `IBurstCinematicPlayer` / `BurstCinematicDirector` / `BurstCinematicVfx` 与代码化生成器 `M3bBurstCinematicSetupTool`，产出公开 MIT 资产 `DeepSeek_BurstQ.playable` 与 `Claude_BurstQ.playable` 并接入 `MainIsland` & `CombatSandbox`
+  - 大招期间（`0.95s` 无缩放真实时间）通过 `CinemachineBrain` + `CinemachineCamera` 接管特写运镜、隐藏常规 HUD 展示宽银幕黑边与大招字幕、播放蓝鲸跃空/金色重构斩击特效与大招和弦音效、严格守住 `Time.timeScale >= 0.05f` 并提供无敌帧，结束/重置无缝归还相机与 FOV；同步修复 `AnimeSkyAurora` 360° 极光接缝与 `Main Camera` URP 后处理组件挂载
+  - **验证全绿**：`dotnet test` **50/50** · EditMode **12/12** · PlayMode **40/40** · 60 秒 1080p Metal 基准 **408.40 FPS / P95 3.292ms / 1% low 256.23 FPS / 0 errorShader** · 8 张 1080p 实机图（含双角色 Q 电影级特写）复验通过
+- [ ] **可选角色颜值精修（零手工雕塑门槛）**：终版 Claude 后续随时可通过 **VRoid Studio + BOOTH 现成免费/百元级发型服饰预设** 30 分钟“换装”导出并一键跑 `LocalVrmLilToonMigrationTool` 替换，无需手工从零 Blender 雕塑；接下来可直接进入 **M4（12 插件三大流派 + 多型号变身 + 纯 C# 无头数值模拟器）**！
