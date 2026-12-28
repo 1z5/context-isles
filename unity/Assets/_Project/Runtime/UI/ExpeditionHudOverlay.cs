@@ -140,9 +140,20 @@ namespace ContextIsles.Runtime.UI
             {
                 IslandEnemyAgent e = enemies[i];
                 if (e == null || !e.IsAlive) continue;
-                Vector3 worldPos = e.Position + Vector3.up * (e.AimHeight + 0.85f);
+
+                // Only display world HP bars for enemies on the player's current elevation & combat proximity
+                // so distant Ruins enemies never leave orphan bars floating above Meadow hills.
+                if (_playerTransform != null)
+                {
+                    float flatDist = CombatTargetRegistry.FlatDistance(_playerTransform.position, e.Position);
+                    float yDelta = Mathf.Abs(_playerTransform.position.y - e.Position.y);
+                    if (flatDist > 24f || yDelta > 4.2f) continue;
+                }
+
+                float headMargin = e.IsElite ? 0.55f : 0.34f;
+                Vector3 worldPos = e.Position + Vector3.up * (e.AimHeight + headMargin);
                 Vector3 sp = _mainCam.WorldToScreenPoint(worldPos);
-                if (sp.z <= 0f || sp.z > 45f) continue;
+                if (sp.z <= 0f || sp.z > 28f) continue;
 
                 float vx = (sp.x / Screen.width) * 1920f;
                 float vy = ((Screen.height - sp.y) / Screen.height) * 1080f;

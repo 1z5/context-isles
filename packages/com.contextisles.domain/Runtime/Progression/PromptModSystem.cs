@@ -167,9 +167,24 @@ namespace ContextIsles.Domain.Progression
 
             int take = Math.Min(Math.Max(0, desiredCount), pool.Count);
             var result = new List<PromptModDefinition>(take);
-            for (int i = 0; i < take; i++)
+            var usedArchetypes = new HashSet<PromptModArchetype>();
+
+            // First pass: prefer distinct archetypes so a 3-choice draft naturally surfaces diverse build paths.
+            for (int i = 0; i < pool.Count && result.Count < take; i++)
             {
-                result.Add(pool[i]);
+                if (usedArchetypes.Add(pool[i].Archetype))
+                {
+                    result.Add(pool[i]);
+                }
+            }
+
+            // Second pass: fill any remaining slots if fewer than desiredCount archetypes remain unowned.
+            for (int i = 0; i < pool.Count && result.Count < take; i++)
+            {
+                if (!result.Contains(pool[i]))
+                {
+                    result.Add(pool[i]);
+                }
             }
 
             return result;

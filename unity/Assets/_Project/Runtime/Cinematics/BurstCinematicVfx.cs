@@ -58,10 +58,13 @@ namespace ContextIsles.Runtime.Cinematics
                 Vector3 dir = targetPos - casterPos;
                 dir.y = 0f;
                 Vector3 forward = dir.sqrMagnitude > 0.05f ? dir.normalized : Vector3.forward;
+                Vector3 right = Vector3.Cross(Vector3.up, forward).normalized;
 
-                _startPos = casterPos - forward * 1.4f + Vector3.up * 1.8f;
-                _apexPos = Vector3.Lerp(casterPos, targetPos, 0.42f) + Vector3.up * 5.8f;
-                _crashPos = targetPos + Vector3.up * 0.4f;
+                // Broadside breach arc rising through the open aurora sky to DeepSeek's left-rear so the
+                // side-front 3/4 camera showcases BOTH her face and the full glowing whale silhouette cleanly.
+                _startPos = casterPos - right * 4.4f - forward * 1.4f + Vector3.up * 1.4f;
+                _apexPos = casterPos - right * 2.8f + forward * 1.2f + Vector3.up * 4.8f;
+                _crashPos = targetPos + Vector3.up * 0.5f;
 
                 Material bodyMat = CreateHdrMat(new Color(0.14f, 0.72f, 1.55f, 0.82f), transparent: true);
                 Material crestMat = CreateHdrMat(new Color(0.55f, 1.75f, 2.35f, 0.95f), transparent: true);
@@ -155,8 +158,10 @@ namespace ContextIsles.Runtime.Cinematics
                 Vector3 dir = targetPos - casterPos;
                 dir.y = 0f;
                 Vector3 fwd = dir.sqrMagnitude > 0.05f ? dir.normalized : Vector3.forward;
-                // Keep slashes anchored around the target & behind/beyond Claude so they never clip her face/torso!
-                _center = targetPos + fwd * 0.4f + Vector3.up * 1.65f;
+                Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
+                // Anchor slashes cleanly in the open backdrop behind Claude's left shoulder so the right-front
+                // 3/4 camera frames her face cleanly against radiant crisscrossing golden blades without clipping her!
+                _center = casterPos - right * 2.6f - fwd * 0.8f + Vector3.up * 1.75f;
                 _baseRot = Quaternion.LookRotation(fwd, Vector3.up);
 
                 Material haloMat = CreateHdrMat(new Color(1.95f, 1.25f, 0.24f, 0.68f), transparent: true);

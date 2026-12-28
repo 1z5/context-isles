@@ -51,13 +51,13 @@ namespace ContextIsles.Editor
                     m.SetFloat("_AuroraIntensity", 0.14f);
                 }),
                 CampStone = CreateOrUpdateGroundMat("M3_CampStone",
-                    new Color(0.88f, 0.85f, 0.78f, 1f), new Color(0.78f, 0.75f, 0.68f, 1f),
-                    new Color(0.50f, 0.49f, 0.52f, 1f), new Color(0.32f, 0.33f, 0.38f, 1f),
-                    tileStrength: 0.45f, tileScale: 0.42f, rimStrength: 0.20f),
+                    new Color(0.84f, 0.79f, 0.70f, 1f), new Color(0.66f, 0.63f, 0.57f, 1f),
+                    new Color(0.48f, 0.47f, 0.50f, 1f), new Color(0.30f, 0.31f, 0.36f, 1f),
+                    tileStrength: 0.74f, tileScale: 0.52f, rimStrength: 0.22f),
                 MeadowGrass = CreateOrUpdateGroundMat("M3_MeadowGrass",
-                    new Color(0.48f, 0.82f, 0.38f, 1f), new Color(0.28f, 0.64f, 0.34f, 1f),
-                    new Color(0.49f, 0.46f, 0.42f, 1f), new Color(0.31f, 0.30f, 0.32f, 1f),
-                    tileStrength: 0.0f, tileScale: 0.5f, rimStrength: 0.24f),
+                    new Color(0.52f, 0.78f, 0.30f, 1f), new Color(0.21f, 0.50f, 0.28f, 1f),
+                    new Color(0.48f, 0.44f, 0.40f, 1f), new Color(0.29f, 0.28f, 0.32f, 1f),
+                    tileStrength: 0.0f, tileScale: 0.5f, rimStrength: 0.26f),
                 DataRuins = CreateOrUpdateGroundMat("M3_DataRuins",
                     new Color(0.56f, 0.60f, 0.68f, 1f), new Color(0.42f, 0.48f, 0.58f, 1f),
                     new Color(0.38f, 0.40f, 0.46f, 1f), new Color(0.24f, 0.26f, 0.32f, 1f),
@@ -139,7 +139,7 @@ namespace ContextIsles.Editor
             RenderSettings.skybox = pal.SkyboxAurora;
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogDensity = 0.0028f;
+            RenderSettings.fogDensity = 0.0044f;
 
             string profilePath = M0SceneSetupTool.MaterialsDir + "/M3_MainIslandVolumeProfile.asset";
             VolumeProfile profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(profilePath);
@@ -152,21 +152,21 @@ namespace ContextIsles.Editor
             profile.components.Clear();
 
             Bloom bloom = profile.Add<Bloom>(true);
-            bloom.threshold.Override(0.95f);
-            bloom.intensity.Override(0.42f);
-            bloom.scatter.Override(0.66f);
+            bloom.threshold.Override(1.06f);
+            bloom.intensity.Override(0.34f);
+            bloom.scatter.Override(0.62f);
 
             Tonemapping tonemap = profile.Add<Tonemapping>(true);
             tonemap.mode.Override(TonemappingMode.ACES);
 
             ColorAdjustments colorAdj = profile.Add<ColorAdjustments>(true);
-            colorAdj.postExposure.Override(0.08f);
-            colorAdj.contrast.Override(7f);
-            colorAdj.saturation.Override(14f);
+            colorAdj.postExposure.Override(-0.04f);
+            colorAdj.contrast.Override(10f);
+            colorAdj.saturation.Override(16f);
 
             Vignette vig = profile.Add<Vignette>(true);
-            vig.intensity.Override(0.16f);
-            vig.smoothness.Override(0.45f);
+            vig.intensity.Override(0.14f);
+            vig.smoothness.Override(0.48f);
 
             EditorUtility.SetDirty(profile);
 
@@ -286,9 +286,17 @@ namespace ContextIsles.Editor
             CreateNoCollider(parent, PrimitiveType.Cylinder, "CampPoolBasin", new Vector3(-8.2f, 8.08f, -36.5f), new Vector3(5.2f, 0.14f, 4.4f), pal.TrimStone);
             CreateNoCollider(parent, PrimitiveType.Cylinder, "CampPoolWater", new Vector3(-8.2f, 8.15f, -36.5f), new Vector3(4.5f, 0.06f, 3.8f), pal.CampPoolWater);
 
-            // M3.5 Camp Hearth Rug + Cozy Rest Pavilion & Bench behind spawn/campfire (all non-colliding).
-            CreateNoCollider(parent, PrimitiveType.Cylinder, "CampHearthRing", new Vector3(0f, 8.02f, -33f), new Vector3(5.8f, 0.04f, 5.8f), pal.SummitAltar);
-            BuildCampRestPavilion(parent, new Vector3(-4.2f, 8.0f, -41.4f), pal);
+            // M3.5/M3.6 Camp Hearth Plaza Mosaic + Rest Pavilion (placed South-East so Shot 01's SW camera is 100% clear!).
+            CreateNoCollider(parent, PrimitiveType.Cylinder, "CampHearthOuterRing", new Vector3(0f, 8.015f, -33f), new Vector3(7.4f, 0.03f, 7.4f), pal.TrimStone);
+            CreateNoCollider(parent, PrimitiveType.Cylinder, "CampHearthRing", new Vector3(0f, 8.03f, -33f), new Vector3(5.6f, 0.04f, 5.6f), pal.SummitAltar);
+            CreateNoCollider(parent, PrimitiveType.Cylinder, "CampHearthGlowTrim", new Vector3(0f, 8.045f, -33f), new Vector3(4.3f, 0.02f, 4.3f), pal.HoloCyan);
+            BuildCampRestPavilion(parent, new Vector3(6.8f, 8.0f, -40.8f), Quaternion.Euler(0f, -24f, 0f), pal);
+
+            // Layered stone flowerbeds & lush foliage planters framing the Camp courtyard (breaking up flat stone expanse).
+            BuildCampFlowerPlanter(parent, "CampPlanter_NE", new Vector3(7.2f, 8.0f, -35.2f), pal, sakuraAccent: true);
+            BuildCampFlowerPlanter(parent, "CampPlanter_SW", new Vector3(-6.8f, 8.0f, -41.4f), pal, sakuraAccent: false);
+            BuildCampFlowerPlanter(parent, "CampPlanter_NW", new Vector3(-7.6f, 8.0f, -27.2f), pal, sakuraAccent: true);
+            BuildCampFlowerPlanter(parent, "CampPlanter_N", new Vector3(2.2f, 8.0f, -25.2f), pal, sakuraAccent: false);
 
             // M3.5 Distinct Landmark 1: Cyan Tide Departure Arch framing TideAnchor (-4.5, 8, -30).
             BuildLandmarkArch(parent, "TideDepartureArch", new Vector3(-4.5f, 8.0f, -30f), Quaternion.Euler(0f, 18f, 0f), 4.6f, 4.4f, pal.TrimStone, pal.HoloCyan);
@@ -303,11 +311,24 @@ namespace ContextIsles.Editor
             BuildAnimeTree(parent, new Vector3(-10.2f, 8.0f, -29.0f), 1.05f, pal.TreeTrunk, pal.FoliageMint);
         }
 
-        private static void BuildCampRestPavilion(Transform parent, Vector3 groundPos, Palette pal)
+        private static void BuildCampFlowerPlanter(Transform parent, string name, Vector3 groundPos, Palette pal, bool sakuraAccent)
+        {
+            var root = new GameObject(name);
+            root.transform.SetParent(parent, false);
+            root.transform.position = groundPos;
+            CreateNoCollider(root.transform, PrimitiveType.Cube, "StoneBorder", new Vector3(0f, 0.22f, 0f), new Vector3(3.2f, 0.44f, 1.8f), pal.TrimStone);
+            CreateNoCollider(root.transform, PrimitiveType.Cube, "GrassBed", new Vector3(0f, 0.42f, 0f), new Vector3(2.75f, 0.14f, 1.35f), pal.MeadowGrass);
+            CreateNoCollider(root.transform, PrimitiveType.Sphere, "ShrubL", new Vector3(-0.75f, 0.72f, 0.1f), new Vector3(1.1f, 0.65f, 0.95f), pal.FoliageEmerald);
+            CreateNoCollider(root.transform, PrimitiveType.Sphere, "ShrubR", new Vector3(0.65f, 0.68f, -0.1f), new Vector3(1.0f, 0.58f, 0.90f), pal.FoliageMint);
+            CreateNoCollider(root.transform, PrimitiveType.Sphere, "BlossomA", new Vector3(-0.15f, 0.88f, 0.2f), Vector3.one * 0.46f, sakuraAccent ? pal.FoliageSakura : pal.HoloGold);
+            CreateNoCollider(root.transform, PrimitiveType.Sphere, "BlossomB", new Vector3(0.85f, 0.82f, 0.18f), Vector3.one * 0.34f, sakuraAccent ? pal.HoloGold : pal.FoliageSakura);
+        }
+
+        private static void BuildCampRestPavilion(Transform parent, Vector3 groundPos, Quaternion rot, Palette pal)
         {
             var root = new GameObject("CampRestPavilion");
             root.transform.SetParent(parent, false);
-            root.transform.position = groundPos;
+            root.transform.SetPositionAndRotation(groundPos, rot);
 
             CreateNoCollider(root.transform, PrimitiveType.Cube, "Deck", new Vector3(0f, 0.08f, 0f), new Vector3(5.2f, 0.16f, 3.6f), pal.TrimStone);
             Vector3[] posts =
@@ -354,22 +375,51 @@ namespace ContextIsles.Editor
                 CreateNoCollider(parent, PrimitiveType.Cylinder, $"MeadowStepStone_{i}", stones[i], new Vector3(1.8f, 0.05f, 1.4f), pal.TrimStone);
             }
 
-            // Perimeter trees & stylized rocks framing the Meadow Clearing (keeping center radius 10m completely clear!).
-            BuildAnimeTree(parent, new Vector3(15.0f, 0f, -12.0f), 1.25f, pal.TreeTrunk, pal.FoliageEmerald);
-            BuildAnimeTree(parent, new Vector3(15.5f, 0f, 6.5f), 1.10f, pal.TreeTrunk, pal.FoliageMint);
-            BuildAnimeTree(parent, new Vector3(-15.5f, 0f, -11.5f), 1.18f, pal.TreeTrunk, pal.FoliageSakura);
-            BuildAnimeTree(parent, new Vector3(12.5f, 0f, 9.2f), 0.95f, pal.TreeTrunk, pal.FoliageEmerald);
+            // Perimeter trees & stylized rocks framing the Meadow Clearing (keeping center radius 8.5m unobstructed!).
+            BuildAnimeTree(parent, new Vector3(15.0f, 0f, -12.0f), 1.28f, pal.TreeTrunk, pal.FoliageEmerald);
+            BuildAnimeTree(parent, new Vector3(15.5f, 0f, 6.5f), 1.15f, pal.TreeTrunk, pal.FoliageMint);
+            BuildAnimeTree(parent, new Vector3(-15.5f, 0f, -11.5f), 1.22f, pal.TreeTrunk, pal.FoliageSakura);
+            BuildAnimeTree(parent, new Vector3(12.5f, 0f, 9.2f), 1.00f, pal.TreeTrunk, pal.FoliageEmerald);
+            BuildAnimeTree(parent, new Vector3(-9.8f, 0f, 8.8f), 1.08f, pal.TreeTrunk, pal.FoliageSakura);
+            BuildAnimeTree(parent, new Vector3(7.6f, 0f, -12.6f), 0.92f, pal.TreeTrunk, pal.FoliageMint);
 
-            // Non-colliding grass & glowing wildflower tufts along Meadow perimeter.
+            // Weathered mossy meadow boulders & low stone ruin accent breaking up horizon silhouette (non-colliding).
+            Vector3[] rocks =
+            {
+                new Vector3(-7.8f, 0.25f, 5.2f), new Vector3(8.6f, 0.22f, 4.4f), new Vector3(-10.5f, 0.30f, -9.2f),
+                new Vector3(11.4f, 0.28f, -3.2f), new Vector3(-3.2f, 0.22f, 8.2f), new Vector3(4.2f, 0.20f, 7.6f)
+            };
+            for (int i = 0; i < rocks.Length; i++)
+            {
+                GameObject rock = CreateNoCollider(parent, PrimitiveType.Sphere, $"MeadowBoulder_{i}", rocks[i],
+                    new Vector3(1.6f + (i % 3) * 0.45f, 0.72f + (i % 2) * 0.26f, 1.35f + ((i + 1) % 3) * 0.35f), pal.CliffRock);
+                rock.transform.localRotation = Quaternion.Euler(0f, i * 47f, 0f);
+            }
+
+            // Broken mossy stone ruin pillar on far-left meadow edge adding anime environmental storytelling.
+            CreateNoCollider(parent, PrimitiveType.Cube, "MeadowRuinBase", new Vector3(-8.2f, 0.35f, 6.4f), new Vector3(3.4f, 0.70f, 1.4f), pal.DataRuins);
+            CreateNoCollider(parent, PrimitiveType.Cube, "MeadowRuinColumn", new Vector3(-9.1f, 1.85f, 6.4f), new Vector3(0.95f, 3.0f, 0.95f), pal.TrimStone);
+            CreateNoCollider(parent, PrimitiveType.Cube, "MeadowRuinRune", new Vector3(-9.1f, 2.55f, 6.4f), new Vector3(1.02f, 0.16f, 1.02f), pal.HoloCyan);
+
+            // Rich scattered non-colliding grass bushes & wildflower patches across Meadow rings.
             Vector3[] tufts =
             {
                 new Vector3(11.5f, 0.15f, -9.5f), new Vector3(13.2f, 0.15f, 2.5f), new Vector3(-12.2f, 0.15f, -6.5f),
-                new Vector3(-11.0f, 0.15f, 8.2f), new Vector3(6.5f, 0.15f, 8.8f), new Vector3(-4.5f, 0.15f, -12.2f)
+                new Vector3(-11.0f, 0.15f, 8.2f), new Vector3(6.5f, 0.15f, 8.8f), new Vector3(-4.5f, 0.15f, -12.2f),
+                new Vector3(-7.4f, 0.12f, -2.0f), new Vector3(7.8f, 0.12f, -1.5f), new Vector3(-6.2f, 0.12f, 4.6f),
+                new Vector3(6.8f, 0.12f, 4.8f), new Vector3(-1.8f, 0.12f, 7.2f), new Vector3(2.8f, 0.12f, 6.8f),
+                new Vector3(-9.2f, 0.12f, 2.4f), new Vector3(9.8f, 0.12f, -6.8f), new Vector3(-6.5f, 0.12f, -9.4f),
+                new Vector3(4.5f, 0.12f, -9.8f)
             };
             for (int i = 0; i < tufts.Length; i++)
             {
-                CreateNoCollider(parent, PrimitiveType.Sphere, $"GrassBush_{i}", tufts[i], new Vector3(1.4f, 0.65f, 1.4f), i % 2 == 0 ? pal.FoliageMint : pal.FoliageEmerald);
-                CreateNoCollider(parent, PrimitiveType.Sphere, $"Wildflower_{i}", tufts[i] + new Vector3(0.4f, 0.3f, 0.2f), Vector3.one * 0.28f, i % 3 == 0 ? pal.HoloGold : pal.FoliageSakura);
+                float s = i < 6 ? 1.35f : 0.92f;
+                CreateNoCollider(parent, PrimitiveType.Sphere, $"GrassBush_{i}", tufts[i], new Vector3(s * 1.1f, s * 0.46f, s), i % 2 == 0 ? pal.FoliageMint : pal.FoliageEmerald);
+                CreateNoCollider(parent, PrimitiveType.Sphere, $"Wildflower_{i}", tufts[i] + new Vector3(0.32f, 0.24f, 0.18f), Vector3.one * 0.24f, i % 3 == 0 ? pal.HoloGold : pal.FoliageSakura);
+                if (i % 2 == 0)
+                {
+                    CreateNoCollider(parent, PrimitiveType.Sphere, $"WildflowerSub_{i}", tufts[i] + new Vector3(-0.28f, 0.20f, -0.16f), Vector3.one * 0.19f, pal.TrimStone);
+                }
             }
         }
 
@@ -447,10 +497,14 @@ namespace ContextIsles.Editor
             var root = new GameObject("StylizedTree");
             root.transform.SetParent(parent, false);
             root.transform.localPosition = basePos;
-            CreateNoCollider(root.transform, PrimitiveType.Cylinder, "Trunk", new Vector3(0f, 1.3f * scale, 0f), new Vector3(0.42f * scale, 1.3f * scale, 0.42f * scale), trunkMat);
-            CreateNoCollider(root.transform, PrimitiveType.Sphere, "CanopyMain", new Vector3(0f, 3.1f * scale, 0f), new Vector3(2.8f * scale, 2.2f * scale, 2.8f * scale), canopyMat);
-            CreateNoCollider(root.transform, PrimitiveType.Sphere, "CanopySideA", new Vector3(0.95f * scale, 2.75f * scale, 0.55f * scale), new Vector3(1.9f * scale, 1.6f * scale, 1.9f * scale), canopyMat);
-            CreateNoCollider(root.transform, PrimitiveType.Sphere, "CanopySideB", new Vector3(-0.85f * scale, 2.85f * scale, -0.5f * scale), new Vector3(1.8f * scale, 1.5f * scale, 1.8f * scale), canopyMat);
+            CreateNoCollider(root.transform, PrimitiveType.Cylinder, "Trunk", new Vector3(0f, 1.35f * scale, 0f), new Vector3(0.40f * scale, 1.35f * scale, 0.40f * scale), trunkMat);
+            CreateNoCollider(root.transform, PrimitiveType.Cylinder, "BranchA", new Vector3(0.36f * scale, 2.15f * scale, 0.18f * scale), new Vector3(0.18f * scale, 0.65f * scale, 0.18f * scale), trunkMat)
+                .transform.localRotation = Quaternion.Euler(14f, 0f, -32f);
+            CreateNoCollider(root.transform, PrimitiveType.Sphere, "CanopyCrown", new Vector3(0f, 3.35f * scale, 0f), new Vector3(2.65f * scale, 2.05f * scale, 2.65f * scale), canopyMat);
+            CreateNoCollider(root.transform, PrimitiveType.Sphere, "CanopySideA", new Vector3(1.05f * scale, 2.75f * scale, 0.55f * scale), new Vector3(1.95f * scale, 1.55f * scale, 1.95f * scale), canopyMat);
+            CreateNoCollider(root.transform, PrimitiveType.Sphere, "CanopySideB", new Vector3(-0.95f * scale, 2.90f * scale, -0.55f * scale), new Vector3(1.85f * scale, 1.50f * scale, 1.85f * scale), canopyMat);
+            CreateNoCollider(root.transform, PrimitiveType.Sphere, "CanopySideC", new Vector3(-0.45f * scale, 2.55f * scale, 0.95f * scale), new Vector3(1.65f * scale, 1.35f * scale, 1.65f * scale), canopyMat);
+            CreateNoCollider(root.transform, PrimitiveType.Sphere, "CanopyTop", new Vector3(0.25f * scale, 4.05f * scale, -0.20f * scale), new Vector3(1.55f * scale, 1.15f * scale, 1.55f * scale), canopyMat);
         }
 
         private static void BuildLanternPost(Transform parent, Vector3 basePos, Palette pal)

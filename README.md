@@ -3,7 +3,7 @@
 [![Domain CI](https://github.com/1z5/context-isles/actions/workflows/domain-ci.yml/badge.svg)](https://github.com/1z5/context-isles/actions/workflows/domain-ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-> **当前状态**：`M0` 地基已毕业 · `M1`/`M2` 已封源码 tag [`v0.0.5`](https://github.com/1z5/context-isles/releases/tag/v0.0.5) · `M3a`/`M3b`（脱灰盒 + 双 VRM `lilToon` + `VA-models / 02_Claude_V3` + Cinemachine 3/Timeline Q 大招）已完成 · **`M3.5`（暂停 M4 · 坡道/跨层隔离/输入锁/存档容错/节奏强化/营地净空 UI 与 `PublicMainIsland` 构建入口）已全绿通过**：Domain `51/51` / EditMode `12/12` / PlayMode `61/61`、`Public` 与 `PublicMainIsland` 均 `RestrictedAssets=0 / VRM=0 / Mixamo=0`、`MainIsland` 1080p Apple M5 Metal 基准 `238.20 FPS / P95 6.112ms / 1% low 133.40 FPS / 0 errorShader` 与 8 张实机图自检完成。**M4 暂保持冻结**，待完成两局真人试玩并填写 [docs/playtest/M1.md](docs/playtest/M1.md) 后解冻进入 **M4（12 插件流派构筑 + 多型号变身 + 纯 C# 无头数值模拟器）**。
+> **当前状态**：`M0` 地基已毕业 · `M1`/`M2` 已封源码 tag [`v0.0.5`](https://github.com/1z5/context-isles/releases/tag/v0.0.5) · **`M3`（M3a / M3b / M3.5 / M3.6）已全部完成并全绿**：Domain `52/52` / EditMode `12/12` / PlayMode `61/61`、`Public` 与 `PublicMainIsland` 均 `RestrictedAssets=0 / VRM=0 / Mixamo=0`、`MainIsland` 60 秒双角色（蓝鲸娘 `30.00s` + `Claude V3` `30.00s`）1080p Apple M5 Metal 基准 `159.45 FPS / P95 10.401ms / 1% low 82.05 FPS / 0 掉落 / 0 errorShader`，8 张 1080p 实机图（零遮挡双大招特写、工字石砖与笔触草地、三流派均衡选卡）全部目检通过。**M4** 待所有者轻试玩反馈或直接确认解冻后即可开工（详见 [docs/05-roadmap-and-milestones.md](docs/05-roadmap-and-milestones.md)）。
 >
 > **授权说明**：`ContextIsles` 为当前开发代号（目录名与 C# 根命名空间），与未来正式对外产品名解耦。本仓库 [MIT License](LICENSE) **仅覆盖自有源码、脚本、着色器与原创规划文档**；社区 AI 娘角色形象与同人设定（如溟月 / `@上善无形`、`@ZipZipPipe`、`@ニケ` 等）及本地受限模型/动作**不随 MIT 授权**，详见 [NOTICE](NOTICE) 与 [ASSET_LEDGER.md](docs/ASSET_LEDGER.md)。
 
@@ -76,7 +76,7 @@ brew install --cask unity-hub dotnet-sdk blender
 
 ### 4. 验证门禁与本地构建
 
-- 一键本地全量门禁：`./tools/verify_all.sh`（Domain + EditMode + PlayMode + Public 零受限构建冒烟），加 `--metal` 或 `--metal-quick` 联动跑 1080p 真 Metal 基准、8 张实机截图采集与 JSON 指标自动断言。
-- 纯 C# 领域测试：`dotnet build tests/DomainCompat/ContextIsles.Domain.csproj -c Release && dotnet test tests/DomainTests/DomainTests.csproj -c Release`（当前 **51/51**，含战斗数学、双轨破防倍率、回蓝/ID 唯一性、6 项提示词插件、出征状态机、幂等原子 `save.json` 存档及 `LoadDetailed` 故障状态/非覆盖备份回归与按在场角色匹配的 `LocalPresetDialogueProvider` 台词冷却/插值）
+- 一键本地全量门禁：`./tools/verify_all.sh`（Domain + EditMode + PlayMode + Public 零受限构建冒烟），加 `--metal` 或 `--metal-quick` 联动跑 1080p 真 Metal 基准、8 张实机截图采集与双角色 JSON 指标自动断言。
+- 纯 C# 领域测试：`dotnet build tests/DomainCompat/ContextIsles.Domain.csproj -c Release && dotnet test tests/DomainTests/DomainTests.csproj -c Release`（当前 **52/52**，含战斗数学、双轨破防倍率、回蓝/ID 唯一性、6 项提示词插件与三流派均衡出牌、出征状态机、幂等原子 `save.json` 存档及 `LoadDetailed` 故障状态/非覆盖备份回归与按在场角色匹配的 `LocalPresetDialogueProvider` 台词冷却/插值）
 - Unity 无头测试（不带 `-quit`）：`-testPlatform EditMode`（当前 **12/12**，含 4 公开场景与 2 份 `TimelineAsset` 零缺失/零受限校验）与 `-testPlatform PlayMode`（当前 **61/61**，含 9 项 M0 回归、26 项 M1 战斗闭环/时序/双轨破防回归、3 项 M2 浮空岛端到端测试、2 项 M3b 大招运镜/无敌/复位回归及 21 项 M3.5 坡道/跨层隔离/输入锁/整卡弹窗/存档故障恢复回归）
 - macOS 构建菜单（`ContextIsles/Build/`）：`Public` 与 `PublicMainIsland` 公开包强制校验零受限资源、零自有源码警告且默认关闭 `F6` 切场热键；`LocalDev`、`LocalDev CombatSandbox` 与 `LocalDev MainIsland`（直进 `MainIsland` 完整浮空岛闭环 Demo，支持 `--m2-verify` 1080p Metal 基准与 8 图视觉采集）临时注入本地覆盖表并在 `finally` 自动清理；独立包日志与 JSON 可用 `python3 tools/check_m0_player.py` 校验。

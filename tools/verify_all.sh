@@ -106,6 +106,8 @@ assert 0 < float(data.get("p95FrameMs", 999)) <= 16.7, f"p95FrameMs exceeded 16.
 assert float(data.get("onePercentLowFps", 0)) >= 50.0, f"onePercentLowFps < 50: {data.get('onePercentLowFps')}"
 assert int(data.get("fallResetCount", -1)) == 0, f"Unexpected fall resets: {data.get('fallResetCount')}"
 assert int(data.get("errorShaderCount", -1)) == 0, f"Unexpected error shaders: {data.get('errorShaderCount')}"
+dwell = data.get("characterDwellSeconds", {})
+assert float(dwell.get("deepseek", 0)) >= 0.5 and float(dwell.get("claude", 0)) >= 0.5, f"Both characters must be exercised in benchmark: {dwell}"
 assert len(data.get("screenshots", [])) >= 8, f"Expected >= 8 screenshots, got {len(data.get('screenshots', []))}"
 print("  Metal JSON assertions PASSED.")
 PY

@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using ContextIsles.Domain.Combat;
 using ContextIsles.Runtime.CameraRig;
+using ContextIsles.Runtime.Combat;
 using ContextIsles.Runtime.Core;
 using Unity.Cinemachine;
 using UnityEngine;
@@ -53,6 +55,8 @@ namespace ContextIsles.Runtime.Cinematics
         private float _elapsed;
         private float _duration = DefaultBurstDurationSeconds;
         private GameObject _activeVfx;
+        private bool _cutinHiddenEvaluated;
+        private readonly List<Renderer> _hiddenCutinRenderers = new List<Renderer>(16);
 
         public bool IsPlaying => _isPlaying;
         public string ActiveCharacterId => _activeCharId;
@@ -186,6 +190,7 @@ namespace ContextIsles.Runtime.Cinematics
                 _activeVfx = null;
             }
 
+            RestoreHiddenCutinRenderers();
             EnsureIdleCameraState();
             if (_orbitRig != null) _orbitRig.SetCinematicOverride(false);
         }
@@ -211,6 +216,7 @@ namespace ContextIsles.Runtime.Cinematics
                 _playableDirector.Stop();
             }
 
+            RestoreHiddenCutinRenderers();
             EnsureIdleCameraState();
             if (_orbitRig != null) _orbitRig.SetCinematicOverride(false);
         }
@@ -234,57 +240,85 @@ namespace ContextIsles.Runtime.Cinematics
 
             bool isClaude = string.Equals(_activeCharId, CharacterIds.Claude, StringComparison.Ordinal);
             Vector3 right = Vector3.Cross(Vector3.up, _casterForward).normalized;
-            Vector3 heroFace = _caster.position + Vector3.up * 1.28f;
-            Vector3 impactMid = Vector3.Lerp(_caster.position, _targetPos, 0.52f) + Vector3.up * 1.65f;
+            Vector3 heroFace = _caster.position + Vector3.up * 1.32f;
+            Vector3 impactMid = Vector3.Lerp(_caster.position, _targetPos, 0.50f) + Vector3.up * 1.55f;
 
-            // Phase 1 (0..0.52): tight anime front-3/4 close-up portrait framing hero + rising Ult VFX.
-            // Claude melee Q lunges toward target, so offset slightly closer & right-front-3/4 with SphereCast guard
-            // to keep Boss/pillars from clipping into the right side of the frame.
-            Vector3 closeStart = isClaude
-                ? heroFace + right * 1.45f + _casterForward * 1.65f - Vector3.up * 0.04f
-                : heroFace + _casterForward * 2.25f - right * 0.85f - Vector3.up * 0.10f;
-            Vector3 closeMid = isClaude
-                ? heroFace + right * 1.75f + _casterForward * 1.35f + Vector3.up * 0.14f
-                : heroFace + _casterForward * 2.45f + right * 0.35f + Vector3.up * 0.14f;
-            Vector3 wideEnd = _caster.position - _casterForward * 4.8f + right * (isClaude ? 1.8f : -1.8f) + Vector3.up * 2.65f;
+            // Phase 1 (0..0.55): clean anime side-front 3/4 hero close-up framed AWAY from target obstacles.
+            // - DeepSeek: camera stands right-front 3/4 slightly above eye level looking across her face toward
+            //   the open upper-left aurora sky where the colossal Abyssal Whale breaches in full broadside silhouette.
+            // - Claude: camera stands well out to right-front 3/4 (capped behind the target's plane so the Boss
+            //   prism can NEVER enter the right edge of the frustum) framing her smiling portrait & golden slash storm.
+            Vector3 closeStart;
+            Vector3 closeMid;
+            Vector3 lookStart;
+            Vector3 lookMid;
+            if (isClaude)
+            {
+                // Front-3/4 anime hero portrait showcasing Claude's smiling face, golden gown, and backdrop slash storm.
+                closeStart = heroFace + _casterForward * 1.55f + right * 1.25f + Vector3.up * 0.04f;
+                closeMid = heroFace + _casterForward * 1.35f + right * 1.55f + Vector3.up * 0.14f;
+                lookStart = heroFace - right * 0.10f - Vector3.up * 0.04f;
+                lookMid = heroFace - right * 0.28f + Vector3.up * 0.10f;
+            }
+            else
+            {
+                closeStart = heroFace + right * 2.15f + _casterForward * 1.65f + Vector3.up * 0.18f;
+                closeMid = heroFace + right * 2.75f + _casterForward * 0.75f + Vector3.up * 0.36f;
+                lookStart = heroFace - right * 0.25f + Vector3.up * 0.14f;
+                lookMid = heroFace - right * 0.85f + Vector3.up * 0.75f;
+            }
+
+            Vector3 wideEnd = _caster.position - _casterForward * 4.9f + right * (isClaude ? 2.1f : 2.4f) + Vector3.up * 2.65f;
 
             Vector3 camPos;
             Vector3 lookTarget;
             float fov;
             float dutch;
-            if (u < 0.52f)
+            if (u < 0.55f)
             {
-                float t = Mathf.SmoothStep(0f, 1f, u / 0.52f);
+                float t = Mathf.SmoothStep(0f, 1f, u / 0.55f);
                 camPos = Vector3.Lerp(closeStart, closeMid, t);
-                lookTarget = Vector3.Lerp(heroFace, heroFace + Vector3.up * 0.22f, t);
-                fov = Mathf.Lerp(34f, 40f, t);
-                dutch = isClaude ? Mathf.Lerp(5f, 2f, t) : Mathf.Lerp(-4f, -1.5f, t);
+                lookTarget = Vector3.Lerp(lookStart, lookMid, t);
+                fov = isClaude ? Mathf.Lerp(35f, 40f, t) : Mathf.Lerp(38f, 44f, t);
+                dutch = isClaude ? Mathf.Lerp(4f, 1.5f, t) : Mathf.Lerp(-3.5f, -1f, t);
             }
             else
             {
-                float t = Mathf.SmoothStep(0f, 1f, (u - 0.52f) / 0.48f);
+                float t = Mathf.SmoothStep(0f, 1f, (u - 0.55f) / 0.45f);
                 camPos = Vector3.Lerp(closeMid, wideEnd, t);
-                lookTarget = Vector3.Lerp(heroFace + Vector3.up * 0.22f, impactMid, t);
-                fov = Mathf.Lerp(40f, 52f, t);
-                dutch = Mathf.Lerp(isClaude ? 2f : -1.5f, 0f, t);
+                lookTarget = Vector3.Lerp(lookMid, impactMid, t);
+                fov = Mathf.Lerp(isClaude ? 40f : 44f, 52f, t);
+                dutch = Mathf.Lerp(isClaude ? 1.5f : -1f, 0f, t);
             }
 
-            // Anti-occlusion SphereCast: pull camera cleanly in front of Boss/pillars if obstructed.
+            // During the 0.55s anime hero portrait phase, hide enemy meshes encroaching right next to the close-up lens
+            // (standard Genshin/ZZZ cut-in behavior so large Boss prisms never photobomb the portrait edge), then restore.
+            if (u < 0.55f)
+            {
+                HideLensEncroachingEnemyRenderers(camPos);
+            }
+            else
+            {
+                RestoreHiddenCutinRenderers();
+            }
+
+            // Anti-occlusion SphereCast: pull camera cleanly in front of static arena walls/pillars if obstructed.
             Vector3 toCam = camPos - lookTarget;
             float camDist = toCam.magnitude;
             if (camDist > 0.45f)
             {
                 Vector3 dir = toCam / camDist;
-                RaycastHit[] hits = Physics.SphereCastAll(lookTarget, 0.25f, dir, camDist, ~0, QueryTriggerInteraction.Ignore);
+                RaycastHit[] hits = Physics.SphereCastAll(lookTarget, 0.28f, dir, camDist, ~0, QueryTriggerInteraction.Ignore);
                 float nearest = camDist;
                 for (int i = 0; i < hits.Length; i++)
                 {
                     Transform ht = hits[i].transform;
                     if (ht == null || ht == _caster || ht.IsChildOf(_caster)) continue;
+                    if (u < 0.55f && ht.GetComponentInParent<ICombatTarget>() != null) continue;
                     if (hits[i].distance > 0.2f && hits[i].distance < nearest) nearest = hits[i].distance;
                 }
 
-                if (nearest < camDist) camPos = lookTarget + dir * Mathf.Max(0.75f, nearest - 0.2f);
+                if (nearest < camDist) camPos = lookTarget + dir * Mathf.Max(0.85f, nearest - 0.25f);
             }
 
             _burstCamera.transform.position = camPos;
@@ -298,6 +332,42 @@ namespace ContextIsles.Runtime.Cinematics
             lens.FieldOfView = fov;
             lens.Dutch = dutch;
             _burstCamera.Lens = lens;
+        }
+
+        private void HideLensEncroachingEnemyRenderers(Vector3 camPos)
+        {
+            if (_cutinHiddenEvaluated) return;
+            _cutinHiddenEvaluated = true;
+
+            MonoBehaviour[] all = FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Exclude);
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (!(all[i] is ICombatTarget)) continue;
+                Transform t = all[i].transform;
+                if (t == null || t == _caster || t.IsChildOf(_caster)) continue;
+                if (Vector3.Distance(t.position, camPos) > 6.5f) continue;
+
+                Renderer[] renderers = t.GetComponentsInChildren<Renderer>(true);
+                for (int r = 0; r < renderers.Length; r++)
+                {
+                    if (renderers[r] != null && renderers[r].enabled)
+                    {
+                        renderers[r].enabled = false;
+                        _hiddenCutinRenderers.Add(renderers[r]);
+                    }
+                }
+            }
+        }
+
+        private void RestoreHiddenCutinRenderers()
+        {
+            for (int i = 0; i < _hiddenCutinRenderers.Count; i++)
+            {
+                if (_hiddenCutinRenderers[i] != null) _hiddenCutinRenderers[i].enabled = true;
+            }
+
+            _hiddenCutinRenderers.Clear();
+            _cutinHiddenEvaluated = false;
         }
 
         private void OnGUI()

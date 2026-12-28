@@ -236,7 +236,10 @@ namespace ContextIsles.Runtime.Diagnostics
             bool measuring = false;
             float nextJump = 3.5f;
             float nextDodge = 5.5f;
-            float nextSwitch = 15.0f;
+            // Scale switch cadence so even quick 10s runs exercise BOTH DeepSeek & Claude (~50/50 split),
+            // while 60s full runs keep the standard 15s dual-character cadence (~30s each).
+            float switchInterval = Mathf.Clamp(_measureSeconds * 0.45f, 3.5f, 15.0f);
+            float nextSwitch = _warmupSeconds + switchInterval;
             _hasLastPos = false;
 
             while (measureElapsed < _measureSeconds)
@@ -274,7 +277,7 @@ namespace ContextIsles.Runtime.Diagnostics
                 bool switched = false;
                 if (elapsed >= nextSwitch && _switcher != null && _switcher.PartyCount > 1)
                 {
-                    nextSwitch += 15.0f;
+                    nextSwitch += switchInterval;
                     _switcher.SwitchToIndex((_switcher.CurrentIndex + 1) % _switcher.PartyCount);
                     switched = true;
                 }

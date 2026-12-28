@@ -2,8 +2,15 @@
 
 All notable milestone and tuning changes for ContextIsles are recorded here (keeping `docs/01-combat-design.md` focused on frozen gameplay rules).
 
+## M3.6 · 大招零遮挡重拍、环境美术脱“彩色白盒”、三流派均衡出牌与 60 秒双角色基准 (2026-12-28)
+- **大招运镜彻底修净（07 / 08）**：`BurstCinematicDirector` 为 0.55 秒特写期加入近镜头敌人网格临时隐藏（`u >= 0.55` 及 `CancelImmediate/OnDisable/OnDestroy` 强制恢复）并改为正前 3/4 构图，彻底消除 `08_claude_ult_cinematic` 右侧 Boss 紫柱遮挡；`BurstCinematicVfx` 将蓝鲸跃空轨迹改至左侧极光空域宽幅跃出，将 Claude 重构剑气置于背景左后方，同时展示面容与主体特效。
+- **环境美术升级（告别平涂“彩色白盒”）**：重写 `StylizedGround.shader` 片段着色（三层 FBM 斑驳光影、交错工字砂岩石砖 + 倒角/灰缝苔藓、方向草地笔触 + 零星野花、层理悬崖岩面与草檐）；调整 `IslandAtmosphereController` 黄金午后日光角、雾效与后处理曝光/Bloom；营地新增 4 座石砌花坛、广场镶边并将休憩凉亭移至东南角避开全景镜头；草原补齐 30+ 零碰撞草丛/野花/苔石/古柱与 5 层树冠。
+- **面容曝光、血条锚点与三流派均衡**：调柔 `LocalVrmLilToonMigrationTool` 中 `ClaudeV3` 单图集肤色曝光与阴影对比（消除过白）；`ExpeditionHudOverlay` 世界血条紧贴怪顶并增加 `24m` 平面距 + `4.2m` 同层高差过滤（消除远坡悬空粉条）；纯 C# `PromptModStack.DraftChoices` 优先选出不同流派（有 3 流派未拥有时必出三流派各一，新增回归单测）。
+- **代码拆分与 60 秒双角色基准校准**：将 `MainIslandExpeditionController`（737 → 564 行）拆出 `MainIslandSaveCoordinator`（129 行）与 `MainIslandWorldStatePresenter`（133 行）；`MainIslandVerificationHarness` 按测量时长自适应切人间隔，并在 `tools/verify_all.sh` 强制断言蓝鲸娘与 Claude 均参与采样（`>= 0.5s`）。
+- **实测结果**：Domain **`52/52`**（0 警告 / 0 错误）、EditMode **`12/12`**、PlayMode **`61/61`**、`Public` 与 `PublicMainIsland` 均 `packedAssets=4091, RestrictedAssets=0, VRM=0, Mixamo=0`（`Warnings=6` 均为只读包 immutable 提示，自有源码 0 警告）、`LocalDevMainIsland` `packedAssets=5166, DeepSeekVrm=117, ClaudeAssets=78, LocomotionController=1`；60 秒 1080p Apple M5 Metal 双角色实测（`9,567` 帧，`deepseek 30.00s / claude 30.00s`）平均 **`159.45 FPS`**、`P95 = 10.401 ms`、`1% low = 82.05 FPS`、`0.115% > 16.7ms`、`4` 次切人峰值 `11.294 ms`、`0` 掉落 / `0` 错误着色器，8 张 1080p 截图全数目检通过。
+
 ## M3.5 · 空间畅行、跨层隔离、输入锁与存档容错及节奏打磨 (2026-12-28)
-- **依据 `M3-review.md` 暂停 M4、集中修复结构性问题**：
+- **依据外部实机与源码评审意见暂停 M4、集中修复结构性问题**：
   - **可步行坡道与营地地标**：加宽 `MeadowClearing` 与 `DataRuinsPlateau`，重校 `Ramp_MeadowToRuins` / `Ramp_RuinsToTower` / `Ramp_TowerToSummit` 衔接高差实现零跳跃多车道步行上坡；同步踏脚石指引并新增营地休憩凉亭 `CampRestPavilion`、潮汐出征拱门 `TideDepartureArch`、草原入口门扉 `MeadowTrailheadGate` 与高耸发光 `TowerBeacon`。
   - **3D 垂直战斗隔离与目标合法性**：`ICombatTarget` 新增 `IsCombatEligible` 并在 `FindPrimaryTarget` / `FindAliveInRadius` 强制垂直高差过滤（移除无条件回退 Boss）；`BossHallucinationController` 增加休眠态（营地不再误触 Boss 传送）、`PlayerHazardResolver` 增加 `maxVerticalDelta` 与非金光遮挡射线、`IslandEnemyAgent` 增加近战/浮游炮垂直仇恨与视线检测；`CombatHandoffExecutor` 移除空场 `count == 0` 远端误伤回退并限制领域传送半径与高差；加入脱战 `HasAnyEngagedNearby` Token 缓慢回充。
   - **统一弹窗/大招输入锁与整卡弹窗**：`ThirdPersonMover` 增加 `SetUiInputPaused(bool)`、`PartyCharacterSwitcher` 在解除暂停后等待 2 帧并拦截 `1/2/3` 按键未松开造成的误切人；`CombatEncounterController` 弹窗期冻结计时器与冷却，大招演出期间拦截弹窗热键；`ExpeditionHudOverlay` 将插件三选一改为整张卡片可点击并补充精英二阶段金光提示。

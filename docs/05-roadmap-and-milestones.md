@@ -75,7 +75,7 @@
   - **构建 Warning 归因记录**（自有源码 0 警告）：`Public`（2 条）均为 `lilToonSetting` 构建前后触发的只读包 immutable 提示；`LocalDevMainIsland`（7 条）= 上述 2 条 + 5 条 `UniVRM 0.131.5` 自带 `MToon10` 在 Metal/URP 17 下的着色器弃用/精度提示（M3a 迁至 `lilToon` 后将自然消退）
 - [ ] **体验与乐趣验收（2026-12-27 决定延期至 M3a 脱灰盒后，作为 `v0.1` 预验收）**：M3a 已就绪，请先花 10 分钟亲手跑两局并填完 [docs/playtest/M1.md](playtest/M1.md)！
 
-## 八、M3a（脱灰盒视觉 + 双角色 `lilToon` + 完整 BGM/SFX）实施进度（✅ 已完成，待 10 分钟轻试玩后进 M3b）
+## 八、M3（M3a / M3b / M3.5 / M3.6 高颜值主岛、大招演出与体验收口）实施进度（✅ 已全绿完成）
 
 - [x] **4 份原创 URP 17 HLSL 二次元着色器（MIT 公开，零外部贴图依赖）**：`ContextIsles/AnimeSkyAurora`（3 段二次元天空 + 云海 + 繁星 + 视平线动态潮汐极光幕）、`ContextIsles/StylizedGround`（世界空间双色草地/石砖 + 自动悬崖岩面 + 实时阴影双色卡通阶梯）、`ContextIsles/StylizedWater`（流动波纹与焦散闪光天海/营地泉水）、`ContextIsles/HologramRunes`（扫描线 + 边缘 HDR 发光全息符文）
 - [x] **URP HDR 后处理 & 立体浮空主岛去灰盒**：主相机开启 HDR + SMAA + 全局 `Volume`（ACES Tonemapping + Bloom + 柔和暗角与饱和度校准）与 `IslandAtmosphereController`（营地暖金晴天 ⇄ 潮汐冷蓝极光与雾效丝滑过渡）；为 5 座高台补全倒锥浮空岩底、6 座带樱花树的远景浮空岛、天海云水、营地泉水/樱花翡翠树/暖光灯柱/全息篝火终端/发光潮汐方尖碑、草原踏脚石与野花草丛、废墟石拱、雕塑掩体柱、空中漂浮光尘粒子
@@ -91,5 +91,8 @@
   - 新增解耦大招演出管线 `IBurstCinematicPlayer` / `BurstCinematicDirector` / `BurstCinematicVfx` 与代码化生成器 `M3bBurstCinematicSetupTool`，产出公开 MIT 资产 `DeepSeek_BurstQ.playable` 与 `Claude_BurstQ.playable` 并接入 `MainIsland` & `CombatSandbox`
   - 大招期间（`0.95s` 无缩放真实时间）通过 `CinemachineBrain` + `CinemachineCamera` 接管特写运镜、隐藏常规 HUD 展示宽银幕黑边与大招字幕、播放蓝鲸跃空/金色重构斩击特效与大招和弦音效、严格守住 `Time.timeScale >= 0.05f` 并提供无敌帧，结束/重置无缝归还相机与 FOV；同步修复 `AnimeSkyAurora` 360° 极光接缝与 `Main Camera` URP 后处理组件挂载
   - **验证全绿**：`dotnet test` **50/50** · EditMode **12/12** · PlayMode **40/40** · 60 秒 1080p Metal 基准 **408.40 FPS / P95 3.292ms / 1% low 256.23 FPS / 0 errorShader** · 8 张 1080p 实机图（含双角色 Q 电影级特写）复验通过
-- [x] **M3.5（暂停 M4 · 结构修复与节奏打磨已完成 · 2026-12-28）**：按 `M3-review.md` 修复多车道可步行坡道、3D 垂直战斗隔离与防空场误伤、营地防传送至休眠 Boss、统一弹窗/大招输入锁与数字键释放守卫、整卡可点击三选一弹窗、纯 C# `SaveService.LoadDetailed` + 非覆盖备份 + 结算写盘失败恢复 UI、敌方节奏与二阶段强化、营地去底部战斗 HUD 与休憩凉亭/出征拱门/塔标地标、`BurstCinematicDirector` 防遮挡保护、以及 `BuildPublicMainIslandStandalone` 公开主岛 Demo 构建入口；验证全绿（Domain **`51/51`** / EditMode **`12/12`** / PlayMode **`61/61`** / `Public` & `PublicMainIsland` 零受限 / 1080p Apple M5 Metal **`238.20 FPS, P95 6.112ms, 1% low 133.40 FPS, 0 掉落 / 0 错误着色器`**，详细改动见 [CHANGELOG.md](CHANGELOG.md)）。
-- [ ] **解冻 M4 前的人工门槛（两局真人试玩）**：请打开 `ContextIslesMainIslandDemo.app` 亲手完成 **2 局**（首局修复断桥 → 次局体验捷径），在 [docs/playtest/M1.md](playtest/M1.md) 反馈手感、节奏与“是否愿意再开一局”后再解冻 **M4（12 插件三大流派 + 多型号变身 + 纯 C# 无头数值模拟器）**。
+- [x] **M3.5（暂停 M4 · 结构修复与节奏打磨已完成 · 2026-12-28）**：按外部实机与源码评审意见修复多车道可步行坡道、3D 垂直战斗隔离与防空场误伤、营地防传送至休眠 Boss、统一弹窗/大招输入锁与数字键释放守卫、整卡可点击三选一弹窗、纯 C# `SaveService.LoadDetailed` + 非覆盖备份 + 结算写盘失败恢复 UI、敌方节奏与二阶段强化、营地去底部战斗 HUD 与休憩凉亭/出征拱门/塔标地标、`BurstCinematicDirector` 防遮挡保护、以及 `BuildPublicMainIslandStandalone` 公开主岛 Demo 构建入口（Domain `51/51` / EditMode `12/12` / PlayMode `61/61`）。
+- [x] **M3.6（大招零遮挡、环境美术升级、三流派均衡与 60 秒双角色基准已完成 · 2026-12-28）**：消除 `08` Claude Q 右侧 Boss 紫柱遮挡并改为正前 3/4 微笑特写、将 `07` 蓝鲸跃空移至左侧极光空域、移动营地凉亭避让全景镜头；升级 `StylizedGround.shader`（交错工字石砖/笔触草地与野花/层理岩面）并补充 30+ 草原与花坛布景；调柔 `Claude V3` 面容曝光；修复远坡悬空血条；`PromptModStack.DraftChoices` 优先输出三流派均衡选卡；拆分 `MainIslandExpeditionController` 出 `MainIslandSaveCoordinator` 与 `MainIslandWorldStatePresenter`；`tools/verify_all.sh` 强制校验双角色基准时长。全量验证通过：Domain **`52/52`** / EditMode **`12/12`** / PlayMode **`61/61`** / `Public` & `PublicMainIsland` 零受限（`packedAssets=4091`） / 60 秒双角色 1080p Apple M5 Metal（`deepseek 30.00s / claude 30.00s`）**`159.45 FPS, P95 10.401ms, 1% low 82.05 FPS, 0 掉落 / 0 错误着色器`**，8 张 1080p 实机图全部目检通过（详见 [CHANGELOG.md](CHANGELOG.md)）。
+- [ ] **解冻 M4 门槛（主条件 + 替代条件，避免空门槛久挂）**：
+  - **主条件（推荐）**：打开 `ContextIslesMainIslandDemo.app` 跑 **1–2 局（约 10 分钟）** 并在 [docs/playtest/M1.md](playtest/M1.md) 或对话中反馈手感与节奏。
+  - **替代条件**：若所有者希望继续优先把系统做完整再试玩，只需明确确认“直接解冻 M4”，即可立刻进入 **M4（12 插件三大流派 + 多型号变身 + 纯 C# 无头数值模拟器）**。

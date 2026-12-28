@@ -17,9 +17,9 @@ using UnityEngine.InputSystem;
 namespace ContextIsles.Runtime.World
 {
     /// <summary>
-    /// M2 v0.0.5 expedition director on MainIsland: manages CampCasual <-> Compute Tide transitions,
-    /// wave & elite spawning, guaranteed 3-mod progression, permanent Bridge repair + Victory Monument,
-    /// Camp Partner NPC banter, and atomic idempotent save.json persistence.
+    /// M2–M3.6 expedition orchestrator on MainIsland: coordinates CampCasual <-> Compute Tide transitions,
+    /// wave & elite spawning, 3-choice Prompt Mod modals, Boss engagement, and interactables.
+    /// Delegates persistence to MainIslandSaveCoordinator and world visuals/objectives to MainIslandWorldStatePresenter.
     /// </summary>
     public sealed class MainIslandExpeditionController : MonoBehaviour
     {
@@ -52,24 +52,19 @@ namespace ContextIsles.Runtime.World
         [SerializeField] private Transform _ruinsSpawnAnchor;
 
         private readonly ExpeditionRunState _runState = new ExpeditionRunState();
+        private readonly MainIslandSaveCoordinator _save = new MainIslandSaveCoordinator();
         private readonly List<IslandEnemyAgent> _meadowEnemies = new List<IslandEnemyAgent>(6);
         private readonly List<IslandEnemyAgent> _ruinsEnemies = new List<IslandEnemyAgent>(6);
         private readonly List<IslandEnemyAgent> _allActiveEnemies = new List<IslandEnemyAgent>(12);
         private readonly List<PromptModDefinition> _pendingModChoices = new List<PromptModDefinition>(3);
 
-        private SaveData _saveData = new SaveData();
-        private string _saveFilePath;
-        private bool _saveWriteProtected;
-        private string _saveWarningBanner = string.Empty;
-        private string _lastSaveError = string.Empty;
-        private bool _hasUnsavedSettlement;
         private int _nextEnemyEntityId = 2000;
         private bool _bossEngaged;
         private bool _isSettlementOpen;
         private IslandWorldInteractable _nearbyInteractable;
 
         public ExpeditionRunState RunState => _runState;
-        public SaveData SaveData => _saveData;
+        public SaveData SaveData => _save.Data;
         public IReadOnlyList<PromptModDefinition> PendingModChoices => _pendingModChoices;
         public bool IsModDraftOpen => _pendingModChoices.Count > 0;
         public bool IsSettlementOpen => _isSettlementOpen;
@@ -77,10 +72,10 @@ namespace ContextIsles.Runtime.World
         public IReadOnlyList<IslandEnemyAgent> ActiveEnemies => _allActiveEnemies;
         public bool BossEngaged => _bossEngaged;
         public bool IsBurstCinematicPlaying => _encounter != null && _encounter.BurstCinematic != null && _encounter.BurstCinematic.IsPlaying;
-        public bool IsSaveWriteProtected => _saveWriteProtected;
-        public string SaveWarningBanner => _saveWarningBanner;
-        public string LastSaveError => _lastSaveError;
-        public bool HasUnsavedSettlement => _hasUnsavedSettlement;
+        public bool IsSaveWriteProtected => _save.IsWriteProtected;
+        public string SaveWarningBanner => _save.WarningBanner;
+        public string LastSaveError => _save.LastError;
+        public bool HasUnsavedSettlement => _save.HasUnsavedSettlement;
 
 #if UNITY_EDITOR
         public void ConfigureForEditor(
@@ -134,100 +129,33 @@ namespace ContextIsles.Runtime.World
 
         public void OverrideSavePathForTest(string path)
         {
-            _saveFilePath = path;
-            LoadSaveFromDisk();
+            _save.SetSavePathAndLoad(path);
             ApplyPersistentWorldVisuals();
-        }
-
-        private void Awake()
-        {
-            _saveFilePath = Path.Combine(Application.persistentDataPath, "contextisles_save.json");
-            LoadSaveFromDisk();
-        }
-
-        private void LoadSaveFromDisk()
-        {
-            SaveLoadResult result = SaveService.LoadDetailed(_saveFilePath);
-            _saveData = result.Data;
-            _saveWriteProtected = result.IsWriteProtected;
-            _lastSaveError = string.Empty;
-            _hasUnsavedSettlement = false;
-
-            if (result.Status == SaveLoadStatus.UnsupportedFutureVersion)
-            {
-                _saveWarningBanner = $"检测到更高版本存档 (v{result.FoundSchemaVersion})，已开启写保护避免覆盖原档";
-            }
-            else if (result.Status == SaveLoadStatus.CorruptedJson)
-            {
-                _saveWarningBanner = "检测到损坏存档文件，已保留原文件并开启写保护";
-            }
-            else
-            {
-                _saveWarningBanner = string.Empty;
-            }
-        }
-
-        private bool TryPersistSave(out string error)
-        {
-            if (_saveWriteProtected)
-            {
-                error = string.IsNullOrEmpty(_saveWarningBanner) ? "存档当前处于写保护状态" : _saveWarningBanner;
-                return false;
-            }
-
-            try
-            {
-                SaveService.SaveAtomic(_saveFilePath, _saveData);
-                error = string.Empty;
-                return true;
-            }
-            catch (Exception ex)
-            {
-                error = ex.Message;
-                return false;
-            }
         }
 
         public bool RetrySaveSettlement()
         {
-            if (TryPersistSave(out string err))
+            if (_save.RetryPersistSettlement(out string err))
             {
-                _lastSaveError = string.Empty;
-                _hasUnsavedSettlement = false;
                 PublishBanner("存档重试保存成功！");
                 return true;
             }
 
-            _lastSaveError = err;
-            _hasUnsavedSettlement = true;
             PublishBanner($"存档保存仍失败：{err}");
             return false;
         }
 
         public bool BackupAndResetCorruptSave()
         {
-            try
-            {
-                SaveService.BackupFile(_saveFilePath);
-                _saveWriteProtected = false;
-                _saveWarningBanner = string.Empty;
-                _lastSaveError = string.Empty;
-                _hasUnsavedSettlement = false;
-                if (!TryPersistSave(out string err))
-                {
-                    _lastSaveError = err;
-                    return false;
-                }
+            if (!_save.BackupAndReset(out _)) return false;
+            ApplyPersistentWorldVisuals();
+            PublishBanner("已备份原存档并重置为新档");
+            return true;
+        }
 
-                ApplyPersistentWorldVisuals();
-                PublishBanner("已备份原存档并重置为新档");
-                return true;
-            }
-            catch (Exception ex)
-            {
-                _lastSaveError = ex.Message;
-                return false;
-            }
+        private void Awake()
+        {
+            _save.SetSavePathAndLoad(Path.Combine(Application.persistentDataPath, "contextisles_save.json"));
         }
 
         private void OnEnable()
@@ -349,15 +277,15 @@ namespace ContextIsles.Runtime.World
                     }
                     break;
                 case WorldInteractableKind.ComputeShard:
-                    if (SaveService.TryCollectShard(_saveData, target.InteractableId))
+                    if (SaveService.TryCollectShard(_save.Data, target.InteractableId))
                     {
                         target.IsAvailable = false;
                         target.gameObject.SetActive(false);
                         if (_audioDirector != null) _audioDirector.PlayShardCollect();
                         CombatVfxPrimitives.SpawnExpandingRing(target.transform.position, new Color(0.25f, 0.90f, 1.0f, 1f), 0.4f, 4.0f, 0.35f);
-                        if (TryPersistSave(out string err))
+                        if (_save.TryPersist(out string err))
                         {
-                            PublishBanner($"收集隐藏算力碎片！永久 +{SaveService.ShardCrystalReward} 结晶（总计 {_saveData.TotalCrystals}）");
+                            PublishBanner($"收集隐藏算力碎片！永久 +{SaveService.ShardCrystalReward} 结晶（总计 {_save.Data.TotalCrystals}）");
                         }
                         else
                         {
@@ -369,54 +297,9 @@ namespace ContextIsles.Runtime.World
         }
 
         public string GetCurrentObjectiveText(out Vector3 targetPos)
-        {
-            targetPos = _tideAnchor != null ? _tideAnchor.transform.position : Vector3.zero;
-            if (_runState.Phase == ExpeditionPhase.CampCasual)
-            {
-                return _saveData.BridgeRepaired
-                    ? "断桥捷径已就绪！按 [F] 摸潮汐锚点再开一局，或和队友聊天"
-                    : "按 [F] 与身旁 AI 娘聊天，或前往发光潮汐锚点开启出征";
-            }
-
-            if (_runState.Phase == ExpeditionPhase.Settled) return "出征已结算，返回营地查看世界变化";
-
-            // Second-run shortcut guidance once the hard-light bridge is repaired.
-            if (_saveData.BridgeRepaired)
-            {
-                if (_runState.IsNodeCleared(ExpeditionNodeIds.TowerShrine))
-                {
-                    targetPos = _summitBoss != null ? _summitBoss.transform.position : new Vector3(0f, 20f, 46f);
-                    return "已领塔前补给！直上栈顶挑战《OOM 构造体》，或折返清据点补齐剩余插件";
-                }
-
-                if (!_runState.IsNodeCleared(ExpeditionNodeIds.MeadowPack) && !_runState.IsNodeCleared(ExpeditionNodeIds.RuinsElite))
-                {
-                    targetPos = _towerShrine != null ? _towerShrine.transform.position : new Vector3(0f, 9f, 22f);
-                    return "双路线可选：过断桥直奔塔前补给速通 Boss（少 2 插件），或先下草原/废墟凑齐 3 插件";
-                }
-            }
-
-            if (!_runState.IsNodeCleared(ExpeditionNodeIds.MeadowPack))
-            {
-                targetPos = _meadowSpawnAnchor != null ? _meadowSpawnAnchor.position : new Vector3(0f, 0f, -4f);
-                return $"据点 1/3：清理低语草原「404 史莱姆群」（剩余 {CountAlive(_meadowEnemies)}）";
-            }
-
-            if (!_runState.IsNodeCleared(ExpeditionNodeIds.RuinsElite))
-            {
-                targetPos = _ruinsSpawnAnchor != null ? _ruinsSpawnAnchor.position : new Vector3(-22f, 6f, 18f);
-                return $"据点 2/3：击败废墟精英修桥（剩余 {CountAlive(_ruinsEnemies)}）";
-            }
-
-            if (!_runState.IsNodeCleared(ExpeditionNodeIds.TowerShrine) && _towerShrine != null && _towerShrine.IsAvailable)
-            {
-                targetPos = _towerShrine.transform.position;
-                return "据点 3/3：前往塔前补给终端按 [F] 领取第 3 件插件";
-            }
-
-            targetPos = _summitBoss != null ? _summitBoss.transform.position : new Vector3(0f, 20f, 46f);
-            return "最终目标：登上栈顶祭坛，迎战《OOM 构造体》！";
-        }
+            => MainIslandWorldStatePresenter.BuildObjectiveText(
+                _runState, _save.Data, _tideAnchor, _towerShrine, _summitBoss,
+                _meadowSpawnAnchor, _ruinsSpawnAnchor, _meadowEnemies, _ruinsEnemies, out targetPos);
 
         private void Update()
         {
@@ -518,13 +401,13 @@ namespace ContextIsles.Runtime.World
         {
             if (_encounter == null) return;
             string partnerId = _campPartnerNpc != null ? _campPartnerNpc.CurrentPartnerId : CharacterIds.Claude;
-            if (string.Equals(_saveData.LastOutcome, nameof(ExpeditionOutcome.Victory), StringComparison.Ordinal))
+            if (string.Equals(_save.Data.LastOutcome, nameof(ExpeditionOutcome.Victory), StringComparison.Ordinal))
             {
-                _encounter.TryPublishDialogue(DialogueTrigger.CampReturnVictory, _saveData.LastCrystalsAwarded, partnerId);
+                _encounter.TryPublishDialogue(DialogueTrigger.CampReturnVictory, _save.Data.LastCrystalsAwarded, partnerId);
             }
-            else if (string.Equals(_saveData.LastOutcome, nameof(ExpeditionOutcome.Defeat), StringComparison.Ordinal))
+            else if (string.Equals(_save.Data.LastOutcome, nameof(ExpeditionOutcome.Defeat), StringComparison.Ordinal))
             {
-                _encounter.TryPublishDialogue(DialogueTrigger.CampReturnDefeat, _saveData.LastCrystalsAwarded, partnerId);
+                _encounter.TryPublishDialogue(DialogueTrigger.CampReturnDefeat, _save.Data.LastCrystalsAwarded, partnerId);
             }
             else
             {
@@ -536,11 +419,7 @@ namespace ContextIsles.Runtime.World
         {
             Vector3 meadow = _meadowSpawnAnchor != null ? _meadowSpawnAnchor.position : new Vector3(0f, 0f, -4f);
             Vector3[] slimeOffsets = { new Vector3(-3f, 0f, -2f), new Vector3(3f, 0f, -2f), new Vector3(-2.5f, 0f, 3f), new Vector3(2.5f, 0f, 3f) };
-            for (int i = 0; i < slimeOffsets.Length; i++)
-            {
-                IslandEnemyAgent slime = SpawnEnemy(IslandEnemyKind.Slime404, meadow + slimeOffsets[i]);
-                _meadowEnemies.Add(slime);
-            }
+            for (int i = 0; i < slimeOffsets.Length; i++) _meadowEnemies.Add(SpawnEnemy(IslandEnemyKind.Slime404, meadow + slimeOffsets[i]));
 
             Vector3 ruins = _ruinsSpawnAnchor != null ? _ruinsSpawnAnchor.position : new Vector3(-22f, 6f, 18f);
             _ruinsEnemies.Add(SpawnEnemy(IslandEnemyKind.RuinElite, ruins));
@@ -559,27 +438,25 @@ namespace ContextIsles.Runtime.World
         }
 
         private void HandleElitePhase2Triggered(IslandEnemyAgent elite)
-        {
-            PublishBanner("★ 废墟精英金光蓄力！按 [E] 铺水核 → [R] 接力打断触发过载破防！");
-        }
+            => PublishBanner("★ 废墟精英金光蓄力！按 [E] 铺水核 → [R] 接力打断触发过载破防！");
 
         private void HandleEnemyDefeated(IslandEnemyAgent enemy)
         {
             if (_runState.Phase != ExpeditionPhase.TideActive) return;
 
-            if (!_runState.IsNodeCleared(ExpeditionNodeIds.MeadowPack) && CountAlive(_meadowEnemies) == 0)
+            if (!_runState.IsNodeCleared(ExpeditionNodeIds.MeadowPack) && MainIslandWorldStatePresenter.CountAlive(_meadowEnemies) == 0)
             {
                 if (_runState.RecordNodeCleared(ExpeditionNodeIds.MeadowPack, 30))
                 {
                     OpenModDraft("草原据点已清空 (+30 结晶) · 选择第 1 件提示词插件");
                 }
             }
-            else if (!_runState.IsNodeCleared(ExpeditionNodeIds.RuinsElite) && CountAlive(_ruinsEnemies) == 0)
+            else if (!_runState.IsNodeCleared(ExpeditionNodeIds.RuinsElite) && MainIslandWorldStatePresenter.CountAlive(_ruinsEnemies) == 0)
             {
                 if (_runState.RecordNodeCleared(ExpeditionNodeIds.RuinsElite, 50))
                 {
-                    _saveData.BridgeRepaired = true;
-                    TryPersistSave(out _);
+                    _save.Data.BridgeRepaired = true;
+                    _save.TryPersist(out _);
                     ApplyPersistentWorldVisuals();
                     if (_audioDirector != null) _audioDirector.PlayBridgeRepaired();
                     if (_repairedBridgeRoot != null)
@@ -615,18 +492,7 @@ namespace ContextIsles.Runtime.World
             if (_runState.Phase != ExpeditionPhase.TideActive) return;
 
             ExpeditionSettlement settlement = _runState.CompleteRun(outcome);
-            SaveService.TrySettleExpedition(_saveData, settlement);
-            if (TryPersistSave(out string saveErr))
-            {
-                _lastSaveError = string.Empty;
-                _hasUnsavedSettlement = false;
-            }
-            else
-            {
-                _lastSaveError = saveErr;
-                _hasUnsavedSettlement = true;
-            }
-
+            bool savedOk = _save.TrySettleAndPersist(settlement, out string saveErr);
             ApplyPersistentWorldVisuals();
 
             _pendingModChoices.Clear();
@@ -634,47 +500,15 @@ namespace ContextIsles.Runtime.World
             if (outcome == ExpeditionOutcome.Victory && _audioDirector != null) _audioDirector.PlayVictoryFanfare();
             if (_encounter != null) _encounter.SetInputPausedForUi(true);
             if (_cameraRig != null && !Application.isBatchMode) _cameraRig.UnlockCursor();
-            if (_hasUnsavedSettlement)
-            {
-                PublishBanner($"⚠ 结算完成但存档写入失败：{saveErr}（可在结算界面点击重试）");
-            }
+            if (!savedOk) PublishBanner($"⚠ 结算完成但存档写入失败：{saveErr}（可在结算界面点击重试）");
         }
 
         private void ApplyPersistentWorldVisuals()
-        {
-            if (_brokenBridgeVisual != null) _brokenBridgeVisual.SetActive(!_saveData.BridgeRepaired);
-            if (_repairedBridgeRoot != null) _repairedBridgeRoot.SetActive(_saveData.BridgeRepaired);
-            if (_victoryMonumentRoot != null) _victoryMonumentRoot.SetActive(_saveData.BossMonumentUnlocked);
-
-            for (int i = 0; i < _shards.Length; i++)
-            {
-                if (_shards[i] == null) continue;
-                bool alreadyOwned = _saveData.CollectedShardIds != null && _saveData.CollectedShardIds.Contains(_shards[i].InteractableId);
-                _shards[i].IsAvailable = !alreadyOwned;
-                _shards[i].gameObject.SetActive(!alreadyOwned);
-            }
-        }
+            => MainIslandWorldStatePresenter.ApplyPersistentVisuals(
+                _save.Data, _brokenBridgeVisual, _repairedBridgeRoot, _victoryMonumentRoot, _shards);
 
         private void ApplyAtmosphere(bool isTide)
-        {
-            if (_audioDirector != null) _audioDirector.SetTideMode(isTide);
-            if (_atmosphere != null)
-            {
-                _atmosphere.SetTideMode(isTide);
-                return;
-            }
-
-            if (_mainCamera != null)
-            {
-                _mainCamera.backgroundColor = isTide ? new Color(0.11f, 0.16f, 0.32f, 1f) : new Color(0.46f, 0.72f, 0.96f, 1f);
-            }
-
-            if (_sunLight != null)
-            {
-                _sunLight.color = isTide ? new Color(0.76f, 0.84f, 1.0f) : new Color(1.0f, 0.96f, 0.90f);
-                _sunLight.intensity = isTide ? 0.95f : 1.25f;
-            }
-        }
+            => MainIslandWorldStatePresenter.ApplyAtmosphere(isTide, _audioDirector, _atmosphere, _mainCamera, _sunLight);
 
         private void UpdateNearbyInteractable()
         {
@@ -708,13 +542,6 @@ namespace ContextIsles.Runtime.World
             _allActiveEnemies.Clear();
             _meadowEnemies.Clear();
             _ruinsEnemies.Clear();
-        }
-
-        private static int CountAlive(List<IslandEnemyAgent> list)
-        {
-            int n = 0;
-            for (int i = 0; i < list.Count; i++) if (list[i] != null && list[i].IsAlive) n++;
-            return n;
         }
 
         private void HandleDamageDealt(int dmg) => _runState.RecordDamage(dmg);

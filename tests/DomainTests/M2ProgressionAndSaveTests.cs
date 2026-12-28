@@ -39,6 +39,30 @@ namespace ContextIsles.Domain.Tests
         }
 
         [Test]
+        public void PromptModStack_DraftsThreeDistinctArchetypesWheneverAvailable()
+        {
+            for (int runSeed = 1; runSeed <= 25; runSeed++)
+            {
+                var stack = new PromptModStack();
+                int s = runSeed * 19 + 3;
+                Func<int, int> rng = max => { s = (s * 48271 + 11) & 0x7fffffff; return s % max; };
+
+                List<PromptModDefinition> first = stack.DraftChoices(3, rng);
+                Assert.That(first.Count, Is.EqualTo(3));
+                var archetypes = new HashSet<PromptModArchetype>();
+                for (int i = 0; i < first.Count; i++) archetypes.Add(first[i].Archetype);
+                Assert.That(archetypes.Count, Is.EqualTo(3), $"Seed {runSeed} should present all 3 archetypes on initial draft.");
+
+                // Even after picking 1 mod, all 3 archetypes still have unowned mods -> next draft must still span all 3.
+                stack.AddMod(first[0].Id);
+                List<PromptModDefinition> second = stack.DraftChoices(3, rng);
+                archetypes.Clear();
+                for (int i = 0; i < second.Count; i++) archetypes.Add(second[i].Archetype);
+                Assert.That(archetypes.Count, Is.EqualTo(3), $"Seed {runSeed} second draft should still span all 3 archetypes.");
+            }
+        }
+
+        [Test]
         public void PromptMods_ModifyCombatRulesCorrectlyWithoutBreakingAntiExploit()
         {
             var stack = new PromptModStack();

@@ -229,7 +229,8 @@ namespace ContextIsles.Editor
                 // in glTF emissiveTexture with baseColorFactor=[0,0,0,1]. Promote it to lilToon albedo so HDR
                 // Bloom does not blow out the character and cel-shading / rim lighting work cleanly.
                 mainTex = emissionTex;
-                mainCol = Color.white;
+                // Slightly temper single-atlas albedo so pale anime skin never clips white under HDR sunlit Camp lighting.
+                mainCol = new Color(0.91f, 0.89f, 0.87f, 1f);
                 emissionTex = null;
                 emissionCol = Color.black;
                 promotedEmissionToAlbedo = true;
@@ -252,10 +253,10 @@ namespace ContextIsles.Editor
             SetFloat(dst, "_UseShadow", 1f);
             if (forceFaceSafeSingleAtlas && !isTransparent)
             {
-                SetColor(dst, "_ShadowColor", Color.Lerp(shadeCol, new Color(0.92f, 0.85f, 0.88f, 1f), 0.55f));
-                SetFloat(dst, "_ShadowBorder", 0.44f);
-                SetFloat(dst, "_ShadowBlur", 0.20f);
-                SetFloat(dst, "_ShadowReceive", 0.45f);
+                SetColor(dst, "_ShadowColor", new Color(0.76f, 0.67f, 0.72f, 1f));
+                SetFloat(dst, "_ShadowBorder", 0.48f);
+                SetFloat(dst, "_ShadowBlur", 0.16f);
+                SetFloat(dst, "_ShadowReceive", 0.55f);
             }
             else
             {
@@ -292,7 +293,7 @@ namespace ContextIsles.Editor
                 SetFloat(dst, "_UseRim", 1f);
                 if (forceFaceSafeSingleAtlas)
                 {
-                    SetColor(dst, "_RimColor", new Color(1.0f, 0.94f, 0.88f, 0.48f));
+                    SetColor(dst, "_RimColor", new Color(1.0f, 0.90f, 0.82f, 0.26f));
                 }
                 else
                 {
@@ -318,9 +319,9 @@ namespace ContextIsles.Editor
             // Light floor so characters never turn pitch black in shadow.
             if (forceFaceSafeSingleAtlas)
             {
-                SetFloat(dst, "_LightMinLimit", 0.28f);
-                SetFloat(dst, "_LightMaxLimit", 1.18f);
-                SetFloat(dst, "_AsUnlit", 0.15f);
+                SetFloat(dst, "_LightMinLimit", 0.24f);
+                SetFloat(dst, "_LightMaxLimit", 0.94f);
+                SetFloat(dst, "_AsUnlit", 0.05f);
             }
             else
             {
