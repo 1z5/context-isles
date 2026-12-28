@@ -246,11 +246,16 @@ namespace ContextIsles.Runtime.UI
             if (s.UnlockedBossMonument) worldUnlock += "• 永久变化：营地立起发光「OOM 晶体纪念碑」！\n";
             if (string.IsNullOrEmpty(worldUnlock)) worldUnlock = "• 本局无新增世界建筑变化（击败废墟精英即可永久修桥）\n";
 
+            PromptModDefinition topMod = !string.IsNullOrEmpty(s.TopModId) ? PromptModCatalog.GetById(s.TopModId) : null;
+            string topModText = topMod != null && s.TopModTriggerCount > 0
+                ? $"【{topMod.DisplayName}】触发 {s.TopModTriggerCount} 次"
+                : "未触发插件效果（下局按卡片动作配合 E/R）";
+
             string stats =
-                $"本局用时：{s.ElapsedSeconds:F1} 秒\n" +
-                $"最高单段伤害：{s.MaxSingleHit}\n" +
-                $"黄金接力次数：{s.GoldenHandoffCount}   |   极限闪避：{s.PerfectDodgeCount}\n" +
-                $"装配提示词插件：{s.ActiveModCount} 件\n" +
+                $"本局用时：{s.ElapsedSeconds:F1} 秒   |   最高单段伤害：{s.MaxSingleHit}\n" +
+                $"打断金光：{s.GoldInterruptCount} 次   |   黄金接力：{s.GoldenHandoffCount} 次   |   总接力：{s.TotalHandoffCount} 次\n" +
+                $"极限闪避：{s.PerfectDodgeCount} 次   |   装配提示词插件：{s.ActiveModCount} 件\n" +
+                $"核心插件发挥：{topModText}\n" +
                 $"本次结算算力结晶：+{s.AwardedCrystals}（累计持有：{_expedition.SaveData.TotalCrystals}）\n\n" +
                 worldUnlock;
             GUI.Label(new Rect(panel.x + 60f, panel.y + 110f, panel.width - 120f, 310f), stats, _bodyStyle);

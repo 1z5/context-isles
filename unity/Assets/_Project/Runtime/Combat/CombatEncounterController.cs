@@ -49,6 +49,7 @@ namespace ContextIsles.Runtime.Combat
         private CombatModEffectRunner _modRunner;
         private CombatInputSampler _input;
         private PlayerHazardResolver _hazards;
+        private ExperimentalCombatLab _lab;
 
         private int _nextPayloadId = 1;
         private int _comboStep;
@@ -61,9 +62,12 @@ namespace ContextIsles.Runtime.Combat
         private float _encounterElapsed;
         private int _maxSingleHit;
         private int _goldenHandoffCount;
+        private int _goldInterruptCount;
+        private int _totalHandoffCount;
         private bool _suppressBreakDialogue;
         private bool _isHandoffSwapping;
         private bool _inputPausedForUi;
+        private bool _applyingOverflowDamage;
 
         public TokenPool TokenPool => _tokenPool;
         public CombatContextManager ContextManager => _contextManager;
@@ -80,6 +84,7 @@ namespace ContextIsles.Runtime.Combat
         public bool LastNormalStrikeHit => _executor != null && _executor.LastNormalStrikeHit;
         public bool IsInputPausedForUi => _inputPausedForUi;
         public BurstCinematicDirector BurstCinematic => _burstCinematic;
+        public ExperimentalCombatLab Lab => _lab;
 
         public string ActiveCharacterId =>
             _switcher != null && _switcher.CurrentCharacter != null ? _switcher.CurrentCharacter.CharacterId : CharacterIds.DeepSeek;
@@ -89,6 +94,8 @@ namespace ContextIsles.Runtime.Combat
 
         public event Action<int> DamageDealt;
         public event Action GoldenHandoffRecorded;
+        public event Action<HandoffResult> HandoffRecorded;
+        public event Action<string> ModTriggered;
         public event Action PerfectDodgeRecorded;
         public event Action PlayerDownedEvent;
 
@@ -165,6 +172,7 @@ namespace ContextIsles.Runtime.Combat
             _handoff = new CombatHandoffExecutor(
                 this, _eventBus, _timeScaleManager, _mover, _cameraRig, _orbTracker, _locomotionAnimator);
             _modRunner = new CombatModEffectRunner(this, _orbTracker);
+            _lab = new ExperimentalCombatLab(this, _timeScaleManager, _cameraRig, _eventBus);
             if (_boss != null) _targets.Register(_boss);
         }
 
@@ -211,9 +219,11 @@ namespace ContextIsles.Runtime.Combat
             _inputBuffer.Clear();
             _input.CancelHold();
             _executor.CancelPendingStrike();
+            _executor.ResetEncounterHints();
             _modRunner.Clear();
             _orbTracker.ClearAll();
             _hazards.Reset();
+            if (_lab != null) _lab.ResetEncounterState();
 
             _nextPayloadId = 1;
             _comboStep = 0;
@@ -227,8 +237,11 @@ namespace ContextIsles.Runtime.Combat
             _encounterElapsed = 0f;
             _maxSingleHit = 0;
             _goldenHandoffCount = 0;
+            _goldInterruptCount = 0;
+            _totalHandoffCount = 0;
             _suppressBreakDialogue = false;
             _isHandoffSwapping = false;
+            _applyingOverflowDamage = false;
 
             if (_timeScaleManager != null) _timeScaleManager.ResetAll();
             PublishUiState();
@@ -274,6 +287,11 @@ namespace ContextIsles.Runtime.Combat
             TickContextPayloads(dt);
             _executor.Tick(dt);
             _modRunner.Tick(dt);
+            if (_lab != null)
+            {
+                bool deepHolding = IsHoldingSkillE && string.Equals(ActiveCharacterId, CharacterIds.DeepSeek, StringComparison.Ordinal);
+                _lab.Tick(dt, deepHolding, cinematicPlaying);
+            }
             if (!cinematicPlaying && frame.SkillReleased) ExecuteSkillE(frame.SkillTier);
 
             ProcessBufferedActions(cinematicPlaying);
@@ -288,6 +306,26 @@ namespace ContextIsles.Runtime.Combat
         public void IncrementDeepSeekChainFocus() => _deepSeekChainFocusStacks = Mathf.Min(_mods.MaxChainFocusStacks, _deepSeekChainFocusStacks + 1);
         public int ConsumeDeepSeekChainFocus() { int v = _deepSeekChainFocusStacks; _deepSeekChainFocusStacks = 0; return v; }
         public void RecordGoldenHandoff() { _goldenHandoffCount++; GoldenHandoffRecorded?.Invoke(); }
+        public void RecordHandoffExecuted(HandoffResult result)
+        {
+            if (result == null || !result.Succeeded) return;
+            _totalHandoffCount++;
+            if (result.InterruptedBoss) _goldInterruptCount++;
+            HandoffRecorded?.Invoke(result);
+        }
+
+        public void RecordModTriggered(string modId)
+        {
+            if (!string.IsNullOrEmpty(modId) && _mods.HasMod(modId)) ModTriggered?.Invoke(modId);
+        }
+
+        public int TryConsumeClaudeOverflowBurst(ICombatTarget target)
+        {
+            if (_lab == null || _applyingOverflowDamage) return 0;
+            _applyingOverflowDamage = true;
+            try { return _lab.TryConsumeClaudeOverflowBurst(target); }
+            finally { _applyingOverflowDamage = false; }
+        }
         public void ScheduleEchoRefactorBlades(ICombatTarget target, int baseDamage) => _modRunner.ScheduleEchoRefactorBlades(target, baseDamage);
 
         public void TriggerBurstCinematic(string characterId, Vector3 targetPos)
@@ -369,6 +407,7 @@ namespace ContextIsles.Runtime.Combat
             if (target == null || !target.IsAlive) return false;
             if (damage > _maxSingleHit) _maxSingleHit = damage;
             DamageDealt?.Invoke(damage);
+            if (_lab != null && !_applyingOverflowDamage) _lab.OnDamageDealt(ActiveCharacterId, damage);
 
             float jitterX = ((_nextPayloadId + damage) % 5 - 2) * 0.28f;
             Vector3 pos = popPos ?? (target.Position + new Vector3(jitterX, target.AimHeight + 0.7f, 0f));
@@ -399,7 +438,12 @@ namespace ContextIsles.Runtime.Combat
             DialogueContext ctx = BuildDialogueContext();
             ctx.CrystalsAwarded = crystalsAwarded;
             if (!string.IsNullOrEmpty(speakerOverride)) ctx.ActiveCharacterId = speakerOverride;
-            DialogueLine line = _dialogueProvider.TryProduceLine(trigger, ctx, Time.unscaledTimeAsDouble);
+            TryPublishDialogue(trigger, ctx);
+        }
+
+        public void TryPublishDialogue(DialogueTrigger trigger, in DialogueContext context)
+        {
+            DialogueLine line = _dialogueProvider.TryProduceLine(trigger, context, Time.unscaledTimeAsDouble);
             if (line != null && _eventBus != null) _eventBus.PublishDialogueLine(line);
         }
 
@@ -439,6 +483,11 @@ namespace ContextIsles.Runtime.Combat
             {
                 _cameraRig.ScreenShakeEnabled = !_cameraRig.ScreenShakeEnabled;
                 Banner(_cameraRig.ScreenShakeEnabled ? "镜头震动：开启" : "镜头震动：关闭");
+            }
+
+            if (frame.ToggleExperimentalLabRequested && _lab != null)
+            {
+                _lab.CycleMode();
             }
 
             return false;
@@ -484,7 +533,11 @@ namespace ContextIsles.Runtime.Combat
         }
 
         private void HandleBossAttackResolved(int attackId, Vector3 bossPos, float radius, bool isGoldBlast)
-            => _hazards.Resolve(attackId, bossPos, radius, isGoldBlast);
+        {
+            int dmg = _boss != null ? (isGoldBlast ? _boss.EffectiveGoldBlastDamage : _boss.EffectiveRedSlamDamage) : -1;
+            bool tookHit = _hazards.Resolve(attackId, bossPos, radius, isGoldBlast, dmg);
+            if (tookHit && _lab != null) _lab.OnPlayerHitByBoss();
+        }
 
         private void HandlePlayerDodged()
         {
@@ -542,6 +595,8 @@ namespace ContextIsles.Runtime.Combat
             ExecutorCharacterId = ActiveCharacterId,
             MaxSingleHit = _maxSingleHit,
             GoldenHandoffCount = _goldenHandoffCount,
+            GoldInterruptCount = _goldInterruptCount,
+            TotalHandoffCount = _totalHandoffCount,
             PerfectDodgeCount = _hazards != null ? _hazards.PerfectDodgeCount : 0,
             ClearSeconds = _encounterElapsed
         };

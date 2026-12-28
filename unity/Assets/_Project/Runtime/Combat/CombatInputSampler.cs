@@ -8,6 +8,7 @@ namespace ContextIsles.Runtime.Combat
         public bool ResetRequested;
         public bool ToggleGoldDurationRequested;
         public bool ToggleScreenShakeRequested;
+        public bool ToggleExperimentalLabRequested;
         public bool CursorRelockRequested;
         public bool SkillReleased;
         public EffortTier SkillTier;
@@ -57,6 +58,7 @@ namespace ContextIsles.Runtime.Combat
                 frame.ResetRequested = kb.f5Key.wasPressedThisFrame;
                 frame.ToggleGoldDurationRequested = kb.f8Key.wasPressedThisFrame;
                 frame.ToggleScreenShakeRequested = kb.f9Key.wasPressedThisFrame;
+                frame.ToggleExperimentalLabRequested = kb.f7Key.wasPressedThisFrame;
                 if (kb.rKey.wasPressedThisFrame) _buffer.Push(BufferedCombatAction.HandoffR, unscaledNow);
                 if (kb.qKey.wasPressedThisFrame) _buffer.Push(BufferedCombatAction.BurstQ, unscaledNow);
                 SampleSkillHold(kb, unscaledDt, ref frame);

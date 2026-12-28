@@ -61,6 +61,7 @@ namespace ContextIsles.Runtime.World
         private int _nextEnemyEntityId = 2000;
         private bool _bossEngaged;
         private bool _isSettlementOpen;
+        private bool _bridgeBanterPlayedThisRun;
         private IslandWorldInteractable _nearbyInteractable;
 
         public ExpeditionRunState RunState => _runState;
@@ -79,6 +80,7 @@ namespace ContextIsles.Runtime.World
         public bool HasPendingUnsavedProgress => _save.HasPendingUnsavedProgress;
         public bool CanRetrySave => _save.CanRetrySave;
         public CombatHudController CombatHud => _combatHud;
+        public Vector3? RepairedBridgePosition => _repairedBridgeRoot != null ? _repairedBridgeRoot.transform.position : (Vector3?)null;
 
 #if UNITY_EDITOR
         public void ConfigureForEditor(
@@ -167,6 +169,8 @@ namespace ContextIsles.Runtime.World
             {
                 _encounter.DamageDealt += HandleDamageDealt;
                 _encounter.GoldenHandoffRecorded += HandleGoldenHandoff;
+                _encounter.HandoffRecorded += HandleHandoffRecorded;
+                _encounter.ModTriggered += HandleModTriggered;
                 _encounter.PerfectDodgeRecorded += HandlePerfectDodge;
                 _encounter.PlayerDownedEvent += HandlePlayerDowned;
             }
@@ -191,6 +195,8 @@ namespace ContextIsles.Runtime.World
             {
                 _encounter.DamageDealt -= HandleDamageDealt;
                 _encounter.GoldenHandoffRecorded -= HandleGoldenHandoff;
+                _encounter.HandoffRecorded -= HandleHandoffRecorded;
+                _encounter.ModTriggered -= HandleModTriggered;
                 _encounter.PerfectDodgeRecorded -= HandlePerfectDodge;
                 _encounter.PlayerDownedEvent -= HandlePlayerDowned;
             }
@@ -206,6 +212,7 @@ namespace ContextIsles.Runtime.World
             _pendingModChoices.Clear();
             _isSettlementOpen = false;
             _bossEngaged = false;
+            _bridgeBanterPlayedThisRun = false;
 
             _runState.StartExpedition(explicitExpeditionId);
             if (_encounter != null)
@@ -310,6 +317,7 @@ namespace ContextIsles.Runtime.World
             {
                 _runState.AdvanceTime(Time.deltaTime);
                 CheckBossSummitEngagement();
+                CheckRepairedBridgeBanter();
             }
 
             HandleModalHotkeys();
@@ -400,22 +408,59 @@ namespace ContextIsles.Runtime.World
             else PublishBanner("欢迎来到算力群岛营地！按 [F] 摸潮汐锚点开启肉鸽出征，或用 Space 滑翔探索");
         }
 
+        private void CheckRepairedBridgeBanter()
+        {
+            if (_bridgeBanterPlayedThisRun || !_save.Data.BridgeRepaired || _save.Data.TotalExpeditions <= 0) return;
+            if (_mover == null || _encounter == null || _repairedBridgeRoot == null || !_repairedBridgeRoot.activeSelf) return;
+
+            Vector3 bridgePos = _repairedBridgeRoot.transform.position;
+            if (CombatTargetRegistry.FlatDistance(_mover.transform.position, bridgePos) <= 6.5f
+                && Mathf.Abs(_mover.transform.position.y - bridgePos.y) <= 2.8f)
+            {
+                _bridgeBanterPlayedThisRun = true;
+                DialogueContext ctx = BuildSavedRunDialogueContext(_encounter.ActiveCharacterId);
+                _encounter.TryPublishDialogue(DialogueTrigger.BridgeShortcutBanter, ctx);
+            }
+        }
+
         private void TriggerCampPartnerChat()
         {
             if (_encounter == null) return;
             string partnerId = _campPartnerNpc != null ? _campPartnerNpc.CurrentPartnerId : CharacterIds.Claude;
+            DialogueContext ctx = BuildSavedRunDialogueContext(partnerId);
             if (string.Equals(_save.Data.LastOutcome, nameof(ExpeditionOutcome.Victory), StringComparison.Ordinal))
             {
-                _encounter.TryPublishDialogue(DialogueTrigger.CampReturnVictory, _save.Data.LastCrystalsAwarded, partnerId);
+                _encounter.TryPublishDialogue(DialogueTrigger.CampReturnVictory, ctx);
             }
             else if (string.Equals(_save.Data.LastOutcome, nameof(ExpeditionOutcome.Defeat), StringComparison.Ordinal))
             {
-                _encounter.TryPublishDialogue(DialogueTrigger.CampReturnDefeat, _save.Data.LastCrystalsAwarded, partnerId);
+                _encounter.TryPublishDialogue(DialogueTrigger.CampReturnDefeat, ctx);
             }
             else
             {
-                _encounter.TryPublishDialogue(DialogueTrigger.CampIdleChat, 0, partnerId);
+                _encounter.TryPublishDialogue(DialogueTrigger.CampIdleChat, ctx);
             }
+        }
+
+        private DialogueContext BuildSavedRunDialogueContext(string speakerId)
+        {
+            PromptModDefinition topMod = !string.IsNullOrEmpty(_save.Data.LastTopModId)
+                ? PromptModCatalog.GetById(_save.Data.LastTopModId)
+                : null;
+            return new DialogueContext
+            {
+                ActiveCharacterId = speakerId,
+                ExecutorCharacterId = speakerId,
+                MaxSingleHit = _save.Data.LastMaxSingleHit,
+                GoldenHandoffCount = _save.Data.LastGoldenHandoffCount,
+                GoldInterruptCount = _save.Data.LastGoldInterruptCount,
+                TotalHandoffCount = _save.Data.LastTotalHandoffCount,
+                CrystalsAwarded = _save.Data.LastCrystalsAwarded,
+                ClearSeconds = _save.Data.LastClearSeconds,
+                TopModName = topMod != null ? topMod.DisplayName : string.Empty,
+                TopModTriggerCount = _save.Data.LastTopModTriggerCount,
+                BridgeRepaired = _save.Data.BridgeRepaired
+            };
         }
 
         private void SpawnNodeEnemies()
@@ -554,6 +599,14 @@ namespace ContextIsles.Runtime.World
 
         private void HandleDamageDealt(int dmg) => _runState.RecordDamage(dmg);
         private void HandleGoldenHandoff() => _runState.RecordGoldenHandoff();
+        private void HandleHandoffRecorded(HandoffResult result)
+        {
+            if (result == null || !result.Succeeded) return;
+            _runState.RecordHandoffExecuted();
+            if (result.InterruptedBoss) _runState.RecordGoldInterrupt();
+        }
+
+        private void HandleModTriggered(string modId) => _runState.RecordModTriggered(modId);
         private void HandlePerfectDodge() => _runState.RecordPerfectDodge();
         private void HandlePlayerDowned() => FinishExpedition(ExpeditionOutcome.Defeat);
 

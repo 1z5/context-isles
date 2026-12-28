@@ -15,7 +15,8 @@ namespace ContextIsles.Domain.Dialogue
         BossDefeated = 5,
         CampReturnVictory = 6,
         CampReturnDefeat = 7,
-        CampIdleChat = 8
+        CampIdleChat = 8,
+        BridgeShortcutBanter = 9
     }
 
     public struct DialogueContext
@@ -24,9 +25,14 @@ namespace ContextIsles.Domain.Dialogue
         public string ExecutorCharacterId;
         public int MaxSingleHit;
         public int GoldenHandoffCount;
+        public int GoldInterruptCount;
+        public int TotalHandoffCount;
         public int PerfectDodgeCount;
         public int CrystalsAwarded;
         public float ClearSeconds;
+        public string TopModName;
+        public int TopModTriggerCount;
+        public bool BridgeRepaired;
     }
 
     public sealed class DialogueLine
@@ -161,6 +167,14 @@ namespace ContextIsles.Domain.Dialogue
                     (CharacterIds.Claude, "Claude 大小姐", "随时准备出征。去潮汐锚点按 F 开启算力潮汐，或者在岛上滑翔逛逛也不错。"),
                     (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "风好舒服呀~ 摸摸潮汐锚点就能开启 10 分钟肉鸽出征，我来给你铺大水核！")
                 })
+            },
+            {
+                DialogueTrigger.BridgeShortcutBanter,
+                new TriggerRule(15.0d, 1.0d, 4.6f, true, new[]
+                {
+                    (CharacterIds.Claude, "Claude 大小姐", "走断桥捷径直奔栈顶效率不错——想稳赢或冲高伤，记得绕路拿插件并用 [E→R] 破开 Boss 过载外壳。"),
+                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "修好的光桥真顺脚~ 这次要不要直接在栈顶试试我的 E 水核接 R 黄金截断呀？")
+                })
             }
         };
 
@@ -197,18 +211,75 @@ namespace ContextIsles.Domain.Dialogue
             }
 
             _cursorByTrigger.TryGetValue(trigger, out int idx);
-            var entry = SelectTemplate(rule, context.ActiveCharacterId, idx);
+            var entry = SelectContextualTemplate(trigger, rule, context, idx);
             _cursorByTrigger[trigger] = idx + 1;
             _lastTriggerTimes[trigger] = unscaledNowSeconds;
+
+            string topModLabel = !string.IsNullOrEmpty(context.TopModName) && context.TopModTriggerCount > 0
+                ? $"【{context.TopModName}】({context.TopModTriggerCount} 次)"
+                : "双人连携";
 
             string text = entry.Template
                 .Replace("{max_damage}", context.MaxSingleHit.ToString(CultureInfo.InvariantCulture))
                 .Replace("{golden_count}", context.GoldenHandoffCount.ToString(CultureInfo.InvariantCulture))
+                .Replace("{interrupt_count}", context.GoldInterruptCount.ToString(CultureInfo.InvariantCulture))
+                .Replace("{handoff_count}", context.TotalHandoffCount.ToString(CultureInfo.InvariantCulture))
                 .Replace("{perfect_dodges}", context.PerfectDodgeCount.ToString(CultureInfo.InvariantCulture))
                 .Replace("{crystals}", context.CrystalsAwarded.ToString(CultureInfo.InvariantCulture))
-                .Replace("{clear_seconds}", context.ClearSeconds.ToString("F1", CultureInfo.InvariantCulture));
+                .Replace("{clear_seconds}", context.ClearSeconds.ToString("F1", CultureInfo.InvariantCulture))
+                .Replace("{top_mod}", topModLabel);
 
             return new DialogueLine(entry.SpeakerId, entry.SpeakerName, text, rule.DisplaySeconds);
+        }
+
+        private static (string SpeakerId, string SpeakerName, string Template) SelectContextualTemplate(
+            DialogueTrigger trigger,
+            TriggerRule rule,
+            in DialogueContext context,
+            int cursor)
+        {
+            bool isDeepSeek = string.Equals(context.ActiveCharacterId, CharacterIds.DeepSeek, StringComparison.Ordinal);
+            string speakerId = isDeepSeek ? CharacterIds.DeepSeek : CharacterIds.Claude;
+            string speakerName = isDeepSeek ? "DeepSeek 蓝鲸娘" : "Claude 大小姐";
+
+            if (trigger == DialogueTrigger.CampReturnVictory)
+            {
+                bool zeroHandoff = context.TotalHandoffCount == 0
+                    && context.GoldenHandoffCount == 0
+                    && context.GoldInterruptCount == 0;
+                if (zeroHandoff)
+                {
+                    string tpl = isDeepSeek
+                        ? "诶嘿？居然一次上下文接力都没按就带回 {crystals} 枚结晶！下局试试我的 E 水核再按 R 切 Claude，爽度翻倍~"
+                        : "只靠平 A 硬磨就带回了 {crystals} 枚结晶（最高 {max_damage}）……下局遇金光试一次 E→R 截断破防，效率会完全不同。";
+                    return (speakerId, speakerName, tpl);
+                }
+
+                if (context.GoldenHandoffCount > 0 || context.GoldInterruptCount > 0)
+                {
+                    string tpl = isDeepSeek
+                        ? "大丰收！带回 {crystals} 枚结晶，打断金光 {interrupt_count} 次、黄金接力 {golden_count} 次，核心发挥是 {top_mod}！"
+                        : "优雅的一局——带回 {crystals} 枚结晶，打断金光 {interrupt_count} 次、黄金接力 {golden_count} 次，最高单段 {max_damage}（核心：{top_mod}）。";
+                    return (speakerId, speakerName, tpl);
+                }
+
+                string stdTpl = isDeepSeek
+                    ? "干得漂亮！带回 {crystals} 枚算力结晶，完成了 {handoff_count} 次上下文接力，下局冲一次黄金窗吧！"
+                    : "顺利收尾——带回 {crystals} 枚结晶、完成 {handoff_count} 次接力（核心：{top_mod}），最高一击 {max_damage}。";
+                return (speakerId, speakerName, stdTpl);
+            }
+
+            if (trigger == DialogueTrigger.BridgeShortcutBanter
+                && context.TotalHandoffCount == 0
+                && context.GoldInterruptCount == 0)
+            {
+                string tpl = isDeepSeek
+                    ? "走断桥捷径直奔栈顶啦~ 不过上局全程靠平 A 过关，这次遇金光记得按 E→R 打一次过载破防呀！"
+                    : "上局你可是零接力纯平 A 过关的。走捷径可以，但这次栈顶 Boss 的过载外壳，请用 E→R 截断来破开。";
+                return (speakerId, speakerName, tpl);
+            }
+
+            return SelectTemplate(rule, context.ActiveCharacterId, cursor);
         }
 
         private static (string SpeakerId, string SpeakerName, string Template) SelectTemplate(

@@ -73,6 +73,24 @@ namespace ContextIsles.Runtime.Combat
             fx.Init(mat, start, end, duration);
         }
 
+        public static void SpawnGoldenPillarBurst(Vector3 pos, float duration = 0.36f)
+        {
+            GameObject pillar = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            pillar.name = "VFX_GoldenPillar";
+            DestroyCollider(pillar);
+            pillar.transform.position = pos + Vector3.up * 2.2f;
+            Vector3 start = new Vector3(1.1f, 3.0f, 1.1f);
+            Vector3 end = new Vector3(0.18f, 4.6f, 0.18f);
+            pillar.transform.localScale = start;
+
+            Material mat = CreateUrpTransparentMaterial(new Color(1.0f, 0.88f, 0.24f, 0.65f));
+            pillar.GetComponent<Renderer>().sharedMaterial = mat;
+            pillar.AddComponent<TransientScaleFade>().Init(mat, start, end, duration);
+
+            SpawnSlashArc(pos + Vector3.up * 1.35f, Quaternion.Euler(28f, 0f, 38f), new Color(1.0f, 0.92f, 0.32f, 1f), 4.2f, duration * 0.75f);
+            SpawnSlashArc(pos + Vector3.up * 1.35f, Quaternion.Euler(-28f, 90f, -38f), new Color(1.0f, 0.72f, 0.18f, 1f), 4.2f, duration * 0.75f);
+        }
+
         public static ChargeOrbVisual SpawnChargeOrb(
             Vector3 pos,
             ContextPayload payload,

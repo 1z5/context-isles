@@ -57,37 +57,37 @@ namespace ContextIsles.Domain.Progression
                 "黄金拓宽器",
                 PromptModArchetype.RapidRefactor,
                 "极速重构流",
-                "黄金接力窗拓宽至 50%～95%，且黄金截断命中时额外返还 +10 Token"),
+                "操作：蓝鲸按 E 铺核 → 等黄圈再按 R。黄金窗拓宽至 50%～95%，命中额外返 +10 Token"),
             new PromptModDefinition(
                 PromptModIds.EchoRefactorBlades,
                 "双生重构剑气",
                 PromptModArchetype.RapidRefactor,
                 "极速重构流",
-                "R 重构截断后追加 2 道延迟剑气（+45% 额外伤害），登场移速短时激增"),
+                "操作：按 R 瞬移重构后贴脸连斩。追加 2 道延迟剑气（+45% 额外伤害），登场移速短时激增"),
             new PromptModDefinition(
                 PromptModIds.DeepChainFocus,
                 "深度思维链",
                 PromptModArchetype.AbyssalWhale,
                 "深渊巨鲸流",
-                "蓝鲸「思维链专注」上限升至 5 层（自然爆最高 +75%），水核蓄力耗时 -20%"),
+                "操作：蓝鲸 E 后连按普攻攒专注。专注上限升至 5 层（自然爆最高 +75%），蓄力耗时 -20%"),
             new PromptModDefinition(
                 PromptModIds.WhaleRefundCore,
                 "回流鲸核",
                 PromptModArchetype.AbyssalWhale,
                 "深渊巨鲸流",
-                "水核满蓄力自然引爆命中敌人时返还 +20 Token（单核限一次）并追加双段溅射"),
+                "操作：蓝鲸 E 放水核后等它自爆。命中敌人返还 +20 Token（单核限一次）并追加双段溅射"),
             new PromptModDefinition(
                 PromptModIds.DoubleBreakpoint,
                 "双倍断点",
                 PromptModArchetype.HomingBarrage,
                 "追踪弹幕流",
-                "Claude 每次普攻叠 2 层断点且上限升至 10 层（10 发追踪弹或超高近战终结）"),
+                "操作：Claude 按 E 后连斩叠层再按 R。每刀叠 2 层、上限 10 层（10 发导弹或超高近战终结）"),
             new PromptModDefinition(
                 PromptModIds.PerfectDodgeMark,
                 "极限断点闪避",
                 PromptModArchetype.HomingBarrage,
                 "追踪弹幕流",
-                "极限闪避自动给周围敌人挂 2 层被动断点（不抢接力位），升维导弹伤害 +30%")
+                "操作：红光瞬间按 Shift/右键极限闪避。自动给周围挂 2 层被动断点（不抢接力），导弹伤害 +30%")
         };
 
         public static IReadOnlyList<PromptModDefinition> All => AllMods;

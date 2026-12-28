@@ -52,7 +52,7 @@ namespace ContextIsles.Runtime.Combat
 
             _goldenWindowClip = CreateTwoToneChime("Cue_GoldenWindow", 880f, 1318.5f, 0.22f, 0.42f);
             _goldTelegraphClip = CreateSweepTone("Cue_GoldTelegraph", 330f, 523.25f, 0.28f, 0.30f);
-            _goldenHandoffClip = CreateImpactChime("Cue_GoldenHandoff", 150f, 1046.5f, 0.28f, 0.52f);
+            _goldenHandoffClip = CreateGoldenChordImpact("Cue_GoldenHandoff", 0.38f, 0.56f);
             _normalHandoffClip = CreateSweepTone("Cue_NormalHandoff", 280f, 760f, 0.16f, 0.34f);
             _zoneCollapseClip = CreateImpactChime("Cue_ZoneCollapse", 95f, 620f, 0.36f, 0.52f);
             _orbCastClip = CreateTwoToneChime("Cue_OrbCast", 440f, 659.25f, 0.18f, 0.28f);
@@ -199,6 +199,23 @@ namespace ContextIsles.Runtime.Combat
                 float bass = Mathf.Sin(2f * Mathf.PI * bassFreq * t) * Mathf.Exp(-t * 18f);
                 float bell = Mathf.Sin(2f * Mathf.PI * bellFreq * t) * Mathf.Exp(-t * 9f);
                 data[i] = (bass * 0.65f + bell * 0.55f) * amp;
+            }
+
+            return BuildClip(name, data);
+        }
+
+        private static AudioClip CreateGoldenChordImpact(string name, float duration, float amp)
+        {
+            int count = Mathf.Max(64, Mathf.RoundToInt(SampleRate * duration));
+            float[] data = new float[count];
+            for (int i = 0; i < count; i++)
+            {
+                float t = i / (float)SampleRate;
+                float bass = Mathf.Sin(2f * Mathf.PI * (140f - 45f * (t / duration)) * t) * Mathf.Exp(-t * 15f) * 0.55f;
+                float c6 = Mathf.Sin(2f * Mathf.PI * 1046.5f * t) * Mathf.Exp(-t * 8f) * 0.30f;
+                float e6 = Mathf.Sin(2f * Mathf.PI * 1318.5f * t) * Mathf.Exp(-t * 7f) * 0.24f;
+                float g6 = Mathf.Sin(2f * Mathf.PI * 1568.0f * t) * Mathf.Exp(-t * 6f) * 0.22f;
+                data[i] = Mathf.Clamp((bass + c6 + e6 + g6) * amp, -0.95f, 0.95f);
             }
 
             return BuildClip(name, data);

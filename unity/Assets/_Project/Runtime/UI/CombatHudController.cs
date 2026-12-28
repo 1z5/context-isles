@@ -34,6 +34,8 @@ namespace ContextIsles.Runtime.UI
         private float _dialogueRemaining;
         private string _bannerText = string.Empty;
         private float _bannerRemaining;
+        private float _goldenFlashRemaining;
+        private string _goldenStampText = string.Empty;
 
         private Texture2D _whiteTex;
         private Font _cjkFont;
@@ -59,6 +61,7 @@ namespace ContextIsles.Runtime.UI
         public bool IsCombatClusterVisible => _combatClusterVisible;
         public bool IsKeybindHelpExpanded => !_compactModeForIsland || _showFullKeybindHelp;
         public bool IsF8BadgeVisible => _showF8Badge && (!_compactModeForIsland || _showFullKeybindHelp);
+        public bool IsGoldenHighlightActive => _goldenFlashRemaining > 0f;
         public float LeftColumnBottomY
         {
             get
@@ -104,6 +107,7 @@ namespace ContextIsles.Runtime.UI
             _eventBus.DamagePopRequested += HandleDamagePop;
             _eventBus.DialogueLineRequested += HandleDialogue;
             _eventBus.StatusBannerRequested += HandleBanner;
+            _eventBus.HandoffExecuted += HandleHandoffExecuted;
         }
 
         private void OnDisable()
@@ -115,6 +119,7 @@ namespace ContextIsles.Runtime.UI
             _eventBus.DamagePopRequested -= HandleDamagePop;
             _eventBus.DialogueLineRequested -= HandleDialogue;
             _eventBus.StatusBannerRequested -= HandleBanner;
+            _eventBus.HandoffExecuted -= HandleHandoffExecuted;
         }
 
         private void OnDestroy()
@@ -134,6 +139,7 @@ namespace ContextIsles.Runtime.UI
 
             if (_dialogueRemaining > 0f) _dialogueRemaining = Mathf.Max(0f, _dialogueRemaining - dt);
             if (_bannerRemaining > 0f) _bannerRemaining = Mathf.Max(0f, _bannerRemaining - dt);
+            if (_goldenFlashRemaining > 0f) _goldenFlashRemaining = Mathf.Max(0f, _goldenFlashRemaining - dt);
 
             for (int i = _damagePops.Count - 1; i >= 0; i--)
             {
@@ -157,6 +163,8 @@ namespace ContextIsles.Runtime.UI
             if (_bossBarVisible) DrawBossBar();
             if (_combatClusterVisible) DrawBottomCombatCluster();
             DrawKeybindLegend();
+            DrawExperimentalLabOverlay();
+            DrawGoldenHighlightOverlay();
             DrawBanner();
             DrawDialogueBubble();
             DrawDamageNumbers();
@@ -175,7 +183,10 @@ namespace ContextIsles.Runtime.UI
             float boxH = showAlertRow ? 132f : 92f;
             DrawBox(new Rect(x - 14f, 18f, barW + 28f, boxH), new Color(0.06f, 0.08f, 0.13f, 0.82f));
 
-            GUI.Label(new Rect(x, 22f, barW, 28f), "死循环哨卫 · OOM 构造体", _centerBoldStyle);
+            string bossTitle = _encounter.Boss != null && _encounter.Boss.HasHardenedShell
+                ? "死循环哨卫 · OOM 构造体  [过载外壳 · 用 E→R 破防]"
+                : "死循环哨卫 · OOM 构造体";
+            GUI.Label(new Rect(x, 22f, barW, 28f), bossTitle, _centerBoldStyle);
 
             float hpFrac = _bossSnap.MaxHp > 0 ? (float)_bossSnap.CurrentHp / _bossSnap.MaxHp : 0f;
             DrawBar(new Rect(x, 54f, barW, 24f), hpFrac, new Color(0.88f, 0.24f, 0.30f, 1f));
@@ -315,7 +326,7 @@ namespace ContextIsles.Runtime.UI
                          "左键 普攻 · 右键/Shift 闪避\n" +
                          "E 蓄力 · R 接力 · Q 大招\n" +
                          "1/2 切人 · F 互动 · Tab 锁敌\n" +
-                         $"F8 金光时长 · F9 震屏{f6Hint}";
+                         $"F7 实验场 · F8 金光 · F9 震屏{f6Hint}";
                 h = 192f;
             }
             else
@@ -332,6 +343,65 @@ namespace ContextIsles.Runtime.UI
 
             DrawBox(new Rect(20f, 18f, 336f, h), new Color(0.06f, 0.08f, 0.13f, 0.76f));
             GUI.Label(new Rect(34f, 26f, 312f, h - 14f), legend, _smallStyle);
+        }
+
+        private void DrawGoldenHighlightOverlay()
+        {
+            if (_goldenFlashRemaining <= 0f) return;
+            float alpha = Mathf.Clamp01(_goldenFlashRemaining / 0.48f);
+            Color edgeCol = new Color(1.0f, 0.86f, 0.22f, 0.34f * alpha);
+            float t = 14f;
+            DrawBox(new Rect(0f, 0f, 1920f, t), edgeCol);
+            DrawBox(new Rect(0f, 1080f - t, 1920f, t), edgeCol);
+            DrawBox(new Rect(0f, 0f, t, 1080f), edgeCol);
+            DrawBox(new Rect(1920f - t, 0f, t, 1080f), edgeCol);
+
+            if (!_encounter.IsInputPausedForUi && !string.IsNullOrEmpty(_goldenStampText))
+            {
+                Rect stamp = new Rect(640f, 212f, 640f, 44f);
+                DrawBox(stamp, new Color(0.56f, 0.40f, 0.04f, 0.88f * alpha));
+                Color prev = GUI.color;
+                GUI.color = new Color(1f, 0.96f, 0.72f, alpha);
+                GUI.Label(stamp, _goldenStampText, _centerBoldStyle);
+                GUI.color = prev;
+            }
+        }
+
+        private void DrawExperimentalLabOverlay()
+        {
+            ExperimentalCombatLab lab = _encounter.Lab;
+            if (lab == null || !lab.IsEnabled) return;
+
+            if (lab.IsDeepThinkActive)
+            {
+                Color blueEdge = new Color(0.20f, 0.72f, 1.0f, 0.26f);
+                DrawBox(new Rect(0f, 0f, 1920f, 10f), blueEdge);
+                DrawBox(new Rect(0f, 1070f, 1920f, 10f), blueEdge);
+            }
+
+            if (!_combatClusterVisible || _encounter.IsInputPausedForUi) return;
+
+            float x = 584f;
+            float y = 858f;
+            float w = 752f;
+            DrawBox(new Rect(x, y, w, 50f), new Color(0.10f, 0.08f, 0.22f, 0.86f));
+            string status = ExperimentalLabCatalog.GetDisplayLabel(lab.Mode);
+            if (ExperimentalLabCatalog.UsesPromptInjection(lab.Mode) && lab.PromptInjection.IsCorrupted)
+            {
+                status = $"⚠ 提示词注入 {lab.PromptInjection.RemainingSeconds:F1}s（2x 耗蓝 / 2x 伤害）";
+            }
+
+            GUI.Label(new Rect(x + 12f, y + 2f, w - 24f, 24f), $"[F7] {status}", _centerBoldStyle);
+            if (ExperimentalLabCatalog.UsesContextOverflow(lab.Mode))
+            {
+                Rect ovRect = new Rect(x + 16f, y + 28f, w - 32f, 16f);
+                Color ovCol = lab.Overflow.IsReady ? new Color(1.0f, 0.86f, 0.20f, 1f) : new Color(0.92f, 0.50f, 0.24f, 1f);
+                DrawBar(ovRect, lab.Overflow.FillRatio, ovCol);
+                string ovTxt = lab.Overflow.IsReady
+                    ? $"★ Claude 上下文溢出就绪 ({lab.Overflow.StoredDamage}) — 下次 R/Q 清算!"
+                    : $"Claude 上下文记忆池: {lab.Overflow.StoredDamage} / {lab.Overflow.Capacity}";
+                GUI.Label(new Rect(ovRect.x, ovRect.y - 3f, ovRect.width, 22f), ovTxt, _centerBoldStyle);
+            }
         }
 
         private void DrawBanner()
@@ -451,6 +521,14 @@ namespace ContextIsles.Runtime.UI
         private void HandleBossTelemetry(BossTelemetrySnapshot snap) => _bossSnap = snap;
         private void HandleDialogue(DialogueLine line) { _activeDialogue = line; _dialogueRemaining = line != null ? line.DisplaySeconds : 0f; }
         private void HandleBanner(string text) { _bannerText = text; _bannerRemaining = 2.8f; }
+        private void HandleHandoffExecuted(HandoffResult result, int _)
+        {
+            if (result == null || !result.IsGolden) return;
+            _goldenFlashRemaining = 0.48f;
+            _goldenStampText = result.InterruptedBoss
+                ? "★ OVERLOAD INTERRUPT · 完美打断！"
+                : "★ GOLDEN HANDOFF · 黄金接力！";
+        }
         private void HandleDamagePop(Vector3 pos, int amt, DamagePopKind kind)
         {
             _damagePops.Add(new FloatingDamage { WorldPos = pos, Amount = amt, Kind = kind, Remaining = 0.85f });

@@ -39,7 +39,11 @@ namespace ContextIsles.Domain.Progression
             int goldenHandoffCount,
             int perfectDodgeCount,
             float elapsedSeconds,
-            int activeModCount)
+            int activeModCount,
+            int goldInterruptCount = 0,
+            int totalHandoffCount = 0,
+            string topModId = "",
+            int topModTriggerCount = 0)
         {
             ExpeditionId = expeditionId;
             Outcome = outcome;
@@ -52,6 +56,10 @@ namespace ContextIsles.Domain.Progression
             PerfectDodgeCount = perfectDodgeCount;
             ElapsedSeconds = elapsedSeconds;
             ActiveModCount = activeModCount;
+            GoldInterruptCount = goldInterruptCount;
+            TotalHandoffCount = totalHandoffCount;
+            TopModId = topModId ?? string.Empty;
+            TopModTriggerCount = Math.Max(0, topModTriggerCount);
         }
 
         public string ExpeditionId { get; }
@@ -65,6 +73,10 @@ namespace ContextIsles.Domain.Progression
         public int PerfectDodgeCount { get; }
         public float ElapsedSeconds { get; }
         public int ActiveModCount { get; }
+        public int GoldInterruptCount { get; }
+        public int TotalHandoffCount { get; }
+        public string TopModId { get; }
+        public int TopModTriggerCount { get; }
     }
 
     /// <summary>
@@ -74,6 +86,7 @@ namespace ContextIsles.Domain.Progression
     public sealed class ExpeditionRunState
     {
         private readonly HashSet<string> _clearedNodes = new HashSet<string>(StringComparer.Ordinal);
+        private readonly Dictionary<string, int> _modTriggerCounts = new Dictionary<string, int>(StringComparer.Ordinal);
 
         public ExpeditionPhase Phase { get; private set; } = ExpeditionPhase.CampCasual;
         public string ExpeditionId { get; private set; } = string.Empty;
@@ -83,6 +96,8 @@ namespace ContextIsles.Domain.Progression
         public bool DefeatedBoss { get; private set; }
         public int MaxSingleHit { get; private set; }
         public int GoldenHandoffCount { get; private set; }
+        public int GoldInterruptCount { get; private set; }
+        public int TotalHandoffCount { get; private set; }
         public int PerfectDodgeCount { get; private set; }
         public float ElapsedSeconds { get; private set; }
         public ExpeditionSettlement LastSettlement { get; private set; }
@@ -98,11 +113,14 @@ namespace ContextIsles.Domain.Progression
                 : explicitExpeditionId;
             Mods.Clear();
             _clearedNodes.Clear();
+            _modTriggerCounts.Clear();
             RawCrystals = 0;
             DefeatedRuinElite = false;
             DefeatedBoss = false;
             MaxSingleHit = 0;
             GoldenHandoffCount = 0;
+            GoldInterruptCount = 0;
+            TotalHandoffCount = 0;
             PerfectDodgeCount = 0;
             ElapsedSeconds = 0f;
             LastSettlement = null;
@@ -151,7 +169,32 @@ namespace ContextIsles.Domain.Progression
         }
 
         public void RecordGoldenHandoff() => GoldenHandoffCount++;
+        public void RecordGoldInterrupt() => GoldInterruptCount++;
+        public void RecordHandoffExecuted() => TotalHandoffCount++;
         public void RecordPerfectDodge() => PerfectDodgeCount++;
+
+        public void RecordModTriggered(string modId)
+        {
+            if (string.IsNullOrEmpty(modId) || !Mods.HasMod(modId)) return;
+            _modTriggerCounts.TryGetValue(modId, out int prev);
+            _modTriggerCounts[modId] = prev + 1;
+        }
+
+        public void GetTopTriggeredMod(out string modId, out int triggerCount)
+        {
+            modId = string.Empty;
+            triggerCount = 0;
+            IReadOnlyList<PromptModDefinition> owned = Mods.ActiveMods;
+            for (int i = 0; i < owned.Count; i++)
+            {
+                string id = owned[i].Id;
+                if (_modTriggerCounts.TryGetValue(id, out int count) && count > triggerCount)
+                {
+                    modId = id;
+                    triggerCount = count;
+                }
+            }
+        }
 
         public ExpeditionSettlement CompleteRun(ExpeditionOutcome outcome)
         {
@@ -182,6 +225,7 @@ namespace ContextIsles.Domain.Progression
                     break;
             }
 
+            GetTopTriggeredMod(out string topModId, out int topModCount);
             LastSettlement = new ExpeditionSettlement(
                 ExpeditionId,
                 outcome,
@@ -193,7 +237,11 @@ namespace ContextIsles.Domain.Progression
                 GoldenHandoffCount,
                 PerfectDodgeCount,
                 ElapsedSeconds,
-                Mods.Count);
+                Mods.Count,
+                GoldInterruptCount,
+                TotalHandoffCount,
+                topModId,
+                topModCount);
             Phase = ExpeditionPhase.Settled;
             return LastSettlement;
         }
@@ -203,6 +251,7 @@ namespace ContextIsles.Domain.Progression
             Phase = ExpeditionPhase.CampCasual;
             Mods.Clear();
             _clearedNodes.Clear();
+            _modTriggerCounts.Clear();
         }
     }
 }

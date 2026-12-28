@@ -41,6 +41,7 @@ namespace ContextIsles.Runtime.Combat
         private string _pendingStrikeCharacterId;
         private int _pendingStrikeComboStep;
         private float _pendingStrikeRemaining;
+        private bool _notifiedHardenedShell;
 
         public CombatActionExecutor(
             CombatEncounterController host,
@@ -66,6 +67,7 @@ namespace ContextIsles.Runtime.Combat
         private bool ActiveIsClaude => string.Equals(_host.ActiveCharacterId, CharacterIds.Claude, StringComparison.Ordinal);
 
         public void CancelPendingStrike() => _hasPendingStrike = false;
+        public void ResetEncounterHints() => _notifiedHardenedShell = false;
 
         public void Tick(float scaledDt)
         {
@@ -134,6 +136,16 @@ namespace ContextIsles.Runtime.Combat
 
             float toughness = CombatDamageCalculator.ComputeNormalSwingToughness(comboStep);
             int dmg = CombatDamageCalculator.ComputeNormalSwingDamage(characterId, comboStep, primary.CurrentBreakKind);
+            if (primary.HasHardenedShell)
+            {
+                BossHardenedShellRules.ApplyToNormalAttack(dmg, toughness, true, primary.IsBroken, out dmg, out toughness);
+                if (!_notifiedHardenedShell)
+                {
+                    _notifiedHardenedShell = true;
+                    Banner("⚠ Boss 过载外壳减伤（普攻 45%）！用 [E] 铺水核 → [R] 接力破防打出 1.55x 爆发！");
+                }
+            }
+
             _host.ApplyDamageToTarget(primary, dmg, toughness, false, DamagePopKind.Normal);
             _host.TriggerLocalHitstop(comboStep == 3 ? 0.042f : 0.020f, primary);
 
@@ -174,7 +186,10 @@ namespace ContextIsles.Runtime.Combat
                 return false;
             }
 
-            if (!_host.TokenPool.TrySpend(CombatBalanceDefaults.BurstQTokenCost))
+            int qCost = _host.Lab != null
+                ? _host.Lab.ScaleSkillTokenCost(CombatBalanceDefaults.BurstQTokenCost)
+                : CombatBalanceDefaults.BurstQTokenCost;
+            if (!_host.TokenPool.TrySpend(qCost))
             {
                 _host.NotifyLowToken();
                 return false;
@@ -189,6 +204,7 @@ namespace ContextIsles.Runtime.Combat
             Vector3 center = primary.Position;
             float aoeRadius = isClaude ? 6.2f : 9.5f;
             int primaryDmg = CombatDamageCalculator.ComputeBurstQDamage(_host.ActiveCharacterId, primary.CurrentBreakKind);
+            if (_host.Lab != null) primaryDmg = _host.Lab.ScaleSkillDamage(primaryDmg);
             int count = _host.Targets.FindAliveInRadius(center, aoeRadius, _hitBuffer);
             bool hitPrimary = false;
             for (int i = 0; i < count; i++)
@@ -196,12 +212,18 @@ namespace ContextIsles.Runtime.Combat
                 ICombatTarget t = _hitBuffer[i];
                 if (t == primary) hitPrimary = true;
                 int d = CombatDamageCalculator.ComputeBurstQDamage(_host.ActiveCharacterId, t.CurrentBreakKind);
+                if (_host.Lab != null) d = _host.Lab.ScaleSkillDamage(d);
                 _host.ApplyDamageToTarget(t, d, 35f, false, DamagePopKind.BurstQ);
             }
 
             if (!hitPrimary && primary.IsAlive)
             {
                 _host.ApplyDamageToTarget(primary, primaryDmg, 35f, false, DamagePopKind.BurstQ);
+            }
+
+            if (isClaude && primary.IsAlive)
+            {
+                _host.TryConsumeClaudeOverflowBurst(primary);
             }
 
             Color burstColor = isClaude ? new Color(1.0f, 0.68f, 0.18f, 1f) : new Color(0.18f, 0.66f, 1.0f, 1f);
@@ -246,6 +268,11 @@ namespace ContextIsles.Runtime.Combat
             }
 
             int displayDmg = 0;
+            if (focusStacks > CombatDamageCalculator.MaxChainFocusStacks)
+            {
+                _host.RecordModTriggered(ContextIsles.Domain.Progression.PromptModIds.DeepChainFocus);
+            }
+
             for (int i = 0; i < hitCount; i++)
             {
                 ICombatTarget t = _hitBuffer[i];
@@ -263,6 +290,7 @@ namespace ContextIsles.Runtime.Combat
             if (_host.Mods.HasWhaleBonusSplash)
             {
                 CombatVfxPrimitives.SpawnExpandingRing(pos + Vector3.up * 0.25f, new Color(0.32f, 0.88f, 1.0f, 1f), 1.2f, OrbBlastRadius * 2.4f, 0.50f);
+                _host.RecordModTriggered(ContextIsles.Domain.Progression.PromptModIds.WhaleRefundCore);
             }
 
             int refund = _host.Mods.NaturalOrbHitRefund;
@@ -287,7 +315,8 @@ namespace ContextIsles.Runtime.Combat
             }
 
             EffortSpec spec = CombatBalanceDefaults.GetDeepSeekSpec(tier == EffortTier.Max ? EffortTier.High : tier);
-            if (!_host.TokenPool.TrySpend(spec.TokenCost))
+            int cost = _host.Lab != null ? _host.Lab.ScaleSkillTokenCost(spec.TokenCost) : spec.TokenCost;
+            if (!_host.TokenPool.TrySpend(cost))
             {
                 _host.NotifyLowToken();
                 return false;
@@ -295,6 +324,10 @@ namespace ContextIsles.Runtime.Combat
 
             CancelPendingStrike();
             float duration = spec.PostReleaseDetonationSeconds * _host.Mods.OrbDurationMultiplier;
+            if (_host.Mods.OrbDurationMultiplier < 0.99f)
+            {
+                _host.RecordModTriggered(ContextIsles.Domain.Progression.PromptModIds.DeepChainFocus);
+            }
             var orb = new ContextPayload(
                 _host.AllocatePayloadId(), PayloadType.ChargeOrb, CharacterIds.DeepSeek, "deepseek_r1",
                 spec.Tier, duration, spec.InitialMaturity,
@@ -323,7 +356,8 @@ namespace ContextIsles.Runtime.Combat
             }
 
             ClaudeMarkSpec spec = CombatDamageCalculator.GetClaudeMarkSpec(tier);
-            if (!_host.TokenPool.TrySpend(spec.TokenCost))
+            int cost = _host.Lab != null ? _host.Lab.ScaleSkillTokenCost(spec.TokenCost) : spec.TokenCost;
+            if (!_host.TokenPool.TrySpend(cost))
             {
                 _host.NotifyLowToken();
                 return false;
@@ -343,6 +377,7 @@ namespace ContextIsles.Runtime.Combat
                 ICombatTarget t = _hitBuffer[i];
                 if (t == primary) hitPrimary = true;
                 int d = CombatDamageCalculator.ComputeClaudeSkillDashDamage(spec.Tier, t.CurrentBreakKind);
+                if (_host.Lab != null) d = _host.Lab.ScaleSkillDamage(d);
                 _host.ApplyDamageToTarget(t, d, 14f, false, DamagePopKind.Skill);
                 if (t.IsAlive) aliveMarkedIds.Add(t.EntityId);
             }
@@ -350,6 +385,7 @@ namespace ContextIsles.Runtime.Combat
             if (!hitPrimary && primary.IsAlive)
             {
                 int d = CombatDamageCalculator.ComputeClaudeSkillDashDamage(spec.Tier, primary.CurrentBreakKind);
+                if (_host.Lab != null) d = _host.Lab.ScaleSkillDamage(d);
                 _host.ApplyDamageToTarget(primary, d, 14f, false, DamagePopKind.Skill);
                 if (primary.IsAlive) aliveMarkedIds.Add(primary.EntityId);
             }
@@ -375,6 +411,7 @@ namespace ContextIsles.Runtime.Combat
 
             int stacksBefore = activeMark.RecordedHits;
             int gain = _host.Mods.MarkStacksPerHit;
+            if (gain > 1) _host.RecordModTriggered(ContextIsles.Domain.Progression.PromptModIds.DoubleBreakpoint);
             if (activeMark.ApplyNormalHit(gain) != MarkHitOutcome.MeleeFinisherTriggered) return;
 
             int finDmg = CombatDamageCalculator.ComputeMarkMeleeFinisherDamage(stacksBefore, target.CurrentBreakKind);

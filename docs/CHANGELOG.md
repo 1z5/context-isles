@@ -2,6 +2,12 @@
 
 All notable milestone and tuning changes for ContextIsles are recorded here (keeping `docs/01-combat-design.md` focused on frozen gameplay rules).
 
+## M3.8 · 三场战斗博弈强化、黄金接力高光、二周目吐槽与 `[F7]` 实验工坊 (2026-12-28)
+- **Boss 过载外壳与废墟首次接力引导**：纯 C# `BossHardenedShellRules` 为主岛栈顶 Boss 启用未破防普攻减伤（45% 伤害 / 35% 韧性）与金光蓄力期普攻破韧霸体，技能/接力/大招保持 100% 穿透、破防后完全卸甲享 `1.55x` 易伤；同时修复 `BossHallucinationController` 局部顿帧误冻结状态机并提高未躲避红/金光威慑（`195 / 360`），消除零插件零闪避纯平 A 白嫖通关；`IslandEnemyAgent` 让废墟精英首招即放出 `2.8s` 金光蓄力，自然引导玩家体验首次 `E → R` 打断。
+- **黄金接力专属高光与战绩记忆**：新增镜头短促推拉 `SimpleOrbitCameraRig.TriggerImpactZoom`、金色光柱双叉斩 `CombatVfxPrimitives.SpawnGoldenPillarBurst`、三和弦重击音 `CreateGoldenChordImpact` 与 `CombatHudController` 0.48s 屏幕金边/印章反馈；`PromptModCatalog` 全部 6 张卡改为“操作优先”说明；`ExpeditionRunState` / `ExpeditionSettlement` / `SaveService` 扩展 `GoldInterruptCount`、`TotalHandoffCount`、`TopModId` 与 `TopModTriggerCount`（向后兼容 v1 存档）并在结算页直观展示；`LocalPresetDialogueProvider` 与 `MainIslandExpeditionController` 在回营和踩上修复断桥时根据上局真实打法精准吐槽（零接力纯平 A 通关会被搭档点名调侃）。
+- **独立 `[F7]` AI 娘机制实验工坊**：新增纯 C# `ExperimentalLabRules`（`ContextOverflowBuffer`、`PromptInjectionState`、`ExperimentalLabCatalog`）与运行时 `ExperimentalCombatLab`（默认 `Off` 不影响正式规则，按 `F7` 循环切换：DeepSeek 长按 `E` 深度思考 `0.22x` 时间膨胀、Claude 上下文记忆池攒满 `1200` 在下次 `R`/`Q` 全额溢出清算、以及 Boss 命中触发 4 秒提示词注入 `2x 耗蓝 / 2x 伤害`）。
+- **全量验证**：新增 5 项 Domain 单测（`M38GameplayAndLabDomainTests.cs`）与 5 项 PlayMode 实机回归（`M38CombatAndLabPlayModeTests.cs`，含防纯普攻通关实测与 `F7` 三机制验证）。`./tools/verify_all.sh --metal` 全绿：Domain **`57/57`**（0 警告 / 0 错误 / `33 ms`）、EditMode **`12/12`**、PlayMode **`73/73`**、`Public` `packedAssets=4093, RestrictedAssets=0, VRM=0, Mixamo=0` + 冒烟通过、`LocalDevMainIsland` `packedAssets=5168`；60 秒 1080p Apple M5 Metal 双角色基准（`18,828` 帧，`deepseek 30.00s / claude 30.00s`）平均 **`313.79 FPS`**、`P95 = 4.546 ms`、`1% low = 199.22 FPS`、`0.005% > 16.7ms`、`4` 次切人峰值 `3.126 ms`、`0` 掉落 / `0` 错误着色器，8 张 1080p 截图目检通过。
+
 ## M3.7 · 实机复审止血（废墟回跳 / Q 演出串人 / 修桥落盘诚实反馈 / E 射程 / HUD 减噪）(2026-12-28)
 - **消除空领域回跳草原 ~22m（P1）**：在 `CombatHandoffExecutor` 抽取共享查询 `CountCollapsibleFieldZoneTargets`（校验领域存活目标数与可达范围），并在 `Execute()` 与 `CombatHudController` 统一复用——无活怪时 HUD 撤掉 `[R]` 坍缩引导且按 `R` 拒绝消耗/位移/误切人；`ResolveZoneCollapse` 同步先统计活怪再位移形成双保险。
 - **消除 DeepSeek Q 大招中途按 `R` 串出 Claude（P1）**：`CombatEncounterController` 在 `BurstCinematic.IsPlaying` 期间暂缓消费缓冲动作（`R`/`Q`/普攻）并忽略演出期 `E` 释放，使早按 `R` 在 150ms 缓冲期自然过期不穿帮，而结束前最后 150ms 按下的 `R` 可在演出收尾首帧顺滑接续。

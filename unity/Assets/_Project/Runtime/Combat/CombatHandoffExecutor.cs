@@ -108,6 +108,7 @@ namespace ContextIsles.Runtime.Combat
             }
 
             if (_animator != null) _animator.PlaySkill();
+            _host.RecordHandoffExecuted(result);
 
             int totalDamage = 0;
             switch (result.ActionType)
@@ -172,21 +173,34 @@ namespace ContextIsles.Runtime.Combat
                 && _host.TokenPool.TryGainFromOrbRefund(result.ConsumedPayloadId, true, _host.Mods.GoldenHandoffExtraHitRefund))
             {
                 extraGoldenRefund = _host.Mods.GoldenHandoffExtraHitRefund;
+                _host.RecordModTriggered(ContextIsles.Domain.Progression.PromptModIds.WideGoldenWindow);
             }
 
             if (_host.Mods.HasEchoRefactorBlades)
             {
                 _host.ScheduleEchoRefactorBlades(target, damage);
+                _host.RecordModTriggered(ContextIsles.Domain.Progression.PromptModIds.EchoRefactorBlades);
                 _mover.TriggerSpeedBoost(1.30f, 2.0f);
             }
 
-            Color ringCol = result.IsGolden ? new Color(1.0f, 0.84f, 0.18f, 1f) : new Color(1.0f, 0.50f, 0.20f, 1f);
-            CombatVfxPrimitives.SpawnExpandingRing(burstPos, new Color(0.24f, 0.72f, 1.0f, 1f), 0.5f, 3.6f, 0.26f);
-            CombatVfxPrimitives.SpawnExpandingRing(targetPos + Vector3.up * 0.45f, ringCol, 0.6f, 6.2f, 0.34f);
-            CombatVfxPrimitives.SpawnSlashArc(targetPos + Vector3.up * 1.15f, _mover.transform.rotation, ringCol, 3.2f, 0.22f);
+            if (target.IsAlive)
+            {
+                damage += _host.TryConsumeClaudeOverflowBurst(target);
+            }
 
-            if (_timeScale != null) _timeScale.TriggerHitstop(0.08f, broke ? 0.095f : (result.IsGolden ? 0.075f : 0.045f));
-            if (_cameraRig != null) _cameraRig.TriggerShake(result.IsGolden ? 0.24f : 0.14f, 0.16f);
+            Color ringCol = result.IsGolden ? new Color(1.0f, 0.84f, 0.18f, 1f) : new Color(0.24f, 0.72f, 1.0f, 1f);
+            CombatVfxPrimitives.SpawnExpandingRing(burstPos, new Color(0.24f, 0.72f, 1.0f, 1f), 0.5f, 3.6f, 0.26f);
+            CombatVfxPrimitives.SpawnExpandingRing(targetPos + Vector3.up * 0.45f, result.IsGolden ? ringCol : new Color(1.0f, 0.50f, 0.20f, 1f), 0.6f, 6.2f, 0.34f);
+            CombatVfxPrimitives.SpawnSlashArc(targetPos + Vector3.up * 1.15f, _mover.transform.rotation, result.IsGolden ? ringCol : new Color(1.0f, 0.50f, 0.20f, 1f), 3.2f, 0.22f);
+
+            if (result.IsGolden)
+            {
+                CombatVfxPrimitives.SpawnGoldenPillarBurst(targetPos, 0.38f);
+                if (_cameraRig != null) _cameraRig.TriggerImpactZoom(-9f, 0.30f);
+            }
+
+            if (_timeScale != null) _timeScale.TriggerHitstop(result.IsGolden ? 0.06f : 0.08f, broke ? 0.105f : (result.IsGolden ? 0.085f : 0.045f));
+            if (_cameraRig != null) _cameraRig.TriggerShake(result.IsGolden ? 0.28f : 0.14f, result.IsGolden ? 0.20f : 0.16f);
 
             int totalToken = result.TokenAwarded + extraGoldenRefund;
             if (result.IsGolden && result.InterruptedBoss)
@@ -238,6 +252,11 @@ namespace ContextIsles.Runtime.Combat
                 _host.ApplyDamageToTarget(t, dmg, 28f, t.IsInGoldTelegraph, DamagePopKind.GoldenHandoff);
             }
 
+            if (count > 0 && primary != null && primary.IsAlive)
+            {
+                total += _host.TryConsumeClaudeOverflowBurst(primary);
+            }
+
             CombatVfxPrimitives.SpawnExpandingRing(zoneCenter + Vector3.up * 0.25f, new Color(1.0f, 0.62f, 0.20f, 1f), pullRadius * 1.6f, 0.6f, 0.34f);
             CombatVfxPrimitives.SpawnExpandingRing(zoneCenter + Vector3.up * 0.35f, new Color(0.24f, 0.82f, 1.0f, 1f), 0.8f, pullRadius * 1.4f, 0.36f);
             if (count == 0)
@@ -266,6 +285,7 @@ namespace ContextIsles.Runtime.Combat
             if (validTargets.Count == 0) return 0;
 
             float dmgMult = _host.Mods.HomingMissileDamageMultiplier;
+            if (dmgMult > 1.01f) _host.RecordModTriggered(ContextIsles.Domain.Progression.PromptModIds.PerfectDodgeMark);
             int consumedPayloadId = result.ConsumedPayloadId;
             int missileCount = result.MissileCount;
             Vector3 launchOrigin = _mover.transform.position + Vector3.up * 1.4f;

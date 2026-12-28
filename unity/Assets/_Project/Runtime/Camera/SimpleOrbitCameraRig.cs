@@ -44,6 +44,9 @@ namespace ContextIsles.Runtime.CameraRig
         private Camera _attachedCamera;
         private float _shakeAmplitude;
         private float _shakeRemainingUnscaled;
+        private float _impactZoomDelta;
+        private float _impactZoomRemainingUnscaled;
+        private float _impactZoomDuration;
 
         public bool IsTargetLocked => _isTargetLocked && _lockOnCandidate != null && _lockOnCandidate.gameObject.activeInHierarchy;
         public bool IsCursorLocked => Cursor.lockState == CursorLockMode.Locked;
@@ -87,6 +90,14 @@ namespace ContextIsles.Runtime.CameraRig
 
             _shakeAmplitude = Mathf.Max(_shakeAmplitude, amplitude);
             _shakeRemainingUnscaled = Mathf.Max(_shakeRemainingUnscaled, durationUnscaled);
+        }
+
+        public void TriggerImpactZoom(float fovDelta, float durationUnscaled)
+        {
+            if (Mathf.Abs(fovDelta) < 0.1f || durationUnscaled <= 0.02f) return;
+            _impactZoomDelta = fovDelta;
+            _impactZoomDuration = durationUnscaled;
+            _impactZoomRemainingUnscaled = durationUnscaled;
         }
 
         public void SetTargetLocked(bool locked)
@@ -200,6 +211,16 @@ namespace ContextIsles.Runtime.CameraRig
                 ? Vector3.Lerp(pivot, _lockOnCandidate.position + Vector3.up * 1.1f, 0.35f)
                 : pivot;
             transform.LookAt(lookPoint);
+
+            if (_attachedCamera != null && _impactZoomRemainingUnscaled > 0f)
+            {
+                _impactZoomRemainingUnscaled = Mathf.Max(0f, _impactZoomRemainingUnscaled - Time.unscaledDeltaTime);
+                float u = _impactZoomDuration > 0.001f ? 1f - (_impactZoomRemainingUnscaled / _impactZoomDuration) : 1f;
+                // Snappy punch-in during first 25%, smooth spring back to base FOV over remaining 75%.
+                float envelope = u < 0.25f ? (u / 0.25f) : (1f - ((u - 0.25f) / 0.75f));
+                _attachedCamera.fieldOfView = _baseFieldOfView + _impactZoomDelta * Mathf.Clamp01(envelope);
+                if (_impactZoomRemainingUnscaled <= 0f) _attachedCamera.fieldOfView = _baseFieldOfView;
+            }
         }
 
         private float ComputeSafeDistance(Vector3 pivot, Vector3 rayDir, float desiredDistance)

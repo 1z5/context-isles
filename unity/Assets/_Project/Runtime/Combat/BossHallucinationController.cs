@@ -61,6 +61,10 @@ namespace ContextIsles.Runtime.Combat
         public bool IsCombatEligible => IsAlive && !_isSleeping;
         public bool IsBoss => true;
         public bool IsElite => false;
+        public bool EnableHardenedShell { get; set; }
+        public bool HasHardenedShell => EnableHardenedShell && IsAlive && !IsBroken;
+        public int EffectiveRedSlamDamage => EnableHardenedShell ? 195 : 140;
+        public int EffectiveGoldBlastDamage => EnableHardenedShell ? 360 : 260;
         public Vector3 Position => transform.position;
         public float BodyRadius => 1.0f;
         public float AimHeight => 1.85f;
@@ -120,6 +124,7 @@ namespace ContextIsles.Runtime.Combat
         private void Awake()
         {
             _spawnPosition = transform.position;
+            EnableHardenedShell = _maxHp >= 4500;
             _visuals = new BossVisualPresenter(_coreRenderer, _telegraphRingRenderer, _orbitRing, _markPips);
             ResetEncounter();
         }
@@ -210,8 +215,10 @@ namespace ContextIsles.Runtime.Combat
             }
             else if (_state != BossCombatState.Broken && toughnessDamage > 0f)
             {
-                _currentToughness = Mathf.Max(0f, _currentToughness - toughnessDamage);
-                if (_currentToughness <= 0.01f)
+                bool goldHyperArmor = EnableHardenedShell && _state == BossCombatState.GoldChargeTelegraph;
+                float minToughness = goldHyperArmor ? 1f : 0f;
+                _currentToughness = Mathf.Max(minToughness, _currentToughness - toughnessDamage);
+                if (!goldHyperArmor && _currentToughness <= 0.01f)
                 {
                     EnterBrokenState(BossBreakKind.Stagger);
                     triggeredBreak = true;
@@ -245,16 +252,15 @@ namespace ContextIsles.Runtime.Combat
             if (_uiPaused) return;
             if (_hitFlashRemaining > 0f) _hitFlashRemaining = Mathf.Max(0f, _hitFlashRemaining - Time.unscaledDeltaTime);
 
-            if (_localHitstopRemaining > 0f)
+            bool visualHitstop = _localHitstopRemaining > 0f;
+            if (visualHitstop)
             {
                 _localHitstopRemaining = Mathf.Max(0f, _localHitstopRemaining - Time.unscaledDeltaTime);
-                _visuals.UpdateTint(_state, _breakKind, _hitFlashRemaining > 0f);
-                return;
             }
 
             float dt = Time.deltaTime;
             if (_slowRemaining > 0f) _slowRemaining = Mathf.Max(0f, _slowRemaining - dt);
-            _visuals.Spin(_state, dt);
+            if (!visualHitstop) _visuals.Spin(_state, dt);
             if (!_aiPausedForTest && _state != BossCombatState.Defeated) TickStateMachine(dt);
 
             _visuals.UpdateTelegraphProgress(_stateDuration > 0.001f ? _stateTimer / _stateDuration : 0f);
@@ -275,21 +281,21 @@ namespace ContextIsles.Runtime.Combat
                     if (_stateTimer >= _stateDuration)
                     {
                         ResolveAttack(_redSlamRadius, false, BossVisualPresenter.RedAlertColor, 0.35f);
-                        EnterState(BossCombatState.IdleMove, 2.0f);
+                        EnterState(BossCombatState.IdleMove, EnableHardenedShell ? 1.50f : 2.0f);
                     }
                     break;
                 case BossCombatState.GoldChargeTelegraph:
                     if (_stateTimer >= _stateDuration)
                     {
                         ResolveAttack(_goldBlastRadius, true, BossVisualPresenter.GoldAlertColor, 0.45f);
-                        EnterState(BossCombatState.IdleMove, 2.2f);
+                        EnterState(BossCombatState.IdleMove, EnableHardenedShell ? 1.60f : 2.2f);
                     }
                     break;
                 case BossCombatState.BlinkDash:
                     if (_stateTimer >= _stateDuration)
                     {
                         PerformBlinkReposition();
-                        EnterState(BossCombatState.IdleMove, 1.5f);
+                        EnterState(BossCombatState.IdleMove, EnableHardenedShell ? 1.15f : 1.5f);
                     }
                     break;
                 case BossCombatState.Broken:

@@ -67,6 +67,7 @@ namespace ContextIsles.Runtime.Combat
         public bool IsCombatEligible => IsAlive;
         public bool IsBoss => false;
         public bool IsElite => _kind == IslandEnemyKind.RuinElite;
+        public bool HasHardenedShell => false;
         public bool IsBroken => _state == BossCombatState.Broken;
         public BossBreakKind CurrentBreakKind => _state == BossCombatState.Broken ? _breakKind : BossBreakKind.None;
         public bool IsInGoldTelegraph => _state == BossCombatState.GoldChargeTelegraph;
@@ -365,9 +366,18 @@ namespace ContextIsles.Runtime.Combat
                 bool losOk = !isRanged || HasClearLineOfSightToPlayer();
                 if (_stateTimer >= _stateDuration && distToPlayer <= _attackRange + 1.5f && verticalOk && losOk)
                 {
-                    bool eliteGold = _kind == IslandEnemyKind.RuinElite && (_patternIndex++ % 2 == 1);
-                    if (eliteGold) SetState(BossCombatState.GoldChargeTelegraph, 2.8f, 9.5f);
-                    else SetState(BossCombatState.RedSlamTelegraph, isRanged ? 0.9f : 0.75f, _attackRadius);
+                    // Ruins Elite opens with a 2.8s Gold Charge on its first attack so players naturally
+                    // encounter their first E -> R interrupt opportunity before climbing to Summit Boss.
+                    bool eliteGold = _kind == IslandEnemyKind.RuinElite && (_patternIndex++ % 2 == 0);
+                    if (eliteGold)
+                    {
+                        SetState(BossCombatState.GoldChargeTelegraph, 2.8f, 9.5f);
+                        ElitePhase2Triggered?.Invoke(this);
+                    }
+                    else
+                    {
+                        SetState(BossCombatState.RedSlamTelegraph, isRanged ? 0.9f : 0.75f, _attackRadius);
+                    }
                 }
             }
             else if (_state == BossCombatState.RedSlamTelegraph || _state == BossCombatState.GoldChargeTelegraph)

@@ -16,6 +16,7 @@ namespace ContextIsles.Runtime.Combat
         bool IsCombatEligible { get; }
         bool IsBoss { get; }
         bool IsElite { get; }
+        bool HasHardenedShell { get; }
         bool IsBroken { get; }
         BossBreakKind CurrentBreakKind { get; }
         bool IsInGoldTelegraph { get; }

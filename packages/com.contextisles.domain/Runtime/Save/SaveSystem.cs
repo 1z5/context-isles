@@ -24,6 +24,10 @@ namespace ContextIsles.Domain.Save
         public string LastOutcome { get; set; } = string.Empty;
         public int LastMaxSingleHit { get; set; }
         public int LastGoldenHandoffCount { get; set; }
+        public int LastGoldInterruptCount { get; set; }
+        public int LastTotalHandoffCount { get; set; }
+        public string LastTopModId { get; set; } = string.Empty;
+        public int LastTopModTriggerCount { get; set; }
         public int LastCrystalsAwarded { get; set; }
         public float LastClearSeconds { get; set; }
         public List<string> SettledExpeditionIds { get; set; } = new List<string>();
@@ -83,6 +87,10 @@ namespace ContextIsles.Domain.Save
             data.LastOutcome = settlement.Outcome.ToString();
             data.LastMaxSingleHit = settlement.MaxSingleHit;
             data.LastGoldenHandoffCount = settlement.GoldenHandoffCount;
+            data.LastGoldInterruptCount = settlement.GoldInterruptCount;
+            data.LastTotalHandoffCount = settlement.TotalHandoffCount;
+            data.LastTopModId = settlement.TopModId ?? string.Empty;
+            data.LastTopModTriggerCount = settlement.TopModTriggerCount;
             data.LastCrystalsAwarded = settlement.AwardedCrystals;
             data.LastClearSeconds = settlement.ElapsedSeconds;
             return true;
@@ -244,6 +252,10 @@ namespace ContextIsles.Domain.Save
             AppendString(sb, "last_outcome", data.LastOutcome ?? string.Empty, true);
             AppendInt(sb, "last_max_single_hit", data.LastMaxSingleHit, true);
             AppendInt(sb, "last_golden_handoff_count", data.LastGoldenHandoffCount, true);
+            AppendInt(sb, "last_gold_interrupt_count", data.LastGoldInterruptCount, true);
+            AppendInt(sb, "last_total_handoff_count", data.LastTotalHandoffCount, true);
+            AppendString(sb, "last_top_mod_id", data.LastTopModId ?? string.Empty, true);
+            AppendInt(sb, "last_top_mod_trigger_count", data.LastTopModTriggerCount, true);
             AppendInt(sb, "last_crystals_awarded", data.LastCrystalsAwarded, true);
             AppendFloat(sb, "last_clear_seconds", data.LastClearSeconds, true);
             AppendStringArray(sb, "settled_expedition_ids", data.SettledExpeditionIds, true);
@@ -283,6 +295,10 @@ namespace ContextIsles.Domain.Save
                 LastOutcome = ReadString(root, "last_outcome", string.Empty),
                 LastMaxSingleHit = Math.Max(0, ReadInt(root, "last_max_single_hit", 0)),
                 LastGoldenHandoffCount = Math.Max(0, ReadInt(root, "last_golden_handoff_count", 0)),
+                LastGoldInterruptCount = Math.Max(0, ReadInt(root, "last_gold_interrupt_count", 0)),
+                LastTotalHandoffCount = Math.Max(0, ReadInt(root, "last_total_handoff_count", 0)),
+                LastTopModId = ReadString(root, "last_top_mod_id", string.Empty),
+                LastTopModTriggerCount = Math.Max(0, ReadInt(root, "last_top_mod_trigger_count", 0)),
                 LastCrystalsAwarded = Math.Max(0, ReadInt(root, "last_crystals_awarded", 0)),
                 LastClearSeconds = Math.Max(0f, ReadFloat(root, "last_clear_seconds", 0f)),
                 SettledExpeditionIds = ReadStringList(root, "settled_expedition_ids"),

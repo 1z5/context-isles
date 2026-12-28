@@ -72,6 +72,7 @@ namespace ContextIsles.Runtime.Combat
                 entityIds);
             // Strictly passive: never steals HandoffEligible from the player's active ChargeOrb (docs/01 §五).
             _host.ContextManager.RegisterPayload(passiveMark, isPassiveOrPluginDerived: true);
+            _host.RecordModTriggered(PromptModIds.PerfectDodgeMark);
         }
 
         public void Tick(float scaledDt)
