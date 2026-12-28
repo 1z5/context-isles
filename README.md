@@ -3,7 +3,7 @@
 [![Domain CI](https://github.com/1z5/context-isles/actions/workflows/domain-ci.yml/badge.svg)](https://github.com/1z5/context-isles/actions/workflows/domain-ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-> **当前状态**：`M0` 地基已毕业 · `M1`/`M2` 已封源码 tag [`v0.0.5`](https://github.com/1z5/context-isles/releases/tag/v0.0.5) · **`M3a`（脱灰盒视觉 + 双角色 `lilToon` + BGM/SFX）与 `M3b`（Cinemachine 3 + Timeline 双角色 Q 大招特写演出 + 一键验证脚本 `tools/verify_all.sh`）已全部实装并全绿**：Domain `50/50` / EditMode `12/12` / PlayMode `40/40`、`MainIsland` 1080p Apple M5 Metal 60 秒带怪+后处理基准 **`408.40 FPS / P95 3.292ms / 0 errorShader`**，8 张 1080p 实机图（含双角色 Q 电影级特写）复验通过。接下来进入 **M4（12 插件流派构筑 + 多型号变身 + 纯 C# 无头数值模拟器）** 或随时开启真人轻试玩（[docs/playtest/M1.md](docs/playtest/M1.md)）。
+> **当前状态**：`M0` 地基已毕业 · `M1`/`M2` 已封源码 tag [`v0.0.5`](https://github.com/1z5/context-isles/releases/tag/v0.0.5) · **`M3a`（脱灰盒视觉 + 双角色 `lilToon` + BGM/SFX）与 `M3b`（Cinemachine 3 + Timeline 双角色 Q 大招特写演出 + 社区高还原 `Claude · 成年` 自动化绑骨接入 + 一键验证脚本 `tools/verify_all.sh`）已全部实装并全绿**：Domain `50/50` / EditMode `12/12` / PlayMode `40/40`、`MainIsland` 1080p Apple M5 Metal 基准 `384.71–408.40 FPS / P95 ≤ 3.45ms / 0 errorShader`，8 张 1080p 实机图（含高还原蓝鲸娘 × Claude 同框特写与双角色 Q 电影级大招）复验通过。接下来进入 **M4（12 插件流派构筑 + 多型号变身 + 纯 C# 无头数值模拟器）** 或随时开启真人轻试玩（[docs/playtest/M1.md](docs/playtest/M1.md)）。
 >
 > **授权说明**：`ContextIsles` 为当前开发代号（目录名与 C# 根命名空间），与未来正式对外产品名解耦。本仓库 [MIT License](LICENSE) **仅覆盖自有源码、脚本、着色器与原创规划文档**；社区 AI 娘角色形象与同人设定（如溟月 / `@上善无形`、`@ZipZipPipe`、`@ニケ` 等）及本地受限模型/动作**不随 MIT 授权**，详见 [NOTICE](NOTICE) 与 [ASSET_LEDGER.md](docs/ASSET_LEDGER.md)。
 

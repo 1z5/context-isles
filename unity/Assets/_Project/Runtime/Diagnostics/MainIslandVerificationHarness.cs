@@ -124,9 +124,9 @@ namespace ContextIsles.Runtime.Diagnostics
             // 1b. Front-facing portrait of DeepSeek & Claude together at Camp to verify lilToon faces/eyes/hair/outlines.
             if (_mover != null && _cameraRig != null)
             {
-                _mover.TeleportTo(new Vector3(1.55f, 8.08f, -32.6f), Vector3.back);
-                _cameraRig.SetExternalOrbit(true, 355f, 6f, 3.0f);
-                yield return WaitUnscaled(0.35f);
+                _mover.TeleportTo(new Vector3(1.85f, 8.08f, -33.4f), Vector3.back);
+                _cameraRig.SetExternalOrbit(true, 10f, 5f, 2.85f);
+                yield return WaitUnscaled(0.55f);
                 yield return CaptureShot("06_duo_liltoon_closeup.png");
             }
 

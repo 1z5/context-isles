@@ -78,12 +78,14 @@ namespace ContextIsles.Editor
             EnsureBuildSucceeded(report, "LocalDev");
 
             bool expectsDeepSeek = File.Exists(M0SceneSetupTool.LocalDeepSeekVrmPath);
-            bool expectsClaude = File.Exists(M0SceneSetupTool.LocalClaudeVrmPath);
+            bool expectsClaude = File.Exists(M0SceneSetupTool.LocalClaudeVrmPath)
+                || File.Exists(LocalVrmLilToonMigrationTool.LocalClaudeCommunityFbxPath);
             bool expectsController = File.Exists(MixamoLocomotionSetupTool.ControllerPath);
             int deepSeekCount = CountPackedPathsContaining(report, "DeepSeek-chan.vrm");
-            int claudeCount = CountPackedPathsContaining(report, "ClaudePlaceholder.vrm");
+            int claudeCount = CountPackedPathsContaining(report, "ClaudePlaceholder.vrm")
+                + CountPackedPathsContaining(report, "ClaudeOfficial");
             int controllerCount = CountPackedPathsContaining(report, "Locomotion_Local.controller");
-            Debug.Log($"[ContextIsles Build] LocalDev report: packedAssets={CountTotalPackedAssets(report)}, DeepSeekVrm={deepSeekCount}, ClaudeVrm={claudeCount}, LocomotionController={controllerCount}, Warnings={report.summary.totalWarnings}");
+            Debug.Log($"[ContextIsles Build] LocalDev report: packedAssets={CountTotalPackedAssets(report)}, DeepSeekVrm={deepSeekCount}, ClaudeAssets={claudeCount}, LocomotionController={controllerCount}, Warnings={report.summary.totalWarnings}");
 
             if (expectsDeepSeek && deepSeekCount == 0)
             {
@@ -92,7 +94,7 @@ namespace ContextIsles.Editor
 
             if (expectsClaude && claudeCount == 0)
             {
-                throw new InvalidOperationException("LocalDev build did not include ClaudePlaceholder.vrm!");
+                throw new InvalidOperationException("LocalDev build did not include any local Claude character model!");
             }
 
             if (expectsController && controllerCount == 0)
@@ -139,9 +141,10 @@ namespace ContextIsles.Editor
 
             EnsureBuildSucceeded(report, "LocalDevCombat");
             int deepSeekCount = CountPackedPathsContaining(report, "DeepSeek-chan.vrm");
-            int claudeCount = CountPackedPathsContaining(report, "ClaudePlaceholder.vrm");
+            int claudeCount = CountPackedPathsContaining(report, "ClaudePlaceholder.vrm")
+                + CountPackedPathsContaining(report, "ClaudeOfficial");
             int controllerCount = CountPackedPathsContaining(report, "Locomotion_Local.controller");
-            Debug.Log($"[ContextIsles Build] LocalDevCombat report: packedAssets={CountTotalPackedAssets(report)}, DeepSeekVrm={deepSeekCount}, ClaudeVrm={claudeCount}, LocomotionController={controllerCount}, Warnings={report.summary.totalWarnings}");
+            Debug.Log($"[ContextIsles Build] LocalDevCombat report: packedAssets={CountTotalPackedAssets(report)}, DeepSeekVrm={deepSeekCount}, ClaudeAssets={claudeCount}, LocomotionController={controllerCount}, Warnings={report.summary.totalWarnings}");
         }
 
         [MenuItem("ContextIsles/Build/LocalDev MainIsland macOS (M2 Full Playable Loop)")]
@@ -183,9 +186,10 @@ namespace ContextIsles.Editor
             EnsureBuildSucceeded(report, "LocalDevMainIsland");
             LogBuildReportWarnings(report, "LocalDevMainIsland");
             int deepSeekCount = CountPackedPathsContaining(report, "DeepSeek-chan.vrm");
-            int claudeCount = CountPackedPathsContaining(report, "ClaudePlaceholder.vrm");
+            int claudeCount = CountPackedPathsContaining(report, "ClaudePlaceholder.vrm")
+                + CountPackedPathsContaining(report, "ClaudeOfficial");
             int controllerCount = CountPackedPathsContaining(report, "Locomotion_Local.controller");
-            Debug.Log($"[ContextIsles Build] LocalDevMainIsland report: packedAssets={CountTotalPackedAssets(report)}, DeepSeekVrm={deepSeekCount}, ClaudeVrm={claudeCount}, LocomotionController={controllerCount}, Warnings={report.summary.totalWarnings}");
+            Debug.Log($"[ContextIsles Build] LocalDevMainIsland report: packedAssets={CountTotalPackedAssets(report)}, DeepSeekVrm={deepSeekCount}, ClaudeAssets={claudeCount}, LocomotionController={controllerCount}, Warnings={report.summary.totalWarnings}");
         }
 
         private static void OpenPlaygroundScene()

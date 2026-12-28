@@ -39,8 +39,7 @@ def main() -> int:
             failures.append(f"Invalid material/shader logged for character '{character}'.")
 
         is_valid_humanoid = (
-            "HasVrm10=True" in line
-            and "AnimatorHuman=True" in line
+            "AnimatorHuman=True" in line
             and "Source='LocalOverride'" in line
             and "Controller='NONE'" not in line
         )

@@ -17,6 +17,8 @@ namespace ContextIsles.Editor
         public const string VariantsRootDir = "Assets/AssetsRestricted/CommunityNC/LilToonVariants";
         public const string DeepSeekLilToonVariantPath = VariantsRootDir + "/DeepSeek-chan_LilToon.prefab";
         public const string ClaudeLilToonVariantPath = VariantsRootDir + "/ClaudePlaceholder_LilToon.prefab";
+        public const string LocalClaudeCommunityFbxPath = LocalCommunityFbxSetupTool.LocalClaudeCommunityFbxPath;
+        public const string ClaudeOfficialLilToonVariantPath = LocalCommunityFbxSetupTool.ClaudeOfficialLilToonVariantPath;
 
         [MenuItem("ContextIsles/M3/Migrate Local VRMs to lilToon")]
         public static void MigrateLocalVrmsToLilToon()
@@ -50,7 +52,19 @@ namespace ContextIsles.Editor
                 if (variant != null) registry.SetOverrideForEditor("deepseek", variant);
             }
 
-            if (File.Exists(M0SceneSetupTool.LocalClaudeVrmPath))
+            bool boundOfficialClaude = false;
+            if (File.Exists(LocalClaudeCommunityFbxPath))
+            {
+                GameObject officialVariant = LocalCommunityFbxSetupTool.ConfigureAndBuildVariant(
+                    "claude_official", LocalClaudeCommunityFbxPath, ClaudeOfficialLilToonVariantPath, lilOpaque);
+                if (officialVariant != null)
+                {
+                    registry.SetOverrideForEditor("claude", officialVariant);
+                    boundOfficialClaude = true;
+                }
+            }
+
+            if (!boundOfficialClaude && File.Exists(M0SceneSetupTool.LocalClaudeVrmPath))
             {
                 GameObject variant = BuildLilToonVariant(
                     "claude", M0SceneSetupTool.LocalClaudeVrmPath, ClaudeLilToonVariantPath,
@@ -61,7 +75,7 @@ namespace ContextIsles.Editor
             EditorUtility.SetDirty(registry);
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
-            Debug.Log("[ContextIsles M3] Local VRMs migrated to lilToon Prefab Variants and bound in LocalCharacterOverrides.");
+            Debug.Log("[ContextIsles M3] Local characters migrated to lilToon Prefab Variants and bound in LocalCharacterOverrides.");
         }
 
         private static GameObject BuildLilToonVariant(

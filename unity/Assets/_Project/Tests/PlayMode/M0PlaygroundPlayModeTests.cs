@@ -255,14 +255,25 @@ namespace ContextIsles.Tests.PlayMode
                 }
             }
 #if UNITY_EDITOR
+            string claudeOfficialPath = Path.Combine(Application.dataPath,
+                "AssetsRestricted/CommunityNC/ClaudeOfficial/ClaudeOfficial_CCBY.fbx");
             string claudePath = Path.Combine(Application.dataPath,
                 "AssetsRestricted/CommunityNC/ClaudePlaceholder/ClaudePlaceholder.vrm");
             string ctrlPath = Path.Combine(Application.dataPath,
                 "AssetsRestricted/FreeLicensed/Mixamo/Locomotion_Local.controller");
-            if (File.Exists(claudePath))
+            bool hasOfficialClaude = File.Exists(claudeOfficialPath);
+            if (hasOfficialClaude || File.Exists(claudePath))
             {
-                Assert.That(spawner.SpawnedInstance.GetComponentInChildren<Vrm10Instance>(true), Is.Not.Null,
-                    "ClaudePlaceholder.vrm exists on disk but was not spawned.");
+                Assert.That(spawner.IsUsingLocalOverride, Is.True,
+                    "Local Claude model exists on disk but spawner fell back to placeholder.");
+                Animator claudeAnim = spawner.SpawnedInstance.GetComponentInChildren<Animator>(true);
+                Assert.That(claudeAnim != null && claudeAnim.isHuman, Is.True,
+                    "Local Claude model must have a valid Humanoid Animator.");
+                if (!hasOfficialClaude)
+                {
+                    Assert.That(spawner.SpawnedInstance.GetComponentInChildren<Vrm10Instance>(true), Is.Not.Null,
+                        "ClaudePlaceholder.vrm exists on disk but was not spawned.");
+                }
                 Assert.That(CharacterAvatarSpawner.TryMeasureExactMeshVerticalSpan(spawner.SpawnedInstance, out float claudeMinY, out float claudeMaxY), Is.True);
                 Assert.That(Mathf.Abs(claudeMinY), Is.LessThanOrEqualTo(0.08f), $"Claude feet not grounded: minY={claudeMinY:F4}m.");
                 Assert.That(claudeMaxY - claudeMinY, Is.EqualTo(1.65f).Within(0.18f), $"Claude height mismatch: {(claudeMaxY - claudeMinY):F4}m.");

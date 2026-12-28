@@ -173,17 +173,98 @@ namespace ContextIsles.Editor
             return true;
         }
 
+        public static bool IsImportedHumanoidHealthy(string assetPath, out string failureReason)
+        {
+            failureReason = string.Empty;
+
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(assetPath);
+            if (prefab == null)
+            {
+                failureReason = "AssetDatabase returned null GameObject prefab.";
+                return false;
+            }
+
+            Animator animator = prefab.GetComponentInChildren<Animator>(true);
+            if (animator == null || !animator.isHuman)
+            {
+                failureReason = "Missing Humanoid Animator on imported prefab.";
+                return false;
+            }
+
+            return AreRenderersHealthy(prefab, out failureReason);
+        }
+
+        private static bool AreRenderersHealthy(GameObject prefab, out string failureReason)
+        {
+            failureReason = string.Empty;
+            Renderer[] renderers = prefab.GetComponentsInChildren<Renderer>(true);
+            if (renderers == null || renderers.Length == 0)
+            {
+                failureReason = "No Renderer components found on imported prefab.";
+                return false;
+            }
+
+            List<string> badShaders = new List<string>();
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Material[] mats = renderers[i].sharedMaterials;
+                if (mats == null)
+                {
+                    continue;
+                }
+
+                for (int m = 0; m < mats.Length; m++)
+                {
+                    Material mat = mats[m];
+                    if (mat == null)
+                    {
+                        badShaders.Add($"{renderers[i].name}[{m}]:NULL_MATERIAL");
+                        continue;
+                    }
+
+                    if (mat.shader == null)
+                    {
+                        badShaders.Add($"{mat.name}:NULL_SHADER");
+                        continue;
+                    }
+
+                    if (mat.shader.name == "Hidden/InternalErrorShader")
+                    {
+                        badShaders.Add($"{mat.name}:ERROR_SHADER");
+                    }
+                }
+            }
+
+            if (badShaders.Count > 0)
+            {
+                failureReason = "Broken material/shader slots: " + string.Join(", ", badShaders);
+                return false;
+            }
+
+            return true;
+        }
+
         private static void EnsureLocalOverrideBinding(string characterId, string vrmAssetPath)
         {
-            // Prefer the M3a lilToon Prefab Variant when present and healthy so integrity checks never revert lilToon -> MToon10.
+            GameObject targetPrefab = null;
+
+            // Prefer M3 community FBX lilToon variant for Claude when present and healthy.
+            if (string.Equals(characterId, "claude", System.StringComparison.OrdinalIgnoreCase)
+                && File.Exists(LocalVrmLilToonMigrationTool.ClaudeOfficialLilToonVariantPath)
+                && IsImportedHumanoidHealthy(LocalVrmLilToonMigrationTool.ClaudeOfficialLilToonVariantPath, out _))
+            {
+                targetPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(
+                    LocalVrmLilToonMigrationTool.ClaudeOfficialLilToonVariantPath);
+            }
+
+            // Otherwise prefer the M3a lilToon VRM Prefab Variant when present and healthy so integrity checks never revert lilToon -> MToon10.
             string variantPath = string.Equals(characterId, "deepseek", System.StringComparison.OrdinalIgnoreCase)
                 ? LocalVrmLilToonMigrationTool.DeepSeekLilToonVariantPath
                 : (string.Equals(characterId, "claude", System.StringComparison.OrdinalIgnoreCase)
                     ? LocalVrmLilToonMigrationTool.ClaudeLilToonVariantPath
                     : null);
 
-            GameObject targetPrefab = null;
-            if (!string.IsNullOrEmpty(variantPath) && File.Exists(variantPath)
+            if (targetPrefab == null && !string.IsNullOrEmpty(variantPath) && File.Exists(variantPath)
                 && IsImportedVrmHealthy(variantPath, out _, requireSpringBones: true))
             {
                 targetPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(variantPath);

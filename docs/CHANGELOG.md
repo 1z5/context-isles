@@ -2,6 +2,11 @@
 
 All notable milestone and tuning changes for ContextIsles are recorded here (keeping `docs/01-combat-design.md` focused on frozen gameplay rules).
 
+## M3b+ · 社区高还原「Claude · 成年」自动化绑骨入库与大招运镜微调 (2026-12-28)
+- **社区高还原 3D 角色接入（受限目录本地隔离）**：引入社区开源模型 `ningfangtianwai-pixel/ai-girls-3d`（`v1.0.0`, `Claude · 成年`, **CC BY 4.0**，完整署名与修改说明记入 `docs/ASSET_LEDGER.md` 与 `NOTICE`），通过无头 Blender 5.2.6 自动化脚本清理浮面、UV 保边减面（`260,825 → 75,608` 三角面）、构建 18 骨 Unity Humanoid 骨架并执行网格拓扑测地 BFS 分区蒙皮（长发/袖口/裙摆/短靴防串权重），无缝替代初期 VRoid 手捏占位体。
+- **工程工具与门禁扩展**：新增 `LocalCommunityFbxSetupTool`（自动配置 Humanoid Avatar、4K sRGB Albedo 与面容友好 `lilToon` 变体 `ClaudeOfficial_LilToon.prefab`），扩展 `LocalVrmIntegrityGuard`、`ContextIslesBuildTool`、`M0PlaygroundPlayModeTests` 与 `tools/check_m0_player.py` 同时支持 VRM 1.0 与本地 Humanoid FBX 覆盖表；微调 `BurstCinematicDirector` 使 Claude Q 大招特写全程保持侧前 3/4 构图展现正面神情。
+- **验证**：`./tools/verify_all.sh --metal-quick` 全绿（Domain `50/50` / EditMode `12/12` / PlayMode `40/40` / Public `RestrictedAssets=0, VRM=0, Mixamo=0` / LocalDevMainIsland `DeepSeekVrm=117, ClaudeAssets=57` / 1080p Apple M5 Metal `384.71 FPS`, `P95 = 3.449 ms`, `1% low = 242.39 FPS`, `0` 掉落 / `0` 错误着色器），双角色同框特写与 Claude 大招特写复验通过。
+
 ## M3b · Cinemachine 3 + Timeline Q-Burst Cinematics & Unified Gate CLI (2026-12-28)
 - **Unified verification CLI**: Added `tools/verify_all.sh` (`fast` / `--metal` / `--metal-quick`) chaining Git isolation check, `DomainTests`, Unity EditMode & PlayMode, Public zero-restricted build smoke, and LocalDev 1080p Metal benchmark + visual captures.
 - **Decoupled Q-Burst Ultimate Cutscenes**: Added `IBurstCinematicPlayer`, `BurstCinematicDirector`, `BurstCinematicVfx`, and `M3bBurstCinematicSetupTool` generating `DeepSeek_BurstQ.playable` & `Claude_BurstQ.playable` (`TimelineAsset`) wired with `CinemachineBrain` + `CinemachineCamera` across `MainIsland.unity` and `CombatSandbox.unity`.

@@ -238,13 +238,13 @@ namespace ContextIsles.Runtime.Cinematics
             Vector3 impactMid = Vector3.Lerp(_caster.position, _targetPos, 0.52f) + Vector3.up * 1.65f;
 
             // Phase 1 (0..0.52): tight anime front-3/4 close-up portrait framing hero + rising Ult VFX.
-            // Claude melee Q lunges right up to the target, so frame her from a crisp side-front 3/4 angle
-            // that never places the Boss between the lens and Claude!
+            // Claude melee Q lunges toward the target, so keep her lens cleanly offset to the right in front-3/4
+            // (always showcasing her face & golden slash storm without placing the Boss between lens and Claude!).
             Vector3 closeStart = isClaude
-                ? heroFace + right * 2.25f + _casterForward * 0.75f - Vector3.up * 0.06f
+                ? heroFace + right * 1.65f + _casterForward * 1.65f - Vector3.up * 0.06f
                 : heroFace + _casterForward * 2.25f - right * 0.95f - Vector3.up * 0.08f;
             Vector3 closeMid = isClaude
-                ? heroFace + right * 2.05f - _casterForward * 0.65f + Vector3.up * 0.22f
+                ? heroFace + right * 2.05f + _casterForward * 1.15f + Vector3.up * 0.16f
                 : heroFace + _casterForward * 2.50f + right * 0.45f + Vector3.up * 0.25f;
             Vector3 wideEnd = _caster.position - _casterForward * 4.8f + right * (isClaude ? 1.8f : -1.8f) + Vector3.up * 2.65f;
 
