@@ -27,6 +27,7 @@ namespace ContextIsles.Runtime.Combat
         private readonly CombatOrbVisualTracker _orbs;
         private readonly CharacterLocomotionAnimator _animator;
         private readonly List<ICombatTarget> _hitBuffer = new List<ICombatTarget>(16);
+        private readonly List<ICombatTarget> _queryBuffer = new List<ICombatTarget>(16);
 
         public CombatHandoffExecutor(
             CombatEncounterController host,
@@ -46,6 +47,21 @@ namespace ContextIsles.Runtime.Combat
             _animator = animator;
         }
 
+        public int CountCollapsibleFieldZoneTargets(ContextPayload payload, out Vector3 zoneCenter, out bool inReach)
+        {
+            zoneCenter = Vector3.zero;
+            inReach = false;
+            if (_mover == null || payload == null || !payload.IsActive || payload.Type != PayloadType.FieldZone) return 0;
+            if (!_orbs.TryGetAnchor(payload.Id, out zoneCenter)) return 0;
+
+            inReach = CombatTargetRegistry.FlatDistance(zoneCenter, _mover.transform.position) <= 24f
+                && Mathf.Abs(zoneCenter.y - _mover.transform.position.y) <= 4.5f;
+            if (!inReach) return 0;
+
+            float pullRadius = CombatModEffectRunner.FieldZoneRadius * 1.25f;
+            return _host.Targets.FindAliveInRadius(zoneCenter, pullRadius, _queryBuffer, maxVerticalDelta: 3.5f);
+        }
+
         public HandoffResult Execute()
         {
             if (_mover == null) return HandoffResult.Failed();
@@ -54,7 +70,18 @@ namespace ContextIsles.Runtime.Combat
 
             ICombatTarget primary = _host.GetPrimaryTarget();
             bool isZoneCollapse = preview.Type == PayloadType.FieldZone;
-            if (!isZoneCollapse && (primary == null || !primary.IsAlive || !primary.IsCombatEligible))
+            if (isZoneCollapse)
+            {
+                int zoneTargets = CountCollapsibleFieldZoneTargets(preview, out _, out bool zoneInReach);
+                if (zoneTargets <= 0)
+                {
+                    Banner(zoneInReach
+                        ? "领域范围内无有效目标，请按 [E] 铺设新载体"
+                        : "距离深渊领域过远，无法坍缩");
+                    return HandoffResult.Failed();
+                }
+            }
+            else if (primary == null || !primary.IsAlive || !primary.IsCombatEligible)
             {
                 return HandoffResult.Failed();
             }
@@ -190,9 +217,10 @@ namespace ContextIsles.Runtime.Combat
             Vector3 zoneCenter = _orbs.Consume(result.ConsumedPayloadId, fallbackPos);
             float pullRadius = CombatModEffectRunner.FieldZoneRadius * 1.25f;
 
+            int count = _host.Targets.FindAliveInRadius(zoneCenter, pullRadius, _hitBuffer, maxVerticalDelta: 3.5f);
             bool zoneInReach = CombatTargetRegistry.FlatDistance(zoneCenter, _mover.transform.position) <= 24f
                 && Mathf.Abs(zoneCenter.y - _mover.transform.position.y) <= 4.5f;
-            if (zoneInReach)
+            if (zoneInReach && count > 0)
             {
                 Transform ignoreTr = primary != null ? primary.TargetTransform : null;
                 Vector3 landing = ComputeSafeTeleportPosition(zoneCenter, _mover.transform.position, ignoreTr);
@@ -200,7 +228,6 @@ namespace ContextIsles.Runtime.Combat
                 _host.LockMovementBriefly(0.16f);
             }
 
-            int count = _host.Targets.FindAliveInRadius(zoneCenter, pullRadius, _hitBuffer, maxVerticalDelta: 3.5f);
             int total = 0;
             for (int i = 0; i < count; i++)
             {

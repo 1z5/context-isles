@@ -2,6 +2,13 @@
 
 All notable milestone and tuning changes for ContextIsles are recorded here (keeping `docs/01-combat-design.md` focused on frozen gameplay rules).
 
+## M3.7 · 实机复审止血（废墟回跳 / Q 演出串人 / 修桥落盘诚实反馈 / E 射程 / HUD 减噪）(2026-12-28)
+- **消除空领域回跳草原 ~22m（P1）**：在 `CombatHandoffExecutor` 抽取共享查询 `CountCollapsibleFieldZoneTargets`（校验领域存活目标数与可达范围），并在 `Execute()` 与 `CombatHudController` 统一复用——无活怪时 HUD 撤掉 `[R]` 坍缩引导且按 `R` 拒绝消耗/位移/误切人；`ResolveZoneCollapse` 同步先统计活怪再位移形成双保险。
+- **消除 DeepSeek Q 大招中途按 `R` 串出 Claude（P1）**：`CombatEncounterController` 在 `BurstCinematic.IsPlaying` 期间暂缓消费缓冲动作（`R`/`Q`/普攻）并忽略演出期 `E` 释放，使早按 `R` 在 150ms 缓冲期自然过期不穿帮，而结束前最后 150ms 按下的 `R` 可在演出收尾首帧顺滑接续。
+- **修桥与碎片存档写入诚实反馈（P2）**：`MainIslandSaveCoordinator` 新增 `TryPersistWorldChange`、`HasPendingUnsavedProgress` 与 `CanRetrySave`；`MainIslandExpeditionController` 依据写盘结果与写保护状态分别提示（不再在写入失败时宣称“断桥已永久修复”）；`ExpeditionHudOverlay` 在营地与结算弹窗严格区分可重试磁盘错误与禁止覆盖的版本写保护。
+- **蓝鲸 `E` 射程校验与 HUD 收敛**：`CombatActionExecutor` 为 DeepSeek `E` 增加 `DeepSeekSkillMaxRange = 15.0f` 射程前检（16m 超距拒发不扣 15 Token 并提示靠近），且水核落点钳制至目标前方 `<= 2.2m`（确保射程内静止目标稳落入 `4.0m` 爆炸半径）；`CombatHudController` 与 `ExpeditionHudOverlay` 在主岛默认将左上大段键位墙与 `[F8]` 调试条收起为单行 `[H] 键位说明`（按 `H` 展开/收起，插件栏自适应上移避免遮挡战场）。
+- **真实输入回归与全量验证**：新增 `M37PolishPlayModeTests.cs`（7 项真实键鼠/连续步行回归）、更新 `M2MainIslandPlayModeTests` 测试活怪 `ZoneCollapse` 与 `M35IslandPolishPlayModeTests` 草原真实起手开卡校验。全量 `./tools/verify_all.sh --metal` 通过：Domain **`52/52`**（0 警告 / 0 错误）、EditMode **`12/12`**、PlayMode **`68/68`**、`Public` `packedAssets=4091, RestrictedAssets=0, VRM=0, Mixamo=0` + 冒烟通过、`LocalDevMainIsland` `packedAssets=5166`；60 秒 1080p Apple M5 Metal 双角色基准（`18,312` 帧，`deepseek 30.00s / claude 30.00s`）平均 **`305.20 FPS`**、`P95 = 4.716 ms`、`1% low = 185.96 FPS`、`0.005% > 16.7ms`、`4` 次切人峰值 `4.719 ms`、`0` 掉落 / `0` 错误着色器，8 张 1080p 截图目检通过。
+
 ## M3.6 · 大招零遮挡重拍、环境美术脱“彩色白盒”、三流派均衡出牌与 60 秒双角色基准 (2026-12-28)
 - **大招运镜彻底修净（07 / 08）**：`BurstCinematicDirector` 为 0.55 秒特写期加入近镜头敌人网格临时隐藏（`u >= 0.55` 及 `CancelImmediate/OnDisable/OnDestroy` 强制恢复）并改为正前 3/4 构图，彻底消除 `08_claude_ult_cinematic` 右侧 Boss 紫柱遮挡；`BurstCinematicVfx` 将蓝鲸跃空轨迹改至左侧极光空域宽幅跃出，将 Claude 重构剑气置于背景左后方，同时展示面容与主体特效。
 - **环境美术升级（告别平涂“彩色白盒”）**：重写 `StylizedGround.shader` 片段着色（三层 FBM 斑驳光影、交错工字砂岩石砖 + 倒角/灰缝苔藓、方向草地笔触 + 零星野花、层理悬崖岩面与草檐）；调整 `IslandAtmosphereController` 黄金午后日光角、雾效与后处理曝光/Bloom；营地新增 4 座石砌花坛、广场镶边并将休憩凉亭移至东南角避开全景镜头；草原补齐 30+ 零碰撞草丛/野花/苔石/古柱与 5 层树冠。

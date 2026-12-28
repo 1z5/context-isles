@@ -3,6 +3,7 @@ using ContextIsles.Domain.Combat;
 using ContextIsles.Domain.Dialogue;
 using ContextIsles.Runtime.Combat;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace ContextIsles.Runtime.UI
 {
@@ -45,6 +46,7 @@ namespace ContextIsles.Runtime.UI
         private bool _showF8Badge = true;
         private bool _compactModeForIsland;
         private bool _combatClusterVisible = true;
+        private bool _showFullKeybindHelp;
 
         public void ConfigureVisibility(bool bossBarVisible, bool showF8Badge, bool compactModeForIsland = false, bool combatClusterVisible = true)
         {
@@ -55,6 +57,25 @@ namespace ContextIsles.Runtime.UI
         }
 
         public bool IsCombatClusterVisible => _combatClusterVisible;
+        public bool IsKeybindHelpExpanded => !_compactModeForIsland || _showFullKeybindHelp;
+        public bool IsF8BadgeVisible => _showF8Badge && (!_compactModeForIsland || _showFullKeybindHelp);
+        public float LeftColumnBottomY
+        {
+            get
+            {
+                if (_compactModeForIsland && !_showFullKeybindHelp) return 62f;
+                if (_compactModeForIsland && !_combatClusterVisible) return 168f;
+                if (_compactModeForIsland) return 218f;
+                return 224f;
+            }
+        }
+
+        public void SetKeybindHelpExpandedForTest(bool expanded) => _showFullKeybindHelp = expanded;
+
+        public static string FormatFieldZonePrompt(int eligibleTargetCount)
+            => eligibleTargetCount > 0
+                ? $"DeepSeek 领域生效中（圈内 {eligibleTargetCount} 目标）— 按 [R] 领域坍缩爆发"
+                : "DeepSeek 领域生效中（圈内无目标 · 按 [E] 铺新载体）";
 
 #if UNITY_EDITOR
         public void ConfigureForEditor(CombatEventBus eventBus, CombatEncounterController encounter)
@@ -105,6 +126,12 @@ namespace ContextIsles.Runtime.UI
         private void Update()
         {
             float dt = Time.unscaledDeltaTime;
+            if (_encounter != null && !_encounter.IsInputPausedForUi
+                && Keyboard.current != null && Keyboard.current.hKey.wasPressedThisFrame)
+            {
+                _showFullKeybindHelp = !_showFullKeybindHelp;
+            }
+
             if (_dialogueRemaining > 0f) _dialogueRemaining = Mathf.Max(0f, _dialogueRemaining - dt);
             if (_bannerRemaining > 0f) _bannerRemaining = Mathf.Max(0f, _bannerRemaining - dt);
 
@@ -169,7 +196,7 @@ namespace ContextIsles.Runtime.UI
                 GUI.Label(alertRect, GetBossActionPrompt(_bossSnap, hasOrb, _compactModeForIsland), _centerBoldStyle);
             }
 
-            if (_showF8Badge)
+            if (IsF8BadgeVisible)
             {
                 // On MainIsland stack neatly below the top-right crystals pill (y=18..92) to avoid overlap.
                 string goldMode = _bossSnap.GoldTelegraphDurationSeconds > 2.65f ? "2.8s 默认" : "2.5s 挑战";
@@ -222,8 +249,12 @@ namespace ContextIsles.Runtime.UI
                 }
                 else
                 {
-                    DrawBar(ctxRect, 1f - _eligiblePayload.Maturity, new Color(0.25f, 0.78f, 0.92f, 1f));
-                    GUI.Label(ctxRect, "DeepSeek 领域生效中 — 按 [R] 领域坍缩爆发", _centerBoldStyle);
+                    int zoneTargets = _encounter.GetCollapsibleFieldZoneTargetCount(_eligiblePayload);
+                    Color zoneBarCol = zoneTargets > 0
+                        ? new Color(0.25f, 0.78f, 0.92f, 1f)
+                        : new Color(0.22f, 0.34f, 0.42f, 0.85f);
+                    DrawBar(ctxRect, 1f - _eligiblePayload.Maturity, zoneBarCol);
+                    GUI.Label(ctxRect, FormatFieldZonePrompt(zoneTargets), _centerBoldStyle);
                 }
             }
             else
@@ -259,26 +290,33 @@ namespace ContextIsles.Runtime.UI
 
         private void DrawKeybindLegend()
         {
+            if (_compactModeForIsland && !_showFullKeybindHelp)
+            {
+                DrawBox(new Rect(20f, 18f, 178f, 36f), new Color(0.06f, 0.08f, 0.13f, 0.70f));
+                GUI.Label(new Rect(24f, 20f, 170f, 32f), "[H] 键位说明", _centerBoldStyle);
+                return;
+            }
+
             string f6Hint = (Application.isEditor || Debug.isDebugBuild) ? " · F6 切场" : string.Empty;
             string legend;
             float h;
             if (_compactModeForIsland && !_combatClusterVisible)
             {
-                legend = "算力群岛 · 营地\n" +
+                legend = "算力群岛 · 营地（[H] 收起）\n" +
                          "WASD 移动 · Space 跳/滑翔\n" +
                          "1/2 切人 · F 对话/出征\n" +
                          $"Esc/Alt 放/锁鼠{f6Hint}";
-                h = 122f;
+                h = 142f;
             }
             else if (_compactModeForIsland)
             {
-                legend = "算力群岛键位\n" +
+                legend = "算力群岛键位（[H] 收起）\n" +
                          "WASD 移动 · Space 跳/空中滑翔\n" +
                          "左键 普攻 · 右键/Shift 闪避\n" +
                          "E 蓄力 · R 接力 · Q 大招\n" +
                          "1/2 切人 · F 互动 · Tab 锁敌\n" +
-                         $"Esc/Alt 放/锁鼠{f6Hint}";
-                h = 174f;
+                         $"F8 金光时长 · F9 震屏{f6Hint}";
+                h = 192f;
             }
             else
             {
@@ -292,7 +330,7 @@ namespace ContextIsles.Runtime.UI
                 h = 198f;
             }
 
-            DrawBox(new Rect(20f, 18f, 336f, h), new Color(0.06f, 0.08f, 0.13f, 0.72f));
+            DrawBox(new Rect(20f, 18f, 336f, h), new Color(0.06f, 0.08f, 0.13f, 0.76f));
             GUI.Label(new Rect(34f, 26f, 312f, h - 14f), legend, _smallStyle);
         }
 

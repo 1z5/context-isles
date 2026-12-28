@@ -274,12 +274,15 @@ namespace ContextIsles.Runtime.Combat
             TickContextPayloads(dt);
             _executor.Tick(dt);
             _modRunner.Tick(dt);
-            if (frame.SkillReleased) ExecuteSkillE(frame.SkillTier);
+            if (!cinematicPlaying && frame.SkillReleased) ExecuteSkillE(frame.SkillTier);
 
-            ProcessBufferedActions();
+            ProcessBufferedActions(cinematicPlaying);
             SyncTargetMarkVisuals();
             PublishUiState();
         }
+
+        public int GetCollapsibleFieldZoneTargetCount(ContextPayload payload)
+            => _handoff != null ? _handoff.CountCollapsibleFieldZoneTargets(payload, out _, out _) : 0;
 
         public int AllocatePayloadId() => _nextPayloadId++;
         public void IncrementDeepSeekChainFocus() => _deepSeekChainFocusStacks = Mathf.Min(_mods.MaxChainFocusStacks, _deepSeekChainFocusStacks + 1);
@@ -460,8 +463,9 @@ namespace ContextIsles.Runtime.Combat
             if (!inCombat) _tokenPool.RegenerateOutOfCombat(dt, _outOfCombatRegenPerSecond);
         }
 
-        private void ProcessBufferedActions()
+        private void ProcessBufferedActions(bool cinematicPlaying)
         {
+            if (cinematicPlaying) return;
             float now = Time.unscaledTime;
             if (_inputBuffer.ConsumeIfBuffered(BufferedCombatAction.HandoffR, now)) ExecuteHandoffR();
             if (_inputBuffer.ConsumeIfBuffered(BufferedCombatAction.BurstQ, now)) ExecuteBurstQ();

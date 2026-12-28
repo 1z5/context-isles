@@ -78,10 +78,21 @@ namespace ContextIsles.Runtime.UI
             GUI.Label(new Rect(1536f, 24f, 350f, 28f), $"算力结晶: {save.TotalCrystals}   通关: {save.TotalClears} 次", _bodyStyle);
             GUI.Label(new Rect(1536f, 54f, 350f, 28f), $"世界状态: {bridgeTag}   本局结晶: +{run.RawCrystals}", _bodyStyle);
 
+            float saveBadgeY = _expedition.CombatHud != null && _expedition.CombatHud.IsF8BadgeVisible ? 138f : 100f;
             if (_expedition.IsSaveWriteProtected)
             {
-                DrawBox(new Rect(1520f, 138f, 380f, 36f), new Color(0.68f, 0.42f, 0.06f, 0.92f));
-                GUI.Label(new Rect(1528f, 142f, 364f, 28f), "⚠ 存档写保护中（已保留原档）", _centerBold);
+                DrawBox(new Rect(1520f, saveBadgeY, 380f, 36f), new Color(0.68f, 0.42f, 0.06f, 0.92f));
+                GUI.Label(new Rect(1528f, saveBadgeY + 4f, 364f, 28f), "⚠ 存档写保护中（已保留原档）", _centerBold);
+            }
+            else if (_expedition.HasPendingUnsavedProgress)
+            {
+                DrawBox(new Rect(1520f, saveBadgeY, 380f, 36f), new Color(0.58f, 0.22f, 0.14f, 0.92f));
+                GUI.Label(new Rect(1528f, saveBadgeY + 4f, 364f, 28f), "⚠ 进度尚未落盘（断桥/碎片/结算）", _centerBold);
+                if (run.Phase == ExpeditionPhase.CampCasual && _expedition.CanRetrySave
+                    && GUI.Button(new Rect(1740f, saveBadgeY + 42f, 160f, 34f), "重试保存", _buttonStyle))
+                {
+                    _expedition.RetrySaveSettlement();
+                }
             }
 
             // Top-center objective compass (hidden while Boss HP bar occupies top-center or modal is open).
@@ -121,12 +132,12 @@ namespace ContextIsles.Runtime.UI
             if (mods.Count == 0) return;
 
             float x = 20f;
-            float y = 210f;
-            DrawBox(new Rect(x, y, 336f, 36f + mods.Count * 30f), new Color(0.06f, 0.08f, 0.14f, 0.78f));
-            GUI.Label(new Rect(x + 12f, y + 6f, 312f, 26f), $"已装配提示词插件 ({mods.Count})", _bodyStyle);
+            float y = _expedition.CombatHud != null ? _expedition.CombatHud.LeftColumnBottomY : 62f;
+            DrawBox(new Rect(x, y, 304f, 34f + mods.Count * 28f), new Color(0.06f, 0.08f, 0.14f, 0.78f));
+            GUI.Label(new Rect(x + 12f, y + 5f, 280f, 24f), $"已装配提示词插件 ({mods.Count})", _bodyStyle);
             for (int i = 0; i < mods.Count; i++)
             {
-                GUI.Label(new Rect(x + 14f, y + 34f + i * 30f, 310f, 26f), $"• {mods[i].DisplayName} ({mods[i].ArchetypeLabel})", _bodyStyle);
+                GUI.Label(new Rect(x + 14f, y + 32f + i * 28f, 276f, 24f), $"• {mods[i].DisplayName} ({mods[i].ArchetypeLabel})", _bodyStyle);
             }
         }
 
@@ -244,7 +255,18 @@ namespace ContextIsles.Runtime.UI
                 worldUnlock;
             GUI.Label(new Rect(panel.x + 60f, panel.y + 110f, panel.width - 120f, 310f), stats, _bodyStyle);
 
-            if (!string.IsNullOrEmpty(_expedition.LastSaveError))
+            if (_expedition.IsSaveWriteProtected)
+            {
+                DrawBox(new Rect(panel.x + 50f, panel.y + 422f, panel.width - 100f, 76f), new Color(0.56f, 0.36f, 0.06f, 0.94f));
+                GUI.Label(new Rect(panel.x + 66f, panel.y + 430f, panel.width - 132f, 60f),
+                    $"⚠ 存档处于版本/损坏写保护：{_expedition.SaveWarningBanner}\n原文件已保留未被覆盖，可直接返回营地。", _bodyStyle);
+
+                if (GUI.Button(new Rect(panel.x + 210f, panel.y + 520f, 380f, 62f), "返回营地 [Enter / 点击]", _buttonStyle))
+                {
+                    _expedition.ConfirmSettlementAndReturnToCamp();
+                }
+            }
+            else if (!string.IsNullOrEmpty(_expedition.LastSaveError))
             {
                 DrawBox(new Rect(panel.x + 50f, panel.y + 422f, panel.width - 100f, 76f), new Color(0.56f, 0.14f, 0.16f, 0.94f));
                 GUI.Label(new Rect(panel.x + 66f, panel.y + 430f, panel.width - 132f, 60f),

@@ -16,12 +16,15 @@ namespace ContextIsles.Runtime.World
         private string _warningBanner = string.Empty;
         private string _lastError = string.Empty;
         private bool _hasUnsavedSettlement;
+        private bool _hasUnsavedWorldChanges;
 
         public SaveData Data => _saveData;
         public bool IsWriteProtected => _writeProtected;
         public string WarningBanner => _warningBanner;
         public string LastError => _lastError;
         public bool HasUnsavedSettlement => _hasUnsavedSettlement;
+        public bool HasPendingUnsavedProgress => _hasUnsavedSettlement || _hasUnsavedWorldChanges;
+        public bool CanRetrySave => HasPendingUnsavedProgress && !_writeProtected;
 
         public void SetSavePathAndLoad(string path)
         {
@@ -36,6 +39,7 @@ namespace ContextIsles.Runtime.World
             _writeProtected = result.IsWriteProtected;
             _lastError = string.Empty;
             _hasUnsavedSettlement = false;
+            _hasUnsavedWorldChanges = false;
 
             if (result.Status == SaveLoadStatus.UnsupportedFutureVersion)
             {
@@ -63,6 +67,9 @@ namespace ContextIsles.Runtime.World
             {
                 SaveService.SaveAtomic(_saveFilePath, _saveData);
                 error = string.Empty;
+                _lastError = string.Empty;
+                _hasUnsavedSettlement = false;
+                _hasUnsavedWorldChanges = false;
                 return true;
             }
             catch (Exception ex)
@@ -72,15 +79,18 @@ namespace ContextIsles.Runtime.World
             }
         }
 
+        public bool TryPersistWorldChange(out string error)
+        {
+            if (TryPersist(out error)) return true;
+            _lastError = error;
+            _hasUnsavedWorldChanges = true;
+            return false;
+        }
+
         public bool TrySettleAndPersist(ExpeditionSettlement settlement, out string error)
         {
             SaveService.TrySettleExpedition(_saveData, settlement);
-            if (TryPersist(out error))
-            {
-                _lastError = string.Empty;
-                _hasUnsavedSettlement = false;
-                return true;
-            }
+            if (TryPersist(out error)) return true;
 
             _lastError = error;
             _hasUnsavedSettlement = true;
@@ -89,15 +99,10 @@ namespace ContextIsles.Runtime.World
 
         public bool RetryPersistSettlement(out string error)
         {
-            if (TryPersist(out error))
-            {
-                _lastError = string.Empty;
-                _hasUnsavedSettlement = false;
-                return true;
-            }
+            if (TryPersist(out error)) return true;
 
             _lastError = error;
-            _hasUnsavedSettlement = true;
+            if (!_hasUnsavedWorldChanges) _hasUnsavedSettlement = true;
             return false;
         }
 
@@ -110,6 +115,7 @@ namespace ContextIsles.Runtime.World
                 _warningBanner = string.Empty;
                 _lastError = string.Empty;
                 _hasUnsavedSettlement = false;
+                _hasUnsavedWorldChanges = false;
                 if (!TryPersist(out error))
                 {
                     _lastError = error;

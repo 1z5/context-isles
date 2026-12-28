@@ -202,10 +202,20 @@ namespace ContextIsles.Tests.PlayMode
             Assert.That(_expedition.SelectPromptMod(0), Is.True);
             yield return null;
 
+            ContextPayload zone = _encounter.ContextManager.GetEligiblePayload();
+            Assert.That(zone, Is.Not.Null);
+            Assert.That(zone.Type, Is.EqualTo(PayloadType.FieldZone));
+            Assert.That(_encounter.GetCollapsibleFieldZoneTargetCount(zone), Is.Zero,
+                "Cleared Meadow FieldZone must report 0 eligible targets.");
+            Assert.That(CombatHudController.FormatFieldZonePrompt(0), Does.Not.Contain("[R]"),
+                "Empty FieldZone HUD prompt must not lure player into pressing R.");
+
             IslandEnemyAgent farDrone = _expedition.ActiveEnemies.First(e => e.Kind == IslandEnemyKind.DriftDrone && e.IsAlive);
             int beforeHp = farDrone.CurrentHp;
+            Vector3 posBefore = PlayerPos;
             HandoffResult result = _encounter.ExecuteHandoffR();
-            Assert.That(result.ActionType, Is.EqualTo(HandoffActionType.ZoneCollapse));
+            Assert.That(result.Succeeded, Is.False, "Empty FieldZone must not consume handoff or trigger recall.");
+            Assert.That(Vector3.Distance(PlayerPos, posBefore), Is.LessThan(0.05f), "Empty FieldZone must never teleport player.");
             Assert.That(farDrone.CurrentHp, Is.EqualTo(beforeHp), "Empty FieldZone collapse must not hit distant Ruins drone.");
         }
 
@@ -297,11 +307,22 @@ namespace ContextIsles.Tests.PlayMode
         public IEnumerator DraftPreventsWalkAfterAttackLock()
         {
             _expedition.StartComputeTide("exp_m35_draftwalk");
-            _mover.TeleportTo(_shrine.transform.position + Vector3.back * 2f, Vector3.forward);
+            IslandEnemyAgent slime = _expedition.ActiveEnemies.First(e => e.Kind == IslandEnemyKind.Slime404 && e.IsAlive);
+            _mover.TeleportTo(slime.Position + Vector3.back * 2.4f + Vector3.up * 0.1f, Vector3.forward);
             for (int i = 0; i < 10; i++) yield return null;
-            _encounter.TriggerNormalAttack();
-            SetKeys(Key.F); yield return null; SetKeys(); yield return null;
+
+            // Start a real normal swing against a live Meadow slime, then open Mod Draft before strike resolves.
+            Assert.That(_encounter.TriggerNormalAttack(), Is.True, "Expected real normal attack to initiate against Meadow slime.");
+            Assert.That(_encounter.HasPendingNormalStrike, Is.True);
+            for (int i = 0; i < _expedition.ActiveEnemies.Count; i++)
+            {
+                IslandEnemyAgent e = _expedition.ActiveEnemies[i];
+                if (e.Kind == IslandEnemyKind.Slime404 && e.IsAlive) e.ApplyDamage(9999, 0f, false);
+            }
+
+            yield return null;
             Assert.That(_expedition.IsModDraftOpen && _encounter.IsInputPausedForUi, Is.True);
+            Assert.That(_encounter.HasPendingNormalStrike, Is.False, "Opening Mod Draft must cancel pending normal strike.");
             Vector3 initial = PlayerPos;
             SetKeys(Key.D);
             for (int i = 0; i < 65; i++) yield return null;

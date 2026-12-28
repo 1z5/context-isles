@@ -109,19 +109,14 @@ namespace ContextIsles.Tests.PlayMode
             _expedition.StartComputeTide("exp_m2_full_loop");
             yield return null;
 
-            // 1. Meadow 404 Slimes: move into Meadow, cast DeepSeek Q FieldZone -> Claude R ZoneCollapse!
+            // 1. Meadow 404 Slimes: move into Meadow and clear with DeepSeek Q -> Mod Draft #1.
             _mover.TeleportTo(new Vector3(0f, 0.1f, -2f), Vector3.forward);
             _encounter.TokenPool.GainFromNormalSwing(3); // 50 -> 60
             Assert.That(_encounter.ExecuteBurstQ(), Is.True);
-            ContextPayload zone = _encounter.ContextManager.GetEligiblePayload();
-            Assert.That(zone, Is.Not.Null);
-            Assert.That(zone.Type, Is.EqualTo(PayloadType.FieldZone));
-
-            HandoffResult collapse = _encounter.ExecuteHandoffR();
-            Assert.That(collapse.Succeeded && collapse.ActionType == HandoffActionType.ZoneCollapse, Is.True);
+            _encounter.BurstCinematic.CancelImmediate();
             _timeScale.ResetAll();
 
-            // Finish remaining Meadow Slimes to trigger Mod Draft #1.
+            // Finish any remaining Meadow Slimes to trigger Mod Draft #1.
             for (int i = 0; i < _expedition.ActiveEnemies.Count; i++)
             {
                 IslandEnemyAgent e = _expedition.ActiveEnemies[i];
@@ -134,8 +129,27 @@ namespace ContextIsles.Tests.PlayMode
             Assert.That(_expedition.SelectPromptMod(0), Is.True);
             Assert.That(_expedition.RunState.Mods.Count, Is.EqualTo(1));
 
-            // 2. Ruins Elite + Drift Drones -> permanently repairs Broken Bridge + opens Mod Draft #2.
+            // 2. Ruins Elite + Drift Drones: test REAL living-target FieldZone -> R ZoneCollapse, then clear -> permanently repairs Bridge + Mod Draft #2.
             Assert.That(_expedition.SaveData.BridgeRepaired, Is.False);
+            IslandEnemyAgent elite = _expedition.ActiveEnemies.First(e => e.Kind == IslandEnemyKind.RuinElite && e.IsAlive);
+            _mover.TeleportTo(elite.Position + Vector3.back * 3.0f + Vector3.up * 0.1f, Vector3.forward);
+            yield return null;
+            _encounter.SoftResetCombatState();
+            _encounter.TokenPool.GainFromNormalSwing(3); // 50 -> 60
+            Assert.That(_encounter.ExecuteBurstQ(), Is.True);
+            _encounter.BurstCinematic.CancelImmediate();
+            _timeScale.ResetAll();
+            ContextPayload zone = _encounter.ContextManager.GetEligiblePayload();
+            Assert.That(zone, Is.Not.Null);
+            Assert.That(zone.Type, Is.EqualTo(PayloadType.FieldZone));
+            Assert.That(_encounter.GetCollapsibleFieldZoneTargetCount(zone), Is.GreaterThanOrEqualTo(1));
+
+            int eliteHpBeforeCollapse = elite.CurrentHp;
+            HandoffResult collapse = _encounter.ExecuteHandoffR();
+            Assert.That(collapse.Succeeded && collapse.ActionType == HandoffActionType.ZoneCollapse, Is.True);
+            Assert.That(elite.CurrentHp, Is.LessThan(eliteHpBeforeCollapse), "Living-target ZoneCollapse must damage Ruins Elite.");
+            _timeScale.ResetAll();
+
             for (int i = 0; i < _expedition.ActiveEnemies.Count; i++)
             {
                 IslandEnemyAgent e = _expedition.ActiveEnemies[i];

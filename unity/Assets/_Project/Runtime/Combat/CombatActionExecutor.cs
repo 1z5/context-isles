@@ -18,6 +18,7 @@ namespace ContextIsles.Runtime.Combat
         public const float ClaudeNormalReach = 4.4f;
         public const float ClaudeMaxLunge = 1.6f;
         public const float DeepSeekNormalReach = 12.5f;
+        public const float DeepSeekSkillMaxRange = 15.0f;
         public const float ClaudeSkillMaxRange = 8.0f;
         public const float ClaudeBurstMaxRange = 9.0f;
         public const float OrbBlastRadius = 4.0f;
@@ -277,6 +278,14 @@ namespace ContextIsles.Runtime.Combat
 
         private bool CastDeepSeekOrb(EffortTier tier, ICombatTarget primary)
         {
+            Vector3 toTarget = FlatTo(primary.Position);
+            float dist = toTarget.magnitude;
+            if (dist > DeepSeekSkillMaxRange)
+            {
+                Banner($"目标超出蓝鲸水核射程（{DeepSeekSkillMaxRange:F0}m，当前 {dist:F0}m），靠近后再按 E");
+                return false;
+            }
+
             EffortSpec spec = CombatBalanceDefaults.GetDeepSeekSpec(tier == EffortTier.Max ? EffortTier.High : tier);
             if (!_host.TokenPool.TrySpend(spec.TokenCost))
             {
@@ -292,9 +301,11 @@ namespace ContextIsles.Runtime.Combat
                 targetEntityIds: new[] { primary.EntityId });
             _host.ContextManager.RegisterPayload(orb);
 
-            Vector3 orbPos = Vector3.Lerp(_mover.transform.position, primary.Position, 0.65f) + Vector3.up * 1.15f;
+            Vector3 orbDir = dist > 0.05f ? toTarget / dist : _mover.transform.forward;
+            float standOff = Mathf.Min(dist * 0.30f, 2.2f);
+            Vector3 orbPos = primary.Position - orbDir * standOff + Vector3.up * 1.15f;
             _orbs.Spawn(orb, orbPos, _host.Mods.GoldenWindowMin, _host.Mods.GoldenWindowMax);
-            _mover.ForceFaceDirection(primary.Position - _mover.transform.position);
+            _mover.ForceFaceDirection(toTarget);
             _host.LockMovementBriefly(0.18f);
             if (_animator != null) _animator.PlaySkill();
             Banner($"DeepSeek 释放 [{spec.Tier}] 蓄力核 (-{spec.TokenCost} Token)");

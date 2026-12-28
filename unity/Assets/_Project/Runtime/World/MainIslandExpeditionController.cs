@@ -76,6 +76,9 @@ namespace ContextIsles.Runtime.World
         public string SaveWarningBanner => _save.WarningBanner;
         public string LastSaveError => _save.LastError;
         public bool HasUnsavedSettlement => _save.HasUnsavedSettlement;
+        public bool HasPendingUnsavedProgress => _save.HasPendingUnsavedProgress;
+        public bool CanRetrySave => _save.CanRetrySave;
+        public CombatHudController CombatHud => _combatHud;
 
 #if UNITY_EDITOR
         public void ConfigureForEditor(
@@ -283,7 +286,7 @@ namespace ContextIsles.Runtime.World
                         target.gameObject.SetActive(false);
                         if (_audioDirector != null) _audioDirector.PlayShardCollect();
                         CombatVfxPrimitives.SpawnExpandingRing(target.transform.position, new Color(0.25f, 0.90f, 1.0f, 1f), 0.4f, 4.0f, 0.35f);
-                        if (_save.TryPersist(out string err))
+                        if (_save.TryPersistWorldChange(out string err))
                         {
                             PublishBanner($"收集隐藏算力碎片！永久 +{SaveService.ShardCrystalReward} 结晶（总计 {_save.Data.TotalCrystals}）");
                         }
@@ -456,7 +459,7 @@ namespace ContextIsles.Runtime.World
                 if (_runState.RecordNodeCleared(ExpeditionNodeIds.RuinsElite, 50))
                 {
                     _save.Data.BridgeRepaired = true;
-                    _save.TryPersist(out _);
+                    bool bridgeSaved = _save.TryPersistWorldChange(out string bridgeSaveErr);
                     ApplyPersistentWorldVisuals();
                     if (_audioDirector != null) _audioDirector.PlayBridgeRepaired();
                     if (_repairedBridgeRoot != null)
@@ -464,7 +467,12 @@ namespace ContextIsles.Runtime.World
                         CombatVfxPrimitives.SpawnExpandingRing(_repairedBridgeRoot.transform.position + Vector3.up, new Color(0.24f, 0.90f, 1.0f, 1f), 1.0f, 12.0f, 0.6f);
                     }
 
-                    OpenModDraft("废墟精英已击败 (+50 结晶 · 断桥已永久修复！) · 选择第 2 件插件");
+                    string bridgeStatus = bridgeSaved
+                        ? "断桥已永久修复！"
+                        : (_save.IsWriteProtected
+                            ? "断桥本局已通，原档写保护未覆盖"
+                            : $"断桥本局已通，但尚未写入磁盘（{bridgeSaveErr}）");
+                    OpenModDraft($"废墟精英已击败 (+50 结晶 · {bridgeStatus}) · 选择第 2 件插件");
                 }
             }
         }
