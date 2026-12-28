@@ -16,6 +16,7 @@ namespace ContextIsles.Editor
     {
         public const string VariantsRootDir = "Assets/AssetsRestricted/CommunityNC/LilToonVariants";
         public const string DeepSeekLilToonVariantPath = VariantsRootDir + "/DeepSeek-chan_LilToon.prefab";
+        public const string ClaudeV3LilToonVariantPath = VariantsRootDir + "/ClaudeV3_LilToon.prefab";
         public const string ClaudeLilToonVariantPath = VariantsRootDir + "/ClaudePlaceholder_LilToon.prefab";
         public const string LocalClaudeCommunityFbxPath = LocalCommunityFbxSetupTool.LocalClaudeCommunityFbxPath;
         public const string ClaudeOfficialLilToonVariantPath = LocalCommunityFbxSetupTool.ClaudeOfficialLilToonVariantPath;
@@ -52,19 +53,33 @@ namespace ContextIsles.Editor
                 if (variant != null) registry.SetOverrideForEditor("deepseek", variant);
             }
 
-            bool boundOfficialClaude = false;
-            if (File.Exists(LocalClaudeCommunityFbxPath))
+            // Claude priority: VA-models ClaudeV3 VRM 1.0 > community FBX (ClaudeOfficial) > legacy VRoid placeholder.
+            bool boundClaude = false;
+            if (File.Exists(M0SceneSetupTool.LocalClaudeV3VrmPath))
+            {
+                GameObject v3Variant = BuildLilToonVariant(
+                    "claude_v3", M0SceneSetupTool.LocalClaudeV3VrmPath, ClaudeV3LilToonVariantPath,
+                    lilOpaque, lilOpaqueOutline, lilCutout, lilCutoutOutline, lilTransparent,
+                    forceFaceSafeSingleAtlas: true);
+                if (v3Variant != null)
+                {
+                    registry.SetOverrideForEditor("claude", v3Variant);
+                    boundClaude = true;
+                }
+            }
+
+            if (!boundClaude && File.Exists(LocalClaudeCommunityFbxPath))
             {
                 GameObject officialVariant = LocalCommunityFbxSetupTool.ConfigureAndBuildVariant(
                     "claude_official", LocalClaudeCommunityFbxPath, ClaudeOfficialLilToonVariantPath, lilOpaque);
                 if (officialVariant != null)
                 {
                     registry.SetOverrideForEditor("claude", officialVariant);
-                    boundOfficialClaude = true;
+                    boundClaude = true;
                 }
             }
 
-            if (!boundOfficialClaude && File.Exists(M0SceneSetupTool.LocalClaudeVrmPath))
+            if (!boundClaude && File.Exists(M0SceneSetupTool.LocalClaudeVrmPath))
             {
                 GameObject variant = BuildLilToonVariant(
                     "claude", M0SceneSetupTool.LocalClaudeVrmPath, ClaudeLilToonVariantPath,
@@ -86,7 +101,8 @@ namespace ContextIsles.Editor
             Shader lilOpaqueOutline,
             Shader lilCutout,
             Shader lilCutoutOutline,
-            Shader lilTransparent)
+            Shader lilTransparent,
+            bool forceFaceSafeSingleAtlas = false)
         {
             GameObject sourcePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(sourceVrmPath);
             if (sourcePrefab == null)
@@ -111,8 +127,21 @@ namespace ContextIsles.Editor
                     {
                         Material src = srcMats[m];
                         if (src == null) continue;
+                        if (forceFaceSafeSingleAtlas)
+                        {
+                            int srcAlpha = src.HasProperty("_AlphaMode") ? Mathf.RoundToInt(src.GetFloat("_AlphaMode")) : 0;
+                            Texture srcTex = GetTex(src, "_MainTex", "_BaseMap");
+                            Texture srcEmissive = GetTex(src, "_EmissionMap", "_EmissiveTex");
+                            Color srcBaseCol = GetColor(src, "_Color", "_BaseColor", Color.white);
+                            Color srcEmCol = GetColor(src, "_EmissionColor", "_EmissiveColor", Color.black);
+                            float srcCull = src.HasProperty("_Cull") ? src.GetFloat("_Cull") : -1f;
+                            string srcShaderName = src.shader != null ? src.shader.name : "NULL";
+                            Debug.Log($"[ContextIsles M3] [{charId}] Source mat [{r}:{m}] name='{src.name}' shader='{srcShaderName}' alphaMode={srcAlpha} cull={srcCull} mainTex='{(srcTex != null ? srcTex.name : "NONE")}' emissiveTex='{(srcEmissive != null ? srcEmissive.name : "NONE")}' baseCol={srcBaseCol} emCol={srcEmCol}");
+                        }
+
                         dstMats[m] = ConvertMaterialToLilToon(
-                            src, matDir, lilOpaque, lilOpaqueOutline, lilCutout, lilCutoutOutline, lilTransparent);
+                            src, matDir, lilOpaque, lilOpaqueOutline, lilCutout, lilCutoutOutline, lilTransparent,
+                            forceFaceSafeSingleAtlas);
                         convertedCount++;
                     }
 
@@ -136,7 +165,8 @@ namespace ContextIsles.Editor
             Shader lilOpaqueOutline,
             Shader lilCutout,
             Shader lilCutoutOutline,
-            Shader lilTransparent)
+            Shader lilTransparent,
+            bool forceFaceSafeSingleAtlas = false)
         {
             string safeName = SanitizeFileName(src.name);
             string matPath = $"{matDir}/{safeName}_lilToon.mat";
@@ -144,8 +174,9 @@ namespace ContextIsles.Editor
 
             int alphaMode = src.HasProperty("_AlphaMode") ? Mathf.RoundToInt(src.GetFloat("_AlphaMode")) : 0;
             bool isFaceOrEye = ContainsAny(lower, "face", "skin", "eye", "iris", "highlight", "brow", "eyelash", "lash", "mouth", "teeth", "tongue", "blush", "cheek", "tear");
-            bool isTransparent = alphaMode == 2 || ContainsAny(lower, "highlight", "glass", "transparent", "tear", "eyeline");
-            bool isCutout = !isTransparent && (alphaMode == 1 || ContainsAny(lower, "eyelash", "lash", "brow", "hair", "lace", "ribbon", "alpha"));
+            bool isTransparent = alphaMode == 2 || (!forceFaceSafeSingleAtlas && ContainsAny(lower, "highlight", "glass", "transparent", "tear", "eyeline"));
+            bool isCutout = !isTransparent && (alphaMode == 1 || (!forceFaceSafeSingleAtlas && ContainsAny(lower, "eyelash", "lash", "brow", "hair", "lace", "ribbon", "alpha")));
+            bool treatAsFaceSafe = isFaceOrEye || (forceFaceSafeSingleAtlas && !isTransparent && !isCutout);
 
             Shader targetShader;
             bool useOutline;
@@ -156,12 +187,12 @@ namespace ContextIsles.Editor
             }
             else if (isCutout)
             {
-                useOutline = !isFaceOrEye;
+                useOutline = !isFaceOrEye && !forceFaceSafeSingleAtlas;
                 targetShader = useOutline ? lilCutoutOutline : lilCutout;
             }
             else
             {
-                useOutline = !isFaceOrEye;
+                useOutline = !treatAsFaceSafe;
                 targetShader = useOutline ? lilOpaqueOutline : lilOpaque;
             }
 
@@ -176,7 +207,7 @@ namespace ContextIsles.Editor
                 dst.shader = targetShader;
             }
 
-            // Core albedo & shade textures/colors from MToon10.
+            // Core albedo & shade textures/colors from MToon10 / URP Lit.
             Texture mainTex = GetTex(src, "_MainTex", "_BaseMap");
             Color mainCol = GetColor(src, "_Color", "_BaseColor", Color.white);
             Texture shadeTex = GetTex(src, "_ShadeTex", "_ShadeTexture");
@@ -185,20 +216,55 @@ namespace ContextIsles.Editor
             Texture emissionTex = GetTex(src, "_EmissionMap", "_EmissiveTex");
             Color emissionCol = GetColor(src, "_EmissionColor", "_EmissiveColor", Color.black);
             float cutoff = src.HasProperty("_Cutoff") ? src.GetFloat("_Cutoff") : 0.45f;
-            float cull = src.HasProperty("_M_CullMode") ? src.GetFloat("_M_CullMode") : (src.HasProperty("_CullMode") ? src.GetFloat("_CullMode") : 2f);
+            float cull = src.HasProperty("_M_CullMode")
+                ? src.GetFloat("_M_CullMode")
+                : (src.HasProperty("_CullMode")
+                    ? src.GetFloat("_CullMode")
+                    : (src.HasProperty("_Cull") ? src.GetFloat("_Cull") : 2f));
+
+            bool promotedEmissionToAlbedo = false;
+            if (forceFaceSafeSingleAtlas && mainTex == null && emissionTex != null)
+            {
+                // Some community VRM 1.0 exports (e.g. VA-models 02_Claude_V3) store the painted anime atlas
+                // in glTF emissiveTexture with baseColorFactor=[0,0,0,1]. Promote it to lilToon albedo so HDR
+                // Bloom does not blow out the character and cel-shading / rim lighting work cleanly.
+                mainTex = emissionTex;
+                mainCol = Color.white;
+                emissionTex = null;
+                emissionCol = Color.black;
+                promotedEmissionToAlbedo = true;
+                Debug.Log($"[ContextIsles M3] Promoted emissiveTexture '{mainTex.name}' -> _MainTex on '{safeName}'.");
+            }
+            else if (forceFaceSafeSingleAtlas && mainTex == null && mainCol.maxColorComponent < 0.02f && emissionCol.maxColorComponent > 0.005f)
+            {
+                mainCol = new Color(emissionCol.r, emissionCol.g, emissionCol.b, 1f);
+                emissionCol = Color.black;
+                promotedEmissionToAlbedo = true;
+                Debug.Log($"[ContextIsles M3] Promoted emissiveColor {mainCol} -> _Color on '{safeName}'.");
+            }
 
             SetTex(dst, "_MainTex", mainTex);
             SetColor(dst, "_Color", mainCol);
             SetFloat(dst, "_Cutoff", Mathf.Clamp(cutoff, 0.1f, 0.9f));
-            SetFloat(dst, "_Cull", isFaceOrEye ? 2f : cull);
+            SetFloat(dst, "_Cull", forceFaceSafeSingleAtlas ? cull : (isFaceOrEye ? 2f : cull));
 
-            // Crisp anime cel-shading ramp (softer on face/skin, crisper on hair & outfit).
+            // Crisp anime cel-shading ramp (softer on face/skin & single-atlas models, crisper on hair & outfit).
             SetFloat(dst, "_UseShadow", 1f);
-            SetColor(dst, "_ShadowColor", isFaceOrEye ? Color.Lerp(shadeCol, new Color(0.95f, 0.84f, 0.84f, 1f), 0.45f) : shadeCol);
+            if (forceFaceSafeSingleAtlas && !isTransparent)
+            {
+                SetColor(dst, "_ShadowColor", Color.Lerp(shadeCol, new Color(0.92f, 0.85f, 0.88f, 1f), 0.55f));
+                SetFloat(dst, "_ShadowBorder", 0.44f);
+                SetFloat(dst, "_ShadowBlur", 0.20f);
+                SetFloat(dst, "_ShadowReceive", 0.45f);
+            }
+            else
+            {
+                SetColor(dst, "_ShadowColor", isFaceOrEye ? Color.Lerp(shadeCol, new Color(0.95f, 0.84f, 0.84f, 1f), 0.45f) : shadeCol);
+                SetFloat(dst, "_ShadowBorder", isFaceOrEye ? 0.44f : 0.50f);
+                SetFloat(dst, "_ShadowBlur", isFaceOrEye ? 0.24f : 0.11f);
+                SetFloat(dst, "_ShadowReceive", isFaceOrEye ? 0.35f : 0.85f);
+            }
             if (shadeTex != null && shadeTex != mainTex) SetTex(dst, "_ShadowColorTex", shadeTex);
-            SetFloat(dst, "_ShadowBorder", isFaceOrEye ? 0.44f : 0.50f);
-            SetFloat(dst, "_ShadowBlur", isFaceOrEye ? 0.24f : 0.11f);
-            SetFloat(dst, "_ShadowReceive", isFaceOrEye ? 0.35f : 0.85f);
 
             // Preserve normal map & emission if present.
             if (bumpTex != null)
@@ -208,25 +274,37 @@ namespace ContextIsles.Editor
                 SetFloat(dst, "_BumpScale", 0.65f);
             }
 
-            if (emissionTex != null || emissionCol.maxColorComponent > 0.02f)
+            if (!promotedEmissionToAlbedo && (emissionTex != null || emissionCol.maxColorComponent > 0.02f))
             {
                 SetFloat(dst, "_UseEmission", 1f);
                 SetTex(dst, "_EmissionMap", emissionTex);
                 SetColor(dst, "_EmissionColor", emissionCol);
+            }
+            else
+            {
+                SetFloat(dst, "_UseEmission", 0f);
+                SetColor(dst, "_EmissionColor", Color.black);
             }
 
             // Soft anime sky rim light (subtle on hair & clothing for crisp silhouette against sky/aurora).
             if (!isTransparent)
             {
                 SetFloat(dst, "_UseRim", 1f);
-                SetColor(dst, "_RimColor", isFaceOrEye ? new Color(1.0f, 0.95f, 0.92f, 0.35f) : new Color(0.84f, 0.93f, 1.0f, 0.72f));
+                if (forceFaceSafeSingleAtlas)
+                {
+                    SetColor(dst, "_RimColor", new Color(1.0f, 0.94f, 0.88f, 0.48f));
+                }
+                else
+                {
+                    SetColor(dst, "_RimColor", isFaceOrEye ? new Color(1.0f, 0.95f, 0.92f, 0.35f) : new Color(0.84f, 0.93f, 1.0f, 0.72f));
+                }
                 SetFloat(dst, "_RimBorder", 0.48f);
                 SetFloat(dst, "_RimBlur", 0.52f);
                 SetFloat(dst, "_RimFresnelPower", 3.4f);
                 SetFloat(dst, "_RimEnableLighting", 0.65f);
             }
 
-            // Clean color-tinted anime outline (strictly off on face/eyes/transparent).
+            // Clean color-tinted anime outline (strictly off on face/eyes/transparent/single-atlas opaque).
             if (useOutline)
             {
                 Color outlineCol = new Color(mainCol.r * 0.28f, mainCol.g * 0.24f, mainCol.b * 0.34f, 1f);
@@ -238,9 +316,18 @@ namespace ContextIsles.Editor
             }
 
             // Light floor so characters never turn pitch black in shadow.
-            SetFloat(dst, "_LightMinLimit", 0.22f);
-            SetFloat(dst, "_LightMaxLimit", 1.25f);
-            SetFloat(dst, "_AsUnlit", isFaceOrEye ? 0.14f : 0.04f);
+            if (forceFaceSafeSingleAtlas)
+            {
+                SetFloat(dst, "_LightMinLimit", 0.28f);
+                SetFloat(dst, "_LightMaxLimit", 1.18f);
+                SetFloat(dst, "_AsUnlit", 0.15f);
+            }
+            else
+            {
+                SetFloat(dst, "_LightMinLimit", 0.22f);
+                SetFloat(dst, "_LightMaxLimit", 1.25f);
+                SetFloat(dst, "_AsUnlit", isFaceOrEye ? 0.14f : 0.04f);
+            }
 
             EditorUtility.SetDirty(dst);
             return dst;

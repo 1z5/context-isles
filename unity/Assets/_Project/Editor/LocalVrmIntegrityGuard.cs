@@ -10,6 +10,7 @@ namespace ContextIsles.Editor
     public static class LocalVrmIntegrityGuard
     {
         public const string LocalDeepSeekVrmPath = M0SceneSetupTool.LocalDeepSeekVrmPath;
+        public const string LocalClaudeV3VrmPath = M0SceneSetupTool.LocalClaudeV3VrmPath;
         public const string LocalClaudeVrmPath = M0SceneSetupTool.LocalClaudeVrmPath;
 
         private struct LocalVrmSlot
@@ -29,6 +30,7 @@ namespace ContextIsles.Editor
         private static readonly LocalVrmSlot[] Slots =
         {
             new LocalVrmSlot("deepseek", LocalDeepSeekVrmPath, requireSpringBones: true),
+            new LocalVrmSlot("claude", LocalClaudeV3VrmPath, requireSpringBones: false),
             new LocalVrmSlot("claude", LocalClaudeVrmPath, requireSpringBones: true)
         };
 
@@ -248,26 +250,39 @@ namespace ContextIsles.Editor
         {
             GameObject targetPrefab = null;
 
-            // Prefer M3 community FBX lilToon variant for Claude when present and healthy.
-            if (string.Equals(characterId, "claude", System.StringComparison.OrdinalIgnoreCase)
-                && File.Exists(LocalVrmLilToonMigrationTool.ClaudeOfficialLilToonVariantPath)
-                && IsImportedHumanoidHealthy(LocalVrmLilToonMigrationTool.ClaudeOfficialLilToonVariantPath, out _))
+            // Claude strict override priority: ClaudeV3 (lilToon variant -> raw VRM) > ClaudeOfficial FBX > legacy ClaudePlaceholder (lilToon -> raw VRM).
+            if (string.Equals(characterId, "claude", System.StringComparison.OrdinalIgnoreCase))
+            {
+                if (File.Exists(LocalVrmLilToonMigrationTool.ClaudeV3LilToonVariantPath)
+                    && IsImportedVrmHealthy(LocalVrmLilToonMigrationTool.ClaudeV3LilToonVariantPath, out _, requireSpringBones: false))
+                {
+                    targetPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(
+                        LocalVrmLilToonMigrationTool.ClaudeV3LilToonVariantPath);
+                }
+                else if (File.Exists(LocalClaudeV3VrmPath)
+                    && IsImportedVrmHealthy(LocalClaudeV3VrmPath, out _, requireSpringBones: false))
+                {
+                    targetPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(LocalClaudeV3VrmPath);
+                }
+                else if (File.Exists(LocalVrmLilToonMigrationTool.ClaudeOfficialLilToonVariantPath)
+                    && IsImportedHumanoidHealthy(LocalVrmLilToonMigrationTool.ClaudeOfficialLilToonVariantPath, out _))
+                {
+                    targetPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(
+                        LocalVrmLilToonMigrationTool.ClaudeOfficialLilToonVariantPath);
+                }
+                else if (File.Exists(LocalVrmLilToonMigrationTool.ClaudeLilToonVariantPath)
+                    && IsImportedVrmHealthy(LocalVrmLilToonMigrationTool.ClaudeLilToonVariantPath, out _, requireSpringBones: true))
+                {
+                    targetPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(
+                        LocalVrmLilToonMigrationTool.ClaudeLilToonVariantPath);
+                }
+            }
+            else if (string.Equals(characterId, "deepseek", System.StringComparison.OrdinalIgnoreCase)
+                && File.Exists(LocalVrmLilToonMigrationTool.DeepSeekLilToonVariantPath)
+                && IsImportedVrmHealthy(LocalVrmLilToonMigrationTool.DeepSeekLilToonVariantPath, out _, requireSpringBones: true))
             {
                 targetPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(
-                    LocalVrmLilToonMigrationTool.ClaudeOfficialLilToonVariantPath);
-            }
-
-            // Otherwise prefer the M3a lilToon VRM Prefab Variant when present and healthy so integrity checks never revert lilToon -> MToon10.
-            string variantPath = string.Equals(characterId, "deepseek", System.StringComparison.OrdinalIgnoreCase)
-                ? LocalVrmLilToonMigrationTool.DeepSeekLilToonVariantPath
-                : (string.Equals(characterId, "claude", System.StringComparison.OrdinalIgnoreCase)
-                    ? LocalVrmLilToonMigrationTool.ClaudeLilToonVariantPath
-                    : null);
-
-            if (targetPrefab == null && !string.IsNullOrEmpty(variantPath) && File.Exists(variantPath)
-                && IsImportedVrmHealthy(variantPath, out _, requireSpringBones: true))
-            {
-                targetPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(variantPath);
+                    LocalVrmLilToonMigrationTool.DeepSeekLilToonVariantPath);
             }
 
             if (targetPrefab == null)

@@ -12,9 +12,11 @@ ContextIsles (《算力群岛》) — Third-Party & Character IP Notice
    licensed under MIT and remain the property of their respective creators:
    - DeepSeek-chan ("溟月" original character by @上善无形, maid costume design
      by @ZipZipPipe, 3D VRM model by @ニケ / tegnike — CC BY-NC-SA 4.0).
-   - Claude ("Claude · 成年" 3D model by Manny / ningfangtianwai-pixel, AI Girls 3D
-     — CC BY 4.0, decimated/rigged locally into a Unity Humanoid FBX and kept
-     strictly in gitignored AssetsRestricted/).
+   - Claude ("02_Claude_V3" VRM 1.0 from yincongcyincong/VA-models — character
+     design by @ZipZipPipe, 3D model by ApprenTice, VRM 1.0 conversion by VA
+     contributors — CC BY-NC-SA 4.0; kept strictly in gitignored AssetsRestricted/).
+   - Claude ("Claude · 成年" local fallback FBX by Manny / ningfangtianwai-pixel,
+     AI Girls 3D — CC BY 4.0; kept strictly in gitignored AssetsRestricted/).
    - Claude / other LLM-personified community fan designs and official model
      brand names/trademarks belong to their respective owners and creators.
    - Local placeholder VRM models and Adobe Mixamo animations stay strictly

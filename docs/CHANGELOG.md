@@ -2,6 +2,12 @@
 
 All notable milestone and tuning changes for ContextIsles are recorded here (keeping `docs/01-combat-design.md` focused on frozen gameplay rules).
 
+## M3b++ · 切换主用社区 VRM 1.0「`VA-models / 02_Claude_V3`」与 `BakeMesh` 缩放极性修复 (2026-12-28)
+- **同画风原生 VRM 1.0 升级（受限目录本地隔离）**：按社区核实结果引入 `yincongcyincong/VA-models`（`assets/models/ai-girls/02_Claude_V3/model.vrm`, `22,693,548` B, **CC BY-NC-SA 4.0**，完整三方署名 `ZipZipPipe` → `ApprenTice` → `VA contributors` 记入 `docs/ASSET_LEDGER.md` 与 `NOTICE`），优先级确立为 **`ClaudeV3`（原生 VRM 1.0 / 39,714 三角面 / 18 预设表情+口型 / 22 骨无手指 / 0 弹簧骨）> `ClaudeOfficial`（Tripo FBX 备选）> `ClaudePlaceholder`（VRoid 占位备选）**。
+- **材质与守门修复**：发现 `02_Claude_V3` 将整张动漫贴图放在 glTF `emissiveTexture`（`baseColorFactor = [0,0,0,1]`、`doubleSided = true`），扩展 `LocalVrmLilToonMigrationTool`（`forceFaceSafeSingleAtlas`）将其晋升至 `_MainTex`/`_Color` 并关闭 `_UseEmission`、保留 `_Cull = 0`，避免 HDR Bloom 过曝且保留明快眼瞳与微笑神情；放宽 `LocalVrmIntegrityGuard` 仅 `ClaudeV3` 槽位 `requireSpringBones: false`（`deepseek` 与旧占位保持 `true`），并同步 `M0SceneSetupTool`、`ContextIslesBuildTool`、`M0BootstrapEditModeTests` 与 `M0PlaygroundPlayModeTests`。
+- **修复 `CharacterVisualMetrics` 缩放双算/漏算**：修正 `SkinnedMeshRenderer.BakeMesh(baked, true)`（输出未含祖先缩放的局部网格）配合 `localToWorldMatrix` 精确应用一次父级身高归一化缩放（解决 `ClaudeV3` 从 `1.0m` 缩放至 `1.65m` 时测得 `minY = 0.332m / span = 1.002m` 的测量偏差，实机脚尖贴地 `0.037m` / 髋高 `1.003m`）。
+- **验证**：`./tools/verify_all.sh --metal-quick` 全绿（Domain `50/50` / EditMode `12/12` / PlayMode `40/40` / Public `RestrictedAssets=0, VRM=0, Mixamo=0` + `--smoke` PASSED / LocalDevMainIsland `DeepSeekVrm=117, ClaudeAssets=78, LocomotionController=1` / 1080p Apple M5 Metal `387.28 FPS`, `P95 = 3.478 ms`, `1% low = 236.31 FPS`, `0.000% > 16.7ms`, `0` 掉落 / `0` 错误着色器 / `HasVrm10=True, AnimatorHuman=True, Shaders=[lilToon]`），1080p 双角色同框特写与 Claude 大招特写复验通过。
+
 ## M3b+ · 社区高还原「Claude · 成年」自动化绑骨入库与大招运镜微调 (2026-12-28)
 - **社区高还原 3D 角色接入（受限目录本地隔离）**：引入社区开源模型 `ningfangtianwai-pixel/ai-girls-3d`（`v1.0.0`, `Claude · 成年`, **CC BY 4.0**，完整署名与修改说明记入 `docs/ASSET_LEDGER.md` 与 `NOTICE`），通过无头 Blender 5.2.6 自动化脚本清理浮面、UV 保边减面（`260,825 → 75,608` 三角面）、构建 18 骨 Unity Humanoid 骨架并执行网格拓扑测地 BFS 分区蒙皮（长发/袖口/裙摆/短靴防串权重），无缝替代初期 VRoid 手捏占位体。
 - **工程工具与门禁扩展**：新增 `LocalCommunityFbxSetupTool`（自动配置 Humanoid Avatar、4K sRGB Albedo 与面容友好 `lilToon` 变体 `ClaudeOfficial_LilToon.prefab`），扩展 `LocalVrmIntegrityGuard`、`ContextIslesBuildTool`、`M0PlaygroundPlayModeTests` 与 `tools/check_m0_player.py` 同时支持 VRM 1.0 与本地 Humanoid FBX 覆盖表；微调 `BurstCinematicDirector` 使 Claude Q 大招特写全程保持侧前 3/4 构图展现正面神情。

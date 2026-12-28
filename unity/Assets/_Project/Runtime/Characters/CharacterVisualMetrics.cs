@@ -74,6 +74,8 @@ namespace ContextIsles.Runtime.Characters
                         }
 
                         baked.Clear();
+                        // Bake unscaled local-space skinned vertices (useScale: true) and transform via localToWorldMatrix
+                        // so ancestor height-normalization scale (e.g. 1.0m -> 1.65m) is applied exactly once.
                         smr.BakeMesh(baked, true);
                         Vector3[] vertices = baked.vertices;
                         if (vertices == null || vertices.Length == 0)
@@ -81,12 +83,11 @@ namespace ContextIsles.Runtime.Characters
                             continue;
                         }
 
-                        Transform tr = smr.transform;
-                        Vector3 pos = tr.position;
-                        Quaternion rot = tr.rotation;
+                        Matrix4x4 l2w = smr.transform.localToWorldMatrix;
                         for (int v = 0; v < vertices.Length; v++)
                         {
-                            float y = (pos + rot * vertices[v]).y;
+                            Vector3 p = vertices[v];
+                            float y = l2w.m10 * p.x + l2w.m11 * p.y + l2w.m12 * p.z + l2w.m13;
                             if (y < minY) minY = y;
                             if (y > maxY) maxY = y;
                         }

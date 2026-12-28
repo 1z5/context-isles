@@ -156,20 +156,33 @@ namespace ContextIsles.Tests.EditMode
         [Test]
         public void LocalClaudeVrm_WhenPresent_IsHealthyAndBound()
         {
-            if (!File.Exists(M0SceneSetupTool.LocalClaudeVrmPath))
+            bool hasV3 = File.Exists(M0SceneSetupTool.LocalClaudeV3VrmPath);
+            bool hasLegacy = File.Exists(M0SceneSetupTool.LocalClaudeVrmPath);
+            if (!hasV3 && !hasLegacy)
             {
-                Assert.Pass("Restricted ClaudePlaceholder.vrm not present yet (clean-clone / pre-VRoid pass).");
+                Assert.Pass("No restricted local Claude VRM present yet (clean-clone pass).");
                 return;
             }
 
-            Assert.That(
-                LocalVrmIntegrityGuard.IsImportedVrmHealthy(M0SceneSetupTool.LocalClaudeVrmPath, out string reason, requireSpringBones: true),
-                Is.True,
-                "ClaudePlaceholder.vrm integrity check failed: " + reason);
+            if (hasV3)
+            {
+                Assert.That(
+                    LocalVrmIntegrityGuard.IsImportedVrmHealthy(M0SceneSetupTool.LocalClaudeV3VrmPath, out string v3Reason, requireSpringBones: false),
+                    Is.True,
+                    "ClaudeV3/model.vrm integrity check failed: " + v3Reason);
+            }
+
+            if (hasLegacy)
+            {
+                Assert.That(
+                    LocalVrmIntegrityGuard.IsImportedVrmHealthy(M0SceneSetupTool.LocalClaudeVrmPath, out string reason, requireSpringBones: true),
+                    Is.True,
+                    "ClaudePlaceholder.vrm integrity check failed: " + reason);
+            }
 
             CharacterOverrideRegistrySO registry = AssetDatabase.LoadAssetAtPath<CharacterOverrideRegistrySO>(
                 CharacterAvatarSpawner.LocalOverridesAssetPath);
-            Assert.That(registry, Is.Not.Null, "LocalCharacterOverrides.asset missing while ClaudePlaceholder.vrm exists.");
+            Assert.That(registry, Is.Not.Null, "LocalCharacterOverrides.asset missing while local Claude VRM exists.");
             Assert.That(registry.FindModelPrefab("claude"), Is.Not.Null, "LocalCharacterOverrides.asset missing 'claude' prefab binding.");
         }
 
