@@ -75,7 +75,7 @@
   - **构建 Warning 归因记录**（自有源码 0 警告）：`Public`（2 条）均为 `lilToonSetting` 构建前后触发的只读包 immutable 提示；`LocalDevMainIsland`（7 条）= 上述 2 条 + 5 条 `UniVRM 0.131.5` 自带 `MToon10` 在 Metal/URP 17 下的着色器弃用/精度提示（M3a 迁至 `lilToon` 后将自然消退）
 - [ ] **体验与乐趣验收（2026-12-27 决定延期至 M3a 脱灰盒后，作为 `v0.1` 预验收）**：M3a 已就绪，请先花 10 分钟亲手跑两局并填完 [docs/playtest/M1.md](playtest/M1.md)！
 
-## 八、M3（M3a / M3b / M3.5 / M3.6 / M3.7 / M3.8 高颜值主岛、战斗博弈与体验收口）实施进度（✅ M3.8 已全绿完成）
+## 八、M3（M3a / M3b / M3.5 / M3.6 / M3.7 / M3.8 / M3.9 高颜值主岛、战斗博弈与真 3D 资产升级）实施进度（✅ M3 全部收官）
 
 - [x] **4 份原创 URP 17 HLSL 二次元着色器（MIT 公开，零外部贴图依赖）**：`ContextIsles/AnimeSkyAurora`（3 段二次元天空 + 云海 + 繁星 + 视平线动态潮汐极光幕）、`ContextIsles/StylizedGround`（世界空间双色草地/石砖 + 自动悬崖岩面 + 实时阴影双色卡通阶梯）、`ContextIsles/StylizedWater`（流动波纹与焦散闪光天海/营地泉水）、`ContextIsles/HologramRunes`（扫描线 + 边缘 HDR 发光全息符文）
 - [x] **URP HDR 后处理 & 立体浮空主岛去灰盒**：主相机开启 HDR + SMAA + 全局 `Volume`（ACES Tonemapping + Bloom + 柔和暗角与饱和度校准）与 `IslandAtmosphereController`（营地暖金晴天 ⇄ 潮汐冷蓝极光与雾效丝滑过渡）；为 5 座高台补全倒锥浮空岩底、6 座带樱花树的远景浮空岛、天海云水、营地泉水/樱花翡翠树/暖光灯柱/全息篝火终端/发光潮汐方尖碑、草原踏脚石与野花草丛、废墟石拱、雕塑掩体柱、空中漂浮光尘粒子
@@ -99,7 +99,11 @@
   - **黄金接力专属高光与战绩记忆**：黄金接力追加镜头短促冲击推拉（`SimpleOrbitCameraRig.TriggerImpactZoom`）、金色光柱+双叉斩（`SpawnGoldenPillarBurst`）、三和弦谐波重击音效与屏幕金边/印章反馈；三选一插件文案全部改为“操作优先”；结算弹窗拆分 `打断金光 / 黄金接力 / 总接力 / 核心插件发挥` 并写入 `save.json`（兼容 v1 存档）；回营对话与二周目踩上修复断桥时根据上局打法精准吐槽（零接力纯平 A 会被搭档点名吐槽）。
   - **独立 `[F7]` 实验工坊（默认关闭，零污染主线）**：纯 C# `ExperimentalLabRules` + 运行时 `ExperimentalCombatLab`，按 `F7` 随时循环切换「关闭 → DeepSeek 长按 E 深度思考 0.22× 慢动作 → Claude 上下文记忆池满 1200 溢出清算 → 全开 + Boss 命中 4s 提示词注入（2× 耗蓝 / 2× 伤害）」。
   - **全量门禁全绿**：Domain **`57/57`**（0 警告 / 0 错误 / `33 ms`）· EditMode **`12/12`** · PlayMode **`73/73`**（新增 5 项 M3.8 回归含防纯普攻通关实测）· `Public` `packedAssets=4093, RestrictedAssets=0, VRM=0, Mixamo=0` + 冒烟通过 · 60 秒 1080p Apple M5 Metal（`deepseek 30.00s / claude 30.00s`, `18,828` 帧）**`313.79 FPS, P95 4.546ms, 1% low 199.22 FPS, 0.005% > 16.7ms, 4 次切人峰值 3.126ms, 0 掉落 / 0 错误着色器`**，8 张 1080p 截图目检通过。
-- [ ] **M3.9（真 3D 资产脱“积木感” & 公开包视觉升级 · 下一阶段）**：按台账规范引入 CC0/MIT 风格化 3D 环境与怪物模型替换原生 Cube/Sphere 拼装，重做双角色 Q 大招流光/网格特效与 DeepSeek 运镜，并评估公开包可分发自捏 VRoid 角色方案。
+- [x] **M3.9（真 3D 资产脱“积木感”、流光大招特效重做 & 公开包二次元人偶已完成 · 2026-12-28）**：
+  - **29 份原创 MIT 风格化 3D `.fbx` 网格**：编写可复现无头 Blender 5.2.6 生成器 [generate_m39_stylized_assets.py](../tools/blender/generate_m39_stylized_assets.py)（总计 ~570 KB，登记至 [ASSET_LEDGER.md](ASSET_LEDGER.md)），输出至 `unity/Assets/AssetsFree/Models/M39/` 并经 `M39StylizedAssetBinder` 序列化进 `M39StylizedVisualLibrary.asset`（零 `Resources/` 自动打包、零受限依赖），全面替换主岛原生 Cube/Sphere：曲面根枝大树 + 分层云团树冠、飞檐翘角营地凉亭、双曲翼符文拱门、八角石灯笼、倒锥崎岖浮空岩底、花盆灌木、11 叶草丛与五瓣野花、沟槽神殿掩体柱、八角水晶方尖碑与星晶火坛。
+  - **大招特效与运镜脱胎换骨**：新增 URP 17 HLSL 着色器 `ContextIsles/AbyssalWhaleVfx`（脊柱游动波、青蓝菲涅尔、流动星脉与圆点星光）与 `ContextIsles/AnimeSlashVfx`（加色 HDR 弧形斩光、尖端羽化与流动能量纹），替换原方块蓝鲸与黄色长方体斩击为雕塑曲体巨鲸 `AbyssalWhale_Mesh` + 弧形月牙斩 `SlashArc_Mesh` + 径向柔光粒子；重校 `BurstCinematicDirector` DeepSeek 机位让角色完整居于画面左下方不再贴底。
+  - **敌人/Boss 与公开包升级**：替换 `404 史莱姆`（软萌水滴果冻体+呆毛）、`漂移浮游炮`（掠翼棱体）、`废墟精英`（翼肩护甲浮刃哨卫）与栈顶 `Boss_OOMConstruct`（倒角二十面体晶核 + 浑天仪光环 + 六棱晶柱）；为公开 `DeepSeek.asset` / `Claude.asset` 接入原创 MIT 二次元风格化回退人偶 `PublicFallback_DeepSeek/Claude.prefab`（URP 零报错），彻底告别公开构建蓝橙胶囊。
+  - **全量门禁全绿**：Domain **`57/57`**（0 警告 / `33 ms`）· EditMode **`14/14`**（新增 `M39StylizedAssetsEditModeTests` 校验全网格/着色器与公开人偶零受限依赖）· PlayMode **`73/73`** · `Public` `packedAssets=3747, RestrictedAssets=0, VRM=0, Mixamo=0` + 冒烟通过 · `LocalDevMainIsland` `packedAssets=4822` · 60 秒 1080p Apple M5 Metal（`deepseek 30.01s / claude 30.00s`, `18,000` 帧）**`299.94 FPS, P95 4.659ms, 1% low 151.88 FPS, 0.022% > 16.7ms, 4 次切人峰值 3.165ms, 0 掉落 / 0 错误着色器`**，8 张 1080p 截图全部目检通过。
 - [ ] **解冻 M4 门槛（主条件 + 替代条件，避免空门槛久挂）**：
   - **主条件（推荐）**：完成 M3.8 / M3.9 并亲自打开 `ContextIslesMainIslandDemo.app` 跑 **1–2 局（约 10 分钟）**，确认愿意主动再开一局后再解冻 M4。
   - **替代条件**：若所有者希望提前扩充内容系统，只需明确确认“直接解冻 M4”，即可立刻进入 **M4（12 插件三大流派 + 多型号变身 + 纯 C# 无头数值模拟器）**。

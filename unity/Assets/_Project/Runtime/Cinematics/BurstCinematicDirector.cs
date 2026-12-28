@@ -38,6 +38,7 @@ namespace ContextIsles.Runtime.Cinematics
         [SerializeField] private CinemachineCamera _burstCamera;
         [SerializeField] private SimpleOrbitCameraRig _orbitRig;
         [SerializeField] private TimeScaleManager _timeScale;
+        [SerializeField] private StylizedVisualLibrarySO _visualLibrary;
 
         private AudioSource _audioSource;
         private AudioClip _deepSeekUltClip;
@@ -73,7 +74,8 @@ namespace ContextIsles.Runtime.Cinematics
             CinemachineBrain cinemachineBrain,
             CinemachineCamera burstCamera,
             SimpleOrbitCameraRig orbitRig,
-            TimeScaleManager timeScale)
+            TimeScaleManager timeScale,
+            StylizedVisualLibrarySO visualLibrary = null)
         {
             _playableDirector = playableDirector;
             _deepSeekTimeline = deepSeekTimeline;
@@ -82,11 +84,13 @@ namespace ContextIsles.Runtime.Cinematics
             _burstCamera = burstCamera;
             _orbitRig = orbitRig;
             _timeScale = timeScale;
+            if (visualLibrary != null) _visualLibrary = visualLibrary;
         }
 #endif
 
         private void Awake()
         {
+            if (_visualLibrary != null) StylizedVisualLibrarySO.Active = _visualLibrary;
             _blackTex = new Texture2D(1, 1, TextureFormat.RGBA32, false);
             _blackTex.SetPixel(0, 0, Color.black);
             _blackTex.Apply();
@@ -262,10 +266,13 @@ namespace ContextIsles.Runtime.Cinematics
             }
             else
             {
-                closeStart = heroFace + right * 2.15f + _casterForward * 1.65f + Vector3.up * 0.18f;
-                closeMid = heroFace + right * 2.75f + _casterForward * 0.75f + Vector3.up * 0.36f;
-                lookStart = heroFace - right * 0.25f + Vector3.up * 0.14f;
-                lookMid = heroFace - right * 0.85f + Vector3.up * 0.75f;
+                // M3.9 DeepSeek hero close-up: keep her face, twin-tails, and collar comfortably inside
+                // the lower-right golden third (never cut off at screen bottom!) while the sculpted
+                // bioluminescent Abyssal Whale arcs across the open upper-left aurora sky behind her.
+                closeStart = heroFace + right * 1.75f + _casterForward * 1.85f + Vector3.up * 0.04f;
+                closeMid = heroFace + right * 2.08f + _casterForward * 1.48f + Vector3.up * 0.14f;
+                lookStart = heroFace - right * 0.34f + Vector3.up * 0.12f;
+                lookMid = heroFace - right * 0.62f + Vector3.up * 0.34f;
             }
 
             Vector3 wideEnd = _caster.position - _casterForward * 4.9f + right * (isClaude ? 2.1f : 2.4f) + Vector3.up * 2.65f;
@@ -279,8 +286,8 @@ namespace ContextIsles.Runtime.Cinematics
                 float t = Mathf.SmoothStep(0f, 1f, u / 0.55f);
                 camPos = Vector3.Lerp(closeStart, closeMid, t);
                 lookTarget = Vector3.Lerp(lookStart, lookMid, t);
-                fov = isClaude ? Mathf.Lerp(35f, 40f, t) : Mathf.Lerp(38f, 44f, t);
-                dutch = isClaude ? Mathf.Lerp(4f, 1.5f, t) : Mathf.Lerp(-3.5f, -1f, t);
+                fov = isClaude ? Mathf.Lerp(35f, 40f, t) : Mathf.Lerp(40f, 46f, t);
+                dutch = isClaude ? Mathf.Lerp(4f, 1.5f, t) : Mathf.Lerp(-2.5f, -0.8f, t);
             }
             else
             {

@@ -197,9 +197,10 @@ namespace ContextIsles.Editor
             orbitRig.ConfigureCombatCameraForEditor(boss.transform, lockCursorOnLeftClick: false, lockCursorOnStart: true);
 
             BurstCinematicDirector burstCinematic = M3bBurstCinematicSetupTool.AttachToScene(systems, cam, orbitRig, timeScale);
+            StylizedVisualLibrarySO visLib = M39StylizedAssetBinder.EnsureVisualLibrary();
 
             CombatEncounterController encounter = systems.AddComponent<CombatEncounterController>();
-            encounter.ConfigureForEditor(eventBus, timeScale, mover, switcher, spawner, loco, orbitRig, boss, sandboxAutoResetOnStart: false, burstCinematic: burstCinematic);
+            encounter.ConfigureForEditor(eventBus, timeScale, mover, switcher, spawner, loco, orbitRig, boss, sandboxAutoResetOnStart: false, burstCinematic: burstCinematic, visualLibrary: visLib);
             audioCues.ConfigureForEditor(eventBus, encounter);
 
             CombatHudController combatHud = systems.AddComponent<CombatHudController>();
@@ -236,36 +237,34 @@ namespace ContextIsles.Editor
             GameObject bossGo = new GameObject("Boss_OOMConstruct");
             bossGo.transform.position = new Vector3(0f, 14.0f, 60f);
 
-            GameObject core = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            core.name = "BossCore";
-            core.transform.SetParent(bossGo.transform, false);
-            core.transform.localPosition = new Vector3(0f, 2.05f, 0f);
-            core.transform.localRotation = Quaternion.Euler(45f, 45f, 0f);
-            core.transform.localScale = new Vector3(1.65f, 1.65f, 1.65f);
+            GameObject core = M39StylizedAssetBinder.CreateStylizedProp(
+                bossGo.transform, "Boss_OOMConstruct_Core.fbx", "BossCore", new Vector3(0f, 2.10f, 0f), Quaternion.identity, Vector3.one * 1.18f, null, PrimitiveType.Cube, new Vector3(1.65f, 1.65f, 1.65f));
+            BoxCollider coreCol = core.AddComponent<BoxCollider>();
+            coreCol.size = new Vector3(1.6f, 2.2f, 1.6f);
             Renderer coreRenderer = core.GetComponent<Renderer>();
 
-            GameObject halo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            halo.name = "BossCrownHalo";
-            CombatVfxPrimitives.DestroyCollider(halo);
-            halo.transform.SetParent(bossGo.transform, false);
-            halo.transform.localPosition = new Vector3(0f, 3.65f, 0f);
-            halo.transform.localScale = new Vector3(2.8f, 0.06f, 2.8f);
-            AssignMat(halo, haloMat);
+            GameObject halo = M39StylizedAssetBinder.CreateStylizedProp(
+                bossGo.transform, "Boss_OOMConstruct_Ring.fbx", "BossCrownHalo", new Vector3(0f, 3.65f, 0f), Quaternion.Euler(14f, 0f, 0f), Vector3.one * 1.10f, haloMat, PrimitiveType.Cylinder, new Vector3(2.8f, 0.06f, 2.8f));
+            halo.AddComponent<FloatingAccentMotion>().Configure(38f, 0.08f, 1.8f);
 
             GameObject orbitRing = new GameObject("OrbitRing");
             orbitRing.transform.SetParent(bossGo.transform, false);
-            orbitRing.transform.localPosition = new Vector3(0f, 2.05f, 0f);
+            orbitRing.transform.localPosition = new Vector3(0f, 2.10f, 0f);
+            M39StylizedAssetBinder.CreateStylizedProp(
+                orbitRing.transform, "Boss_OOMConstruct_Ring.fbx", "BossArmillaryInner", Vector3.zero, Quaternion.Euler(58f, 0f, 24f), Vector3.one * 1.25f, pipMat);
             for (int i = 0; i < 6; i++)
             {
                 float a = i * 60f * Mathf.Deg2Rad;
-                GameObject shard = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                shard.name = $"OrbitShard_{i}";
-                CombatVfxPrimitives.DestroyCollider(shard);
-                shard.transform.SetParent(orbitRing.transform, false);
-                shard.transform.localPosition = new Vector3(Mathf.Cos(a) * 2.35f, (i % 2 == 0 ? 0.25f : -0.25f), Mathf.Sin(a) * 2.35f);
-                shard.transform.localRotation = Quaternion.Euler(20f, i * 60f, 15f);
-                shard.transform.localScale = new Vector3(0.36f, 1.25f, 0.36f);
-                AssignMat(shard, i % 2 == 0 ? pipMat : haloMat);
+                M39StylizedAssetBinder.CreateStylizedProp(
+                    orbitRing.transform,
+                    "Boss_OOMConstruct_Shard.fbx",
+                    $"OrbitShard_{i}",
+                    new Vector3(Mathf.Cos(a) * 2.45f, (i % 2 == 0 ? 0.28f : -0.28f), Mathf.Sin(a) * 2.45f),
+                    Quaternion.Euler(18f, i * 60f, 14f),
+                    Vector3.one * 1.20f,
+                    i % 2 == 0 ? pipMat : haloMat,
+                    PrimitiveType.Cube,
+                    new Vector3(0.36f, 1.25f, 0.36f));
             }
 
             GameObject telegraphRing = GameObject.CreatePrimitive(PrimitiveType.Cylinder);

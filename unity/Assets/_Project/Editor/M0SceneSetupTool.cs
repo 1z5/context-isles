@@ -330,7 +330,9 @@ namespace ContextIsles.Editor
                 AssetDatabase.CreateAsset(asset, path);
             }
 
-            asset.ConfigureForEditor(id, displayName, heightMeters, placeholderColor, null);
+            bool isClaude = string.Equals(id, "claude", StringComparison.Ordinal);
+            GameObject fallbackFigurine = M39StylizedAssetBinder.EnsurePublicFallbackPrefab(isClaude);
+            asset.ConfigureForEditor(id, displayName, heightMeters, placeholderColor, fallbackFigurine);
             EditorUtility.SetDirty(asset);
             return asset;
         }

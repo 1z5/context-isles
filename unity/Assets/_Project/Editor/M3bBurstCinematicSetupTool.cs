@@ -51,7 +51,8 @@ namespace ContextIsles.Editor
 
             BurstCinematicDirector director = systemsRoot.GetComponent<BurstCinematicDirector>();
             if (director == null) director = systemsRoot.AddComponent<BurstCinematicDirector>();
-            director.ConfigureForEditor(playableDirector, deepSeekTl, claudeTl, brain, burstCam, orbitRig, timeScale);
+            StylizedVisualLibrarySO visLib = M39StylizedAssetBinder.EnsureVisualLibrary();
+            director.ConfigureForEditor(playableDirector, deepSeekTl, claudeTl, brain, burstCam, orbitRig, timeScale, visLib);
             return director;
         }
 

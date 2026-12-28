@@ -16,4 +16,4 @@ MonoBehaviour:
   _displayName: "Claude \u5927\u5C0F\u59D0"
   _targetHeightMeters: 1.65
   _placeholderColor: {r: 0.95, g: 0.5, b: 0.22, a: 1}
-  _placeholderPrefab: {fileID: 0}
+  _placeholderPrefab: {fileID: 2542237591864976249, guid: 5e0598b855c184963b115bd333ff3b5a, type: 3}

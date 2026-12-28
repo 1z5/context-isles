@@ -1,0 +1,193 @@
+using System;
+using ContextIsles.Runtime.Core;
+using UnityEditor;
+using UnityEngine;
+
+namespace ContextIsles.Editor
+{
+    /// <summary>
+    /// M3.9 Editor asset binder for our original MIT Blender stylized 3D meshes in Assets/AssetsFree/Models/M39/:
+    /// - Populates & persists <see cref="StylizedVisualLibrarySO"/> (serialized into scenes, zero Resources/ bloat)
+    /// - Builds clean URP-material public fallback anime figurine prefabs for DeepSeek & Claude
+    /// - Provides zero-collider / collider-safe stylized mesh instantiation helpers for scene builders.
+    /// </summary>
+    public static class M39StylizedAssetBinder
+    {
+        public const string ModelsDir = "Assets/AssetsFree/Models/M39";
+        public const string VisualLibraryAssetPath = "Assets/_Project/Data/M39StylizedVisualLibrary.asset";
+        public const string PublicPrefabsDir = "Assets/_Project/Prefabs/PublicFallbacks";
+        public const string DeepSeekFallbackPrefabPath = PublicPrefabsDir + "/PublicFallback_DeepSeek.prefab";
+        public const string ClaudeFallbackPrefabPath = PublicPrefabsDir + "/PublicFallback_Claude.prefab";
+
+        [MenuItem("ContextIsles/M3.9/Rebuild All Stylized Assets & Scenes")]
+        public static void RebuildAllM39AssetsAndScenes()
+        {
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            EnsureVisualLibrary();
+            M0SceneSetupTool.BuildM0AssetsAndScenes();
+            M1CombatSandboxSetupTool.BuildCombatSandboxScene();
+            M2MainIslandSetupTool.BuildMainIslandScene();
+            AssetDatabase.SaveAssets();
+            Debug.Log("[ContextIsles M3.9] Rebuilt stylized visual library, public fallback figurines, and all 4 scenes.");
+        }
+
+        public static Mesh LoadMesh(string fbxFileName)
+        {
+            string path = $"{ModelsDir}/{fbxFileName}";
+            UnityEngine.Object[] all = AssetDatabase.LoadAllAssetsAtPath(path);
+            if (all == null || all.Length == 0) return null;
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i] is Mesh m) return m;
+            }
+
+            return null;
+        }
+
+        public static GameObject CreateStylizedProp(
+            Transform parent,
+            string fbxFileName,
+            string goName,
+            Vector3 localPos,
+            Quaternion localRot,
+            Vector3 localScale,
+            Material mat,
+            PrimitiveType fallbackType = PrimitiveType.Cube,
+            Vector3? fallbackScale = null)
+        {
+            Mesh mesh = LoadMesh(fbxFileName);
+            if (mesh != null)
+            {
+                var go = new GameObject(goName);
+                go.transform.SetParent(parent, false);
+                go.transform.localPosition = localPos;
+                go.transform.localRotation = localRot;
+                go.transform.localScale = localScale;
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                MeshRenderer mr = go.AddComponent<MeshRenderer>();
+                if (mat != null) mr.sharedMaterial = mat;
+                return go;
+            }
+
+            GameObject fb = GameObject.CreatePrimitive(fallbackType);
+            fb.name = goName;
+            Collider col = fb.GetComponent<Collider>();
+            if (col != null) UnityEngine.Object.DestroyImmediate(col);
+            fb.transform.SetParent(parent, false);
+            fb.transform.localPosition = localPos;
+            fb.transform.localRotation = localRot;
+            fb.transform.localScale = fallbackScale ?? localScale;
+            Renderer r = fb.GetComponent<Renderer>();
+            if (r != null && mat != null) r.sharedMaterial = mat;
+            return fb;
+        }
+
+        public static StylizedVisualLibrarySO EnsureVisualLibrary()
+        {
+            EnsureFolder("Assets/_Project/Data");
+            StylizedVisualLibrarySO lib = AssetDatabase.LoadAssetAtPath<StylizedVisualLibrarySO>(VisualLibraryAssetPath);
+            if (lib == null)
+            {
+                lib = ScriptableObject.CreateInstance<StylizedVisualLibrarySO>();
+                AssetDatabase.CreateAsset(lib, VisualLibraryAssetPath);
+            }
+
+            lib.ConfigureForEditor(
+                abyssalWhaleMesh: LoadMesh("AbyssalWhale_Mesh.fbx"),
+                slashArcMesh: LoadMesh("SlashArc_Mesh.fbx"),
+                abyssalWhaleShader: Shader.Find("ContextIsles/AbyssalWhaleVfx"),
+                animeSlashShader: Shader.Find("ContextIsles/AnimeSlashVfx"),
+                slimeBodyMesh: LoadMesh("Enemy_Slime404.fbx"),
+                droneBodyMesh: LoadMesh("Enemy_DriftDrone.fbx"),
+                eliteBodyMesh: LoadMesh("Enemy_RuinElite.fbx"),
+                bossCoreMesh: LoadMesh("Boss_OOMConstruct_Core.fbx"),
+                bossRingMesh: LoadMesh("Boss_OOMConstruct_Ring.fbx"),
+                bossShardMesh: LoadMesh("Boss_OOMConstruct_Shard.fbx"));
+
+            EditorUtility.SetDirty(lib);
+            StylizedVisualLibrarySO.Active = lib;
+            return lib;
+        }
+
+        public static GameObject EnsurePublicFallbackPrefab(bool isClaude)
+        {
+            EnsureFolder("Assets/_Project/Prefabs");
+            EnsureFolder(PublicPrefabsDir);
+
+            string fbxPath = $"{ModelsDir}/{(isClaude ? "PublicFallback_Claude.fbx" : "PublicFallback_DeepSeek.fbx")}";
+            string prefabPath = isClaude ? ClaudeFallbackPrefabPath : DeepSeekFallbackPrefabPath;
+            GameObject fbxRoot = AssetDatabase.LoadAssetAtPath<GameObject>(fbxPath);
+            if (fbxRoot == null) return null;
+
+            Material skinMat = EnsureUrpLitMat("M39_Fig_Skin", new Color(0.99f, 0.89f, 0.83f, 1f));
+            Material eyeMat = EnsureUrpLitMat("M39_Fig_Eye", new Color(0.14f, 0.13f, 0.20f, 1f));
+            Material hairMat = EnsureUrpLitMat(
+                isClaude ? "M39_Fig_ClaudeHair" : "M39_Fig_DeepSeekHair",
+                isClaude ? new Color(0.95f, 0.56f, 0.26f, 1f) : new Color(0.18f, 0.54f, 0.98f, 1f));
+            Material dressMat = EnsureUrpLitMat(
+                isClaude ? "M39_Fig_ClaudeDress" : "M39_Fig_DeepSeekDress",
+                isClaude ? new Color(0.98f, 0.94f, 0.86f, 1f) : new Color(0.15f, 0.24f, 0.56f, 1f));
+            Material accentMat = EnsureUrpLitMat(
+                isClaude ? "M39_Fig_ClaudeAccent" : "M39_Fig_DeepSeekAccent",
+                isClaude ? new Color(0.92f, 0.68f, 0.22f, 1f) : new Color(0.36f, 0.84f, 1.00f, 1f));
+
+            GameObject temp = (GameObject)PrefabUtility.InstantiatePrefab(fbxRoot);
+            try
+            {
+                temp.name = isClaude ? "PublicFallback_Claude" : "PublicFallback_DeepSeek";
+                MeshRenderer[] renderers = temp.GetComponentsInChildren<MeshRenderer>(true);
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    string n = renderers[i].gameObject.name;
+                    if (n.IndexOf("Hair", StringComparison.OrdinalIgnoreCase) >= 0) renderers[i].sharedMaterial = hairMat;
+                    else if (n.IndexOf("Dress", StringComparison.OrdinalIgnoreCase) >= 0) renderers[i].sharedMaterial = dressMat;
+                    else if (n.IndexOf("Accent", StringComparison.OrdinalIgnoreCase) >= 0) renderers[i].sharedMaterial = accentMat;
+                    else if (n.IndexOf("Eye", StringComparison.OrdinalIgnoreCase) >= 0) renderers[i].sharedMaterial = eyeMat;
+                    else renderers[i].sharedMaterial = skinMat;
+                }
+
+                // Remove any imported colliders so CharacterController remains the sole capsule.
+                Collider[] cols = temp.GetComponentsInChildren<Collider>(true);
+                for (int i = 0; i < cols.Length; i++) UnityEngine.Object.DestroyImmediate(cols[i]);
+
+                GameObject saved = PrefabUtility.SaveAsPrefabAsset(temp, prefabPath);
+                return saved;
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(temp);
+            }
+        }
+
+        private static Material EnsureUrpLitMat(string name, Color color)
+        {
+            string path = $"{M0SceneSetupTool.MaterialsDir}/{name}.mat";
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            if (mat == null)
+            {
+                mat = new Material(shader);
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            else
+            {
+                mat.shader = shader;
+            }
+
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
+            else mat.color = color;
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.25f);
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        private static void EnsureFolder(string assetPath)
+        {
+            if (AssetDatabase.IsValidFolder(assetPath)) return;
+            string parent = System.IO.Path.GetDirectoryName(assetPath).Replace('\\', '/');
+            string leaf = System.IO.Path.GetFileName(assetPath);
+            if (!AssetDatabase.IsValidFolder(parent)) EnsureFolder(parent);
+            AssetDatabase.CreateFolder(parent, leaf);
+        }
+    }
+}

@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f649163089a1f45439b0a0a1068dea7c, type: 3}
+  m_Name: M39StylizedVisualLibrary
+  m_EditorClassIdentifier: ContextIsles.Runtime::ContextIsles.Runtime.Core.StylizedVisualLibrarySO
+  _abyssalWhaleMesh: {fileID: 1716786188291071855, guid: 04f62d5f469d845f6945dba9f5275bae, type: 3}
+  _slashArcMesh: {fileID: 7899974213322707402, guid: d4350924fc3154955963b013171ec2d6, type: 3}
+  _abyssalWhaleShader: {fileID: 4800000, guid: bbd61ee0eb0cc4246a21c748e590cb57, type: 3}
+  _animeSlashShader: {fileID: 4800000, guid: ffeaaff44cb5f41458183260a964f85e, type: 3}
+  _slimeBodyMesh: {fileID: 500044111782335131, guid: c95d853d751e64e55a2d29c20b4997a7, type: 3}
+  _droneBodyMesh: {fileID: -967800397406991582, guid: eb0bd7149bcf2429ba82359606117865, type: 3}
+  _eliteBodyMesh: {fileID: 1761898642391467668, guid: fa9ffc0e6cd1e4d7ba030c3315007bc9, type: 3}
+  _bossCoreMesh: {fileID: 5399627652035288498, guid: 91a87ed4499c249f1a996cdbcef5e9ca, type: 3}
+  _bossRingMesh: {fileID: -5323140299551927925, guid: 2075d2ee70f2b4d649e786fd5bee4a5c, type: 3}
+  _bossShardMesh: {fileID: -390478066995300271, guid: d156a2561d84d4864a1e91e0c5a48695, type: 3}

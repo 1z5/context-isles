@@ -29,6 +29,7 @@ namespace ContextIsles.Runtime.Combat
         [SerializeField] private SimpleOrbitCameraRig _cameraRig;
         [SerializeField] private BossHallucinationController _boss;
         [SerializeField] private BurstCinematicDirector _burstCinematic;
+        [SerializeField] private StylizedVisualLibrarySO _visualLibrary;
         [SerializeField] private bool _sandboxAutoResetOnStart = true;
 
         [Header("Player Combat Tuning")]
@@ -110,7 +111,8 @@ namespace ContextIsles.Runtime.Combat
             SimpleOrbitCameraRig cameraRig,
             BossHallucinationController boss,
             bool sandboxAutoResetOnStart = true,
-            BurstCinematicDirector burstCinematic = null)
+            BurstCinematicDirector burstCinematic = null,
+            StylizedVisualLibrarySO visualLibrary = null)
         {
             _eventBus = eventBus;
             _timeScaleManager = timeScaleManager;
@@ -122,6 +124,7 @@ namespace ContextIsles.Runtime.Combat
             _boss = boss;
             _sandboxAutoResetOnStart = sandboxAutoResetOnStart;
             _burstCinematic = burstCinematic;
+            if (visualLibrary != null) _visualLibrary = visualLibrary;
         }
 #endif
 
@@ -163,6 +166,7 @@ namespace ContextIsles.Runtime.Combat
 
         private void Awake()
         {
+            if (_visualLibrary != null) StylizedVisualLibrarySO.Active = _visualLibrary;
             _input = new CombatInputSampler(_inputBuffer);
             _hazards = new PlayerHazardResolver(_playerMaxHp, _mover, _tokenPool, _timeScaleManager, _eventBus, _cameraRig);
             _hazards.PerfectDodged += HandlePerfectDodged;

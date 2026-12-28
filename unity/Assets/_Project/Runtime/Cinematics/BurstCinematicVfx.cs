@@ -1,14 +1,15 @@
 using System.Collections.Generic;
 using ContextIsles.Runtime.Combat;
+using ContextIsles.Runtime.Core;
 using UnityEngine;
 
 namespace ContextIsles.Runtime.Cinematics
 {
     /// <summary>
-    /// Procedural anime Ultimate Q VFX (zero external asset dependencies, URP 17 HDR Bloom friendly):
-    /// - DeepSeek Q: Colossal glowing sapphire Abyssal Whale silhouette breaching skyward and crashing onto the target.
-    /// - Claude Q: Radiant golden-orange Refactor Grid ring + 5 staggered giant crisscrossing HDR slash planes.
-    /// Runs on unscaled time so ultimates animate gracefully even during dramatic slow-mo.
+    /// M3.9 Stylized anime Ultimate Q VFX (MIT sculpted meshes + URP 17 HDR shaders + ParticleSystems):
+    /// - DeepSeek Q: Sculpted bioluminescent Abyssal Whale mesh with constellation-vein shader & stardust particle trail.
+    /// - Claude Q: Sculpted razor-tapered crescent SlashArc meshes with additive HDR slash shader & golden diamond sparks.
+    /// Gracefully falls back to primitives when StylizedVisualLibrarySO is absent in unit-only scenes.
     /// </summary>
     public static class BurstCinematicVfx
     {
@@ -28,7 +29,19 @@ namespace ContextIsles.Runtime.Cinematics
             return root;
         }
 
-        internal static GameObject CreatePart(Transform parent, PrimitiveType type, string name, Vector3 pos, Vector3 scale, Material mat)
+        private static GameObject CreateMeshPart(Transform parent, Mesh mesh, string name, Vector3 pos, Vector3 scale, Material mat)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = pos;
+            go.transform.localScale = scale;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            MeshRenderer mr = go.AddComponent<MeshRenderer>();
+            if (mat != null) mr.sharedMaterial = mat;
+            return go;
+        }
+
+        private static GameObject CreatePrimitivePart(Transform parent, PrimitiveType type, string name, Vector3 pos, Vector3 scale, Material mat)
         {
             GameObject go = GameObject.CreatePrimitive(type);
             go.name = name;
@@ -41,6 +54,37 @@ namespace ContextIsles.Runtime.Cinematics
             return go;
         }
 
+        private static ParticleSystem AttachSparkleParticles(Transform parent, Color colorA, Color colorB, float radius, float rate, float speed, Material sharedMat)
+        {
+            var go = new GameObject("UltSparkleParticles");
+            go.transform.SetParent(parent, false);
+            ParticleSystem ps = go.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.useUnscaledTime = true;
+            main.loop = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.32f, 0.68f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(speed * 0.4f, speed);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.24f);
+            main.maxParticles = 96;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startColor = new ParticleSystem.MinMaxGradient(colorA, colorB);
+
+            var emission = ps.emission;
+            emission.rateOverTime = rate;
+
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Sphere;
+            shape.radius = radius;
+
+            var sizeOverLife = ps.sizeOverLifetime;
+            sizeOverLife.enabled = true;
+            sizeOverLife.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 1f, 1f, 0f));
+
+            ParticleSystemRenderer psr = go.GetComponent<ParticleSystemRenderer>();
+            if (sharedMat != null) psr.sharedMaterial = sharedMat;
+            return ps;
+        }
+
         private sealed class AbyssalWhaleUltRunner : MonoBehaviour
         {
             private Transform _whalePivot;
@@ -51,6 +95,7 @@ namespace ContextIsles.Runtime.Cinematics
             private float _duration;
             private bool _crashRingSpawned;
             private readonly List<Material> _mats = new List<Material>(4);
+            private Texture2D _particleTex;
 
             public void Initialize(Vector3 casterPos, Vector3 targetPos, float duration)
             {
@@ -60,36 +105,42 @@ namespace ContextIsles.Runtime.Cinematics
                 Vector3 forward = dir.sqrMagnitude > 0.05f ? dir.normalized : Vector3.forward;
                 Vector3 right = Vector3.Cross(Vector3.up, forward).normalized;
 
-                // Broadside breach arc rising through the open aurora sky to DeepSeek's left-rear so the
-                // side-front 3/4 camera showcases BOTH her face and the full glowing whale silhouette cleanly.
-                _startPos = casterPos - right * 4.4f - forward * 1.4f + Vector3.up * 1.4f;
-                _apexPos = casterPos - right * 2.8f + forward * 1.2f + Vector3.up * 4.8f;
-                _crashPos = targetPos + Vector3.up * 0.5f;
+                // Graceful broadside arc keeping the ENTIRE sculpted whale (snout to crescent tail fluke)
+                // cleanly inside the upper-right/center aurora sky behind DeepSeek's hero portrait.
+                _startPos = casterPos - right * 4.4f - forward * 1.9f + Vector3.up * 1.55f;
+                _apexPos = casterPos - right * 2.15f - forward * 1.15f + Vector3.up * 3.05f;
+                _crashPos = targetPos + Vector3.up * 0.6f;
 
-                Material bodyMat = CreateHdrMat(new Color(0.14f, 0.72f, 1.55f, 0.82f), transparent: true);
-                Material crestMat = CreateHdrMat(new Color(0.55f, 1.75f, 2.35f, 0.95f), transparent: true);
-                _mats.Add(bodyMat);
-                _mats.Add(crestMat);
+                StylizedVisualLibrarySO lib = StylizedVisualLibrarySO.Active;
+                Mesh whaleMesh = lib != null ? lib.AbyssalWhaleMesh : null;
+                Material whaleMat = CreateWhaleMat(lib);
+                Material sparkleMat = CreateSoftGlowParticleMat(new Color(0.65f, 0.96f, 1.0f, 0.95f), out _particleTex);
+                _mats.Add(whaleMat);
+                _mats.Add(sparkleMat);
 
                 var pivot = new GameObject("WhaleBody");
                 pivot.transform.SetParent(transform, false);
                 _whalePivot = pivot.transform;
                 _whalePivot.position = _startPos;
 
-                // Sculpted glowing Abyssal Whale silhouette (~6m span).
-                CreatePart(_whalePivot, PrimitiveType.Sphere, "Head", new Vector3(0f, 0f, 1.4f), new Vector3(1.8f, 1.4f, 2.8f), bodyMat);
-                CreatePart(_whalePivot, PrimitiveType.Sphere, "Torso", new Vector3(0f, -0.05f, -0.4f), new Vector3(1.45f, 1.15f, 2.6f), bodyMat);
-                CreatePart(_whalePivot, PrimitiveType.Cube, "CrestLine", new Vector3(0f, 0.62f, 0.8f), new Vector3(0.28f, 0.16f, 3.2f), crestMat);
-                CreatePart(_whalePivot, PrimitiveType.Cube, "PectoralFinL", new Vector3(-1.35f, -0.25f, 0.6f), new Vector3(1.8f, 0.14f, 0.85f), crestMat)
-                    .transform.localRotation = Quaternion.Euler(0f, 24f, -18f);
-                CreatePart(_whalePivot, PrimitiveType.Cube, "PectoralFinR", new Vector3(1.35f, -0.25f, 0.6f), new Vector3(1.8f, 0.14f, 0.85f), crestMat)
-                    .transform.localRotation = Quaternion.Euler(0f, -24f, 18f);
-                CreatePart(_whalePivot, PrimitiveType.Cube, "TailStalk", new Vector3(0f, 0.12f, -2.1f), new Vector3(0.55f, 0.45f, 1.6f), bodyMat)
-                    .transform.localRotation = Quaternion.Euler(14f, 0f, 0f);
-                CreatePart(_whalePivot, PrimitiveType.Cube, "FlukeL", new Vector3(-0.75f, 0.35f, -3.0f), new Vector3(1.55f, 0.14f, 0.85f), crestMat)
-                    .transform.localRotation = Quaternion.Euler(12f, -26f, 10f);
-                CreatePart(_whalePivot, PrimitiveType.Cube, "FlukeR", new Vector3(0.75f, 0.35f, -3.0f), new Vector3(1.55f, 0.14f, 0.85f), crestMat)
-                    .transform.localRotation = Quaternion.Euler(12f, 26f, -10f);
+                if (whaleMesh != null)
+                {
+                    GameObject body = CreateMeshPart(_whalePivot, whaleMesh, "SculptedAbyssalWhale", Vector3.zero, Vector3.one * 0.56f, whaleMat);
+                    body.transform.localRotation = Quaternion.Euler(0f, 0f, -8f);
+                }
+                else
+                {
+                    CreatePrimitivePart(_whalePivot, PrimitiveType.Sphere, "WhaleFallback", Vector3.zero, new Vector3(1.6f, 1.2f, 4.4f), whaleMat);
+                }
+
+                AttachSparkleParticles(
+                    _whalePivot,
+                    new Color(0.32f, 0.88f, 1.0f, 0.95f),
+                    new Color(0.85f, 0.98f, 1.0f, 0.95f),
+                    radius: 1.25f,
+                    rate: 72f,
+                    speed: 2.2f,
+                    sharedMat: sparkleMat);
 
                 CombatVfxPrimitives.SpawnExpandingRing(casterPos + Vector3.up * 0.25f, new Color(0.22f, 0.84f, 1.0f, 1f), 0.6f, 6.5f, 0.42f);
             }
@@ -99,7 +150,6 @@ namespace ContextIsles.Runtime.Cinematics
                 _elapsed += Time.unscaledDeltaTime;
                 float u = Mathf.Clamp01(_elapsed / _duration);
 
-                // Quadratic Bezier breach arc: rises behind DeepSeek then dives smoothly onto target!
                 float inv = 1f - u;
                 Vector3 pos = inv * inv * _startPos + 2f * inv * u * _apexPos + u * u * _crashPos;
                 Vector3 tangent = 2f * inv * (_apexPos - _startPos) + 2f * u * (_crashPos - _apexPos);
@@ -111,7 +161,7 @@ namespace ContextIsles.Runtime.Cinematics
                         _whalePivot.rotation = Quaternion.LookRotation(tangent.normalized, Vector3.up);
                     }
 
-                    float scalePulse = Mathf.Sin(u * Mathf.PI) * 0.45f + 0.72f;
+                    float scalePulse = Mathf.Sin(u * Mathf.PI) * 0.30f + 0.82f;
                     _whalePivot.localScale = Vector3.one * scalePulse;
                 }
 
@@ -119,7 +169,7 @@ namespace ContextIsles.Runtime.Cinematics
                 {
                     _crashRingSpawned = true;
                     CombatVfxPrimitives.SpawnExpandingRing(_crashPos, new Color(0.24f, 0.88f, 1.0f, 1f), 1.0f, 13.5f, 0.42f);
-                    CombatVfxPrimitives.SpawnExpandingRing(_crashPos + Vector3.up * 0.3f, new Color(0.65f, 0.96f, 1.0f, 1f), 0.8f, 9.5f, 0.35f);
+                    CombatVfxPrimitives.SpawnExpandingRing(_crashPos + Vector3.up * 0.3f, new Color(0.65f, 0.96f, 1f, 1f), 0.8f, 9.5f, 0.35f);
                 }
 
                 if (_elapsed >= _duration) Destroy(gameObject);
@@ -128,6 +178,7 @@ namespace ContextIsles.Runtime.Cinematics
             private void OnDestroy()
             {
                 for (int i = 0; i < _mats.Count; i++) if (_mats[i] != null) Destroy(_mats[i]);
+                if (_particleTex != null) Destroy(_particleTex);
             }
         }
 
@@ -139,17 +190,20 @@ namespace ContextIsles.Runtime.Cinematics
             private float _duration;
             private int _slashesSpawned;
             private Transform _gridHalo;
-            private Material _slashRibbonMat;
-            private readonly List<Material> _mats = new List<Material>(3);
+            private Mesh _slashMesh;
+            private Material _slashMat;
+            private Texture2D _particleTex;
+            private readonly List<Transform> _spawnedArcs = new List<Transform>(6);
+            private readonly List<Material> _mats = new List<Material>(4);
 
-            private static readonly float[] SlashTimes = { 0.06f, 0.16f, 0.28f, 0.44f, 0.62f };
+            private static readonly float[] SlashTimes = { 0.04f, 0.14f, 0.25f, 0.40f, 0.56f };
             private static readonly Vector3[] SlashEulers =
             {
-                new Vector3(18f, 12f, -34f),
-                new Vector3(-16f, 48f, 36f),
-                new Vector3(26f, -36f, -24f),
-                new Vector3(-22f, 92f, 22f),
-                new Vector3(2f, 0f, 0f)
+                new Vector3(16f, -22f, -32f),
+                new Vector3(-18f, 34f, 36f),
+                new Vector3(24f, -48f, -18f),
+                new Vector3(-12f, 58f, 26f),
+                new Vector3(6f, 8f, -6f)
             };
 
             public void Initialize(Vector3 casterPos, Vector3 targetPos, float duration)
@@ -159,39 +213,66 @@ namespace ContextIsles.Runtime.Cinematics
                 dir.y = 0f;
                 Vector3 fwd = dir.sqrMagnitude > 0.05f ? dir.normalized : Vector3.forward;
                 Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
-                // Anchor slashes cleanly in the open backdrop behind Claude's left shoulder so the right-front
-                // 3/4 camera frames her face cleanly against radiant crisscrossing golden blades without clipping her!
-                _center = casterPos - right * 2.6f - fwd * 0.8f + Vector3.up * 1.75f;
+
+                // Backdrop anchor behind Claude's left shoulder for dramatic crisscrossing crescent arcs.
+                _center = casterPos - right * 2.2f - fwd * 0.9f + Vector3.up * 1.65f;
                 _baseRot = Quaternion.LookRotation(fwd, Vector3.up);
 
-                Material haloMat = CreateHdrMat(new Color(1.95f, 1.25f, 0.24f, 0.68f), transparent: true);
-                _slashRibbonMat = CreateHdrMat(new Color(2.20f, 1.32f, 0.28f, 0.78f), transparent: true);
+                StylizedVisualLibrarySO lib = StylizedVisualLibrarySO.Active;
+                _slashMesh = lib != null ? lib.SlashArcMesh : null;
+                Material haloMat = CreateHdrHoloMat(new Color(1.95f, 1.25f, 0.24f, 0.62f));
+                _slashMat = CreateSlashMat(lib, new Color(2.85f, 2.38f, 1.15f, 1f), new Color(2.15f, 0.90f, 0.16f, 0.92f));
+                Material sparkMat = CreateSoftGlowParticleMat(new Color(1.0f, 0.88f, 0.42f, 0.98f), out _particleTex);
                 _mats.Add(haloMat);
-                _mats.Add(_slashRibbonMat);
+                _mats.Add(_slashMat);
+                _mats.Add(sparkMat);
 
-                GameObject halo = CreatePart(transform, PrimitiveType.Cylinder, "RefactorGridRing", targetPos + Vector3.up * 0.25f, new Vector3(7.6f, 0.04f, 7.6f), haloMat);
+                Mesh ringMesh = lib != null ? lib.BossRingMesh : null;
+                GameObject halo = ringMesh != null
+                    ? CreateMeshPart(transform, ringMesh, "RefactorGridRing", targetPos + Vector3.up * 0.30f, new Vector3(2.8f, 0.8f, 2.8f), haloMat)
+                    : CreatePrimitivePart(transform, PrimitiveType.Cylinder, "RefactorGridRing", targetPos + Vector3.up * 0.25f, new Vector3(7.6f, 0.04f, 7.6f), haloMat);
                 _gridHalo = halo.transform;
+
+                var sparkAnchor = new GameObject("SlashSparkAnchor");
+                sparkAnchor.transform.SetParent(transform, false);
+                sparkAnchor.transform.position = _center;
+                AttachSparkleParticles(
+                    sparkAnchor.transform,
+                    new Color(1.0f, 0.92f, 0.45f, 1f),
+                    new Color(1.0f, 0.56f, 0.14f, 0.95f),
+                    radius: 2.0f,
+                    rate: 88f,
+                    speed: 3.6f,
+                    sharedMat: sparkMat);
+
                 CombatVfxPrimitives.SpawnExpandingRing(casterPos + Vector3.up * 0.35f, new Color(1.0f, 0.72f, 0.20f, 1f), 0.7f, 6.5f, 0.38f);
             }
 
             private void Update()
             {
-                _elapsed += Time.unscaledDeltaTime;
-                if (_gridHalo != null) _gridHalo.Rotate(0f, 140f * Time.unscaledDeltaTime, 0f, Space.Self);
+                float dt = Time.unscaledDeltaTime;
+                _elapsed += dt;
+                if (_gridHalo != null) _gridHalo.Rotate(0f, 140f * dt, 0f, Space.Self);
+
+                for (int i = 0; i < _spawnedArcs.Count; i++)
+                {
+                    if (_spawnedArcs[i] != null)
+                    {
+                        _spawnedArcs[i].Rotate(0f, (i % 2 == 0 ? 115f : -115f) * dt, 0f, Space.Self);
+                    }
+                }
 
                 while (_slashesSpawned < SlashTimes.Length && _elapsed >= SlashTimes[_slashesSpawned] * _duration)
                 {
                     int idx = _slashesSpawned++;
                     Quaternion rot = _baseRot * Quaternion.Euler(SlashEulers[idx]);
-                    float width = idx == SlashTimes.Length - 1 ? 8.6f : 5.8f;
-                    GameObject blade = CreatePart(
-                        transform,
-                        PrimitiveType.Cube,
-                        $"RefactorSlashRibbon_{idx}",
-                        _center + Vector3.up * ((idx - 2) * 0.36f),
-                        new Vector3(width, 0.06f, 0.34f),
-                        _slashRibbonMat);
+                    float scale = idx == SlashTimes.Length - 1 ? 1.48f : 1.08f + (idx % 2) * 0.16f;
+                    Vector3 pos = _center + Vector3.up * ((idx - 2) * 0.28f);
+                    GameObject blade = _slashMesh != null
+                        ? CreateMeshPart(transform, _slashMesh, $"RefactorSlashArc_{idx}", pos, Vector3.one * scale, _slashMat)
+                        : CreatePrimitivePart(transform, PrimitiveType.Cube, $"RefactorSlashArc_{idx}", pos, new Vector3(5.8f, 0.06f, 0.34f), _slashMat);
                     blade.transform.rotation = rot;
+                    _spawnedArcs.Add(blade.transform);
 
                     if (idx == SlashTimes.Length - 1)
                     {
@@ -205,13 +286,73 @@ namespace ContextIsles.Runtime.Cinematics
             private void OnDestroy()
             {
                 for (int i = 0; i < _mats.Count; i++) if (_mats[i] != null) Destroy(_mats[i]);
+                if (_particleTex != null) Destroy(_particleTex);
             }
         }
 
-        private static Material CreateHdrMat(Color color, bool transparent)
+        private static Material CreateSoftGlowParticleMat(Color tint, out Texture2D tex)
+        {
+            const int size = 32;
+            tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float u = (x + 0.5f) / size * 2f - 1f;
+                    float v = (y + 0.5f) / size * 2f - 1f;
+                    float d = Mathf.Sqrt(u * u + v * v);
+                    float a = Mathf.Pow(Mathf.Clamp01(1f - d), 2.1f);
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                }
+            }
+
+            tex.Apply();
+            Shader s = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Universal Render Pipeline/Unlit");
+            Material m = CombatVfxPrimitives.CreateUrpTransparentMaterial(tint);
+            if (s != null) m.shader = s;
+            if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
+            else m.mainTexture = tex;
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", tint);
+            return m;
+        }
+
+        private static Material CreateWhaleMat(StylizedVisualLibrarySO lib)
+        {
+            Shader s = (lib != null ? lib.AbyssalWhaleShader : null) ?? Shader.Find("ContextIsles/AbyssalWhaleVfx");
+            if (s != null)
+            {
+                var m = new Material(s);
+                m.SetColor("_BodyColor", new Color(0.10f, 0.46f, 1.18f, 0.88f));
+                m.SetColor("_RimColor", new Color(0.55f, 1.92f, 2.65f, 1.0f));
+                m.SetColor("_VeinColor", new Color(0.82f, 2.25f, 2.80f, 1.0f));
+                m.SetFloat("_FlowSpeed", 2.8f);
+                return m;
+            }
+
+            return CreateHdrHoloMat(new Color(0.18f, 0.82f, 1.65f, 0.86f));
+        }
+
+        internal static Material CreateSlashMat(StylizedVisualLibrarySO lib, Color coreColor, Color trailColor)
+        {
+            Shader s = (lib != null ? lib.AnimeSlashShader : null) ?? Shader.Find("ContextIsles/AnimeSlashVfx");
+            if (s != null)
+            {
+                var m = new Material(s);
+                m.SetColor("_CoreColor", coreColor);
+                m.SetColor("_TrailColor", trailColor);
+                m.SetFloat("_SweepSpeed", 6.2f);
+                m.SetFloat("_AlphaScale", 1.15f);
+                return m;
+            }
+
+            return CreateHdrHoloMat(trailColor);
+        }
+
+        private static Material CreateHdrHoloMat(Color color)
         {
             Shader holo = Shader.Find("ContextIsles/HologramRunes");
-            if (holo != null && transparent)
+            if (holo != null)
             {
                 Material m = new Material(holo);
                 m.SetColor("_BaseColor", color);
@@ -221,7 +362,7 @@ namespace ContextIsles.Runtime.Cinematics
                 return m;
             }
 
-            return transparent ? CombatVfxPrimitives.CreateUrpTransparentMaterial(color) : CombatVfxPrimitives.CreateUrpColorMaterial(color);
+            return CombatVfxPrimitives.CreateUrpTransparentMaterial(color);
         }
     }
 }

@@ -16,4 +16,4 @@ MonoBehaviour:
   _displayName: "DeepSeek \u84DD\u9CB8\u5A18"
   _targetHeightMeters: 1.56
   _placeholderColor: {r: 0.2, g: 0.56, b: 0.96, a: 1}
-  _placeholderPrefab: {fileID: 0}
+  _placeholderPrefab: {fileID: 5458246020141547472, guid: 892d56457f90e4423b9f664ff084b0fc, type: 3}

@@ -222,15 +222,15 @@ namespace ContextIsles.Editor
             root.transform.SetParent(parent, false);
             root.transform.position = groundPos;
 
-            CreateSolid(root.transform, PrimitiveType.Cylinder, "HearthBase", new Vector3(0f, 0.22f, 0f), new Vector3(2.3f, 0.22f, 2.3f), pal.TrimStone);
-            CreateNoCollider(root.transform, PrimitiveType.Cylinder, "HearthInner", new Vector3(0f, 0.45f, 0f), new Vector3(1.5f, 0.14f, 1.5f), pal.SummitAltar);
+            GameObject baseCol = CreateSolid(root.transform, PrimitiveType.Cylinder, "HearthCollider", new Vector3(0f, 0.22f, 0f), new Vector3(2.3f, 0.22f, 2.3f), pal.TrimStone);
+            Renderer baseR = baseCol.GetComponent<Renderer>();
+            if (baseR != null) baseR.enabled = false;
+            M39StylizedAssetBinder.CreateStylizedProp(root.transform, "StylizedHearth_Base.fbx", "HearthBase", Vector3.zero, Quaternion.identity, Vector3.one, pal.TrimStone, PrimitiveType.Cylinder, new Vector3(2.3f, 0.22f, 2.3f));
 
-            GameObject crystal = CreateNoCollider(root.transform, PrimitiveType.Cube, "CoreCrystal", new Vector3(0f, 1.38f, 0f), new Vector3(0.55f, 0.85f, 0.55f), pal.HoloGold);
-            crystal.transform.localRotation = Quaternion.Euler(35f, 45f, 20f);
+            GameObject crystal = M39StylizedAssetBinder.CreateStylizedProp(root.transform, "StylizedHearth_Core.fbx", "CoreCrystal", new Vector3(0f, 1.38f, 0f), Quaternion.identity, Vector3.one * 1.15f, pal.HoloGold, PrimitiveType.Cube, new Vector3(0.55f, 0.85f, 0.55f));
             crystal.AddComponent<FloatingAccentMotion>().Configure(48f, 0.14f, 2.0f);
 
-            GameObject ring = CreateNoCollider(root.transform, PrimitiveType.Cylinder, "HoloHalo", new Vector3(0f, 1.35f, 0f), new Vector3(1.65f, 0.04f, 1.65f), pal.HoloCyan);
-            ring.transform.localRotation = Quaternion.Euler(14f, 0f, 0f);
+            GameObject ring = M39StylizedAssetBinder.CreateStylizedProp(root.transform, "Boss_OOMConstruct_Ring.fbx", "HoloHalo", new Vector3(0f, 1.32f, 0f), Quaternion.Euler(14f, 0f, 0f), Vector3.one * 0.62f, pal.HoloCyan, PrimitiveType.Cylinder, new Vector3(1.65f, 0.04f, 1.65f));
             ring.AddComponent<FloatingAccentMotion>().Configure(-36f, 0.08f, 1.6f);
 
             GameObject lightGo = new GameObject("CampfireWarmLight");
@@ -249,13 +249,15 @@ namespace ContextIsles.Editor
             root.transform.SetParent(parent, false);
             root.transform.position = groundPos;
 
-            CreateSolid(root.transform, PrimitiveType.Cylinder, "Pedestal", new Vector3(0f, 0.25f, 0f), new Vector3(1.8f, 0.25f, 1.8f), stoneMat);
-            GameObject spire = CreateNoCollider(root.transform, PrimitiveType.Cube, "CrystalSpire", new Vector3(0f, 1.75f, 0f), new Vector3(0.68f, 2.1f, 0.68f), coreMat);
-            spire.transform.localRotation = Quaternion.Euler(0f, 45f, 0f);
+            GameObject pedCol = CreateSolid(root.transform, PrimitiveType.Cylinder, "PedestalCollider", new Vector3(0f, 0.25f, 0f), new Vector3(1.8f, 0.25f, 1.8f), stoneMat);
+            Renderer pedR = pedCol.GetComponent<Renderer>();
+            if (pedR != null) pedR.enabled = false;
+            M39StylizedAssetBinder.CreateStylizedProp(root.transform, "StylizedObelisk_Stone.fbx", "Pedestal", Vector3.zero, Quaternion.identity, Vector3.one, stoneMat, PrimitiveType.Cylinder, new Vector3(1.8f, 0.25f, 1.8f));
+
+            GameObject spire = M39StylizedAssetBinder.CreateStylizedProp(root.transform, "StylizedObelisk_Crystal.fbx", "CrystalSpire", new Vector3(0f, 0.15f, 0f), Quaternion.identity, Vector3.one * 1.15f, coreMat, PrimitiveType.Cube, new Vector3(0.68f, 2.1f, 0.68f));
             spire.AddComponent<FloatingAccentMotion>().Configure(26f, 0.18f, 1.8f);
 
-            GameObject halo = CreateNoCollider(root.transform, PrimitiveType.Cylinder, "OrbitRing", new Vector3(0f, 1.65f, 0f), new Vector3(1.8f, 0.05f, 1.8f), coreMat);
-            halo.transform.localRotation = Quaternion.Euler(18f, 0f, -12f);
+            GameObject halo = M39StylizedAssetBinder.CreateStylizedProp(root.transform, "Boss_OOMConstruct_Ring.fbx", "OrbitRing", new Vector3(0f, 1.75f, 0f), Quaternion.Euler(18f, 0f, -12f), Vector3.one * 0.68f, coreMat, PrimitiveType.Cylinder, new Vector3(1.8f, 0.05f, 1.8f));
             halo.AddComponent<FloatingAccentMotion>().Configure(-52f, 0.06f, 2.2f);
             return root;
         }
@@ -264,9 +266,12 @@ namespace ContextIsles.Editor
         {
             GameObject colliderHost = CreateSolid(parent, PrimitiveType.Cube, name, pos, new Vector3(2.4f, 3.6f, 2.4f), pal.TrimStone);
             colliderHost.AddComponent<CombatCover>();
-            CreateNoCollider(colliderHost.transform, PrimitiveType.Cube, "BasePlinth", new Vector3(0f, -0.44f, 0f), new Vector3(1.18f, 0.14f, 1.18f), pal.SummitAltar);
-            CreateNoCollider(colliderHost.transform, PrimitiveType.Cube, "TopCapital", new Vector3(0f, 0.45f, 0f), new Vector3(1.18f, 0.12f, 1.18f), pal.SummitAltar);
-            CreateNoCollider(colliderHost.transform, PrimitiveType.Cube, "RuneBand", new Vector3(0f, 0.22f, 0f), new Vector3(1.06f, 0.08f, 1.06f), pal.HoloCyan);
+            Renderer boxR = colliderHost.GetComponent<Renderer>();
+            if (boxR != null) boxR.enabled = false;
+
+            Vector3 invScale = new Vector3(1f / 2.4f, 1f / 3.6f, 1f / 2.4f);
+            M39StylizedAssetBinder.CreateStylizedProp(colliderHost.transform, "StylizedCoverPillar.fbx", "FlutedColumnMesh", Vector3.zero, Quaternion.identity, invScale, pal.TrimStone, PrimitiveType.Cube, Vector3.one);
+            M39StylizedAssetBinder.CreateStylizedProp(colliderHost.transform, "Boss_OOMConstruct_Ring.fbx", "RuneCollar", new Vector3(0f, 0.22f, 0f), Quaternion.identity, Vector3.Scale(invScale, new Vector3(0.82f, 0.85f, 0.82f)), pal.HoloCyan, PrimitiveType.Cube, new Vector3(1.06f, 0.08f, 1.06f));
             return colliderHost;
         }
 
@@ -316,12 +321,10 @@ namespace ContextIsles.Editor
             var root = new GameObject(name);
             root.transform.SetParent(parent, false);
             root.transform.position = groundPos;
-            CreateNoCollider(root.transform, PrimitiveType.Cube, "StoneBorder", new Vector3(0f, 0.22f, 0f), new Vector3(3.2f, 0.44f, 1.8f), pal.TrimStone);
-            CreateNoCollider(root.transform, PrimitiveType.Cube, "GrassBed", new Vector3(0f, 0.42f, 0f), new Vector3(2.75f, 0.14f, 1.35f), pal.MeadowGrass);
-            CreateNoCollider(root.transform, PrimitiveType.Sphere, "ShrubL", new Vector3(-0.75f, 0.72f, 0.1f), new Vector3(1.1f, 0.65f, 0.95f), pal.FoliageEmerald);
-            CreateNoCollider(root.transform, PrimitiveType.Sphere, "ShrubR", new Vector3(0.65f, 0.68f, -0.1f), new Vector3(1.0f, 0.58f, 0.90f), pal.FoliageMint);
-            CreateNoCollider(root.transform, PrimitiveType.Sphere, "BlossomA", new Vector3(-0.15f, 0.88f, 0.2f), Vector3.one * 0.46f, sakuraAccent ? pal.FoliageSakura : pal.HoloGold);
-            CreateNoCollider(root.transform, PrimitiveType.Sphere, "BlossomB", new Vector3(0.85f, 0.82f, 0.18f), Vector3.one * 0.34f, sakuraAccent ? pal.HoloGold : pal.FoliageSakura);
+            M39StylizedAssetBinder.CreateStylizedProp(root.transform, "StylizedPlanter_Stone.fbx", "StoneBorder", Vector3.zero, Quaternion.identity, Vector3.one, pal.TrimStone, PrimitiveType.Cube, new Vector3(3.2f, 0.44f, 1.8f));
+            M39StylizedAssetBinder.CreateStylizedProp(root.transform, "StylizedShrub.fbx", "ShrubCluster", new Vector3(0f, 0.08f, 0f), Quaternion.identity, Vector3.one * 1.05f, pal.FoliageEmerald, PrimitiveType.Sphere, new Vector3(1.4f, 0.7f, 1.1f));
+            M39StylizedAssetBinder.CreateStylizedProp(root.transform, "StylizedFlowerCluster.fbx", "BlossomsL", new Vector3(-0.52f, 0.64f, 0.12f), Quaternion.Euler(0f, 22f, 0f), Vector3.one * 1.15f, sakuraAccent ? pal.FoliageSakura : pal.HoloGold, PrimitiveType.Sphere, Vector3.one * 0.42f);
+            M39StylizedAssetBinder.CreateStylizedProp(root.transform, "StylizedFlowerCluster.fbx", "BlossomsR", new Vector3(0.56f, 0.60f, -0.10f), Quaternion.Euler(0f, 140f, 0f), Vector3.one * 1.05f, sakuraAccent ? pal.HoloGold : pal.FoliageSakura, PrimitiveType.Sphere, Vector3.one * 0.36f);
         }
 
         private static void BuildCampRestPavilion(Transform parent, Vector3 groundPos, Quaternion rot, Palette pal)
@@ -330,24 +333,10 @@ namespace ContextIsles.Editor
             root.transform.SetParent(parent, false);
             root.transform.SetPositionAndRotation(groundPos, rot);
 
-            CreateNoCollider(root.transform, PrimitiveType.Cube, "Deck", new Vector3(0f, 0.08f, 0f), new Vector3(5.2f, 0.16f, 3.6f), pal.TrimStone);
-            Vector3[] posts =
-            {
-                new Vector3(-2.3f, 1.45f, -1.5f), new Vector3(2.3f, 1.45f, -1.5f),
-                new Vector3(-2.3f, 1.45f, 1.5f), new Vector3(2.3f, 1.45f, 1.5f)
-            };
-            for (int i = 0; i < posts.Length; i++)
-            {
-                CreateNoCollider(root.transform, PrimitiveType.Cylinder, $"Post_{i}", posts[i], new Vector3(0.20f, 1.45f, 0.20f), pal.TreeTrunk);
-            }
-
-            CreateNoCollider(root.transform, PrimitiveType.Cube, "RoofBeamMain", new Vector3(0f, 2.95f, 0f), new Vector3(5.8f, 0.18f, 4.1f), pal.SummitAltar);
-            CreateNoCollider(root.transform, PrimitiveType.Cube, "RoofGlowTrim", new Vector3(0f, 3.06f, 0f), new Vector3(5.9f, 0.08f, 4.2f), pal.LanternWarm);
-            // Cozy bench inside pavilion.
-            CreateNoCollider(root.transform, PrimitiveType.Cube, "BenchSeat", new Vector3(0f, 0.56f, -0.5f), new Vector3(2.8f, 0.14f, 0.72f), pal.TreeTrunk);
-            CreateNoCollider(root.transform, PrimitiveType.Cube, "BenchBack", new Vector3(0f, 0.96f, -0.82f), new Vector3(2.8f, 0.62f, 0.12f), pal.TreeTrunk);
-            CreateNoCollider(root.transform, PrimitiveType.Cube, "BenchLegL", new Vector3(-1.1f, 0.30f, -0.5f), new Vector3(0.18f, 0.42f, 0.60f), pal.TrimStone);
-            CreateNoCollider(root.transform, PrimitiveType.Cube, "BenchLegR", new Vector3(1.1f, 0.30f, -0.5f), new Vector3(0.18f, 0.42f, 0.60f), pal.TrimStone);
+            M39StylizedAssetBinder.CreateStylizedProp(root.transform, "StylizedPavilion_Frame.fbx", "PavilionFrame", Vector3.zero, Quaternion.identity, Vector3.one, pal.TreeTrunk, PrimitiveType.Cube, new Vector3(5.2f, 0.2f, 3.6f));
+            M39StylizedAssetBinder.CreateStylizedProp(root.transform, "StylizedPavilion_Roof.fbx", "PavilionRoof", Vector3.zero, Quaternion.identity, Vector3.one, pal.SummitAltar, PrimitiveType.Cube, new Vector3(5.8f, 0.2f, 4.1f));
+            GameObject lantern = M39StylizedAssetBinder.CreateStylizedProp(root.transform, "StylizedLantern_Core.fbx", "HangingLantern", new Vector3(0f, 0.55f, 0f), Quaternion.identity, Vector3.one * 1.25f, pal.LanternWarm, PrimitiveType.Sphere, Vector3.one * 0.28f);
+            lantern.AddComponent<FloatingAccentMotion>().Configure(22f, 0.05f, 1.8f);
         }
 
         private static void BuildLandmarkArch(Transform parent, string name, Vector3 baseCenter, Quaternion rot, float span, float height, Material pillarMat, Material glowMat)
@@ -355,11 +344,9 @@ namespace ContextIsles.Editor
             var root = new GameObject(name);
             root.transform.SetParent(parent, false);
             root.transform.SetPositionAndRotation(baseCenter, rot);
-            float half = span * 0.5f;
-            CreateNoCollider(root.transform, PrimitiveType.Cube, "PillarL", new Vector3(-half, height * 0.5f, 0f), new Vector3(0.55f, height, 0.55f), pillarMat);
-            CreateNoCollider(root.transform, PrimitiveType.Cube, "PillarR", new Vector3(half, height * 0.5f, 0f), new Vector3(0.55f, height, 0.55f), pillarMat);
-            CreateNoCollider(root.transform, PrimitiveType.Cube, "CrossBeam", new Vector3(0f, height + 0.15f, 0f), new Vector3(span + 1.4f, 0.52f, 0.72f), pillarMat);
-            CreateNoCollider(root.transform, PrimitiveType.Cube, "BeaconStrip", new Vector3(0f, height + 0.48f, 0f), new Vector3(span + 0.6f, 0.18f, 0.42f), glowMat);
+            Vector3 s = new Vector3(span / 4.6f, height / 4.4f, 1.0f);
+            M39StylizedAssetBinder.CreateStylizedProp(root.transform, "StylizedArch_Stone.fbx", "ArchStone", Vector3.zero, Quaternion.identity, s, pillarMat, PrimitiveType.Cube, new Vector3(span, 0.5f, 0.6f));
+            M39StylizedAssetBinder.CreateStylizedProp(root.transform, "StylizedArch_Runes.fbx", "ArchRunes", Vector3.zero, Quaternion.identity, s, glowMat, PrimitiveType.Cube, new Vector3(span, 0.2f, 0.3f));
         }
 
         private static void BuildMeadowScenery(Transform parent, Palette pal)
@@ -383,56 +370,52 @@ namespace ContextIsles.Editor
             BuildAnimeTree(parent, new Vector3(-9.8f, 0f, 8.8f), 1.08f, pal.TreeTrunk, pal.FoliageSakura);
             BuildAnimeTree(parent, new Vector3(7.6f, 0f, -12.6f), 0.92f, pal.TreeTrunk, pal.FoliageMint);
 
-            // Weathered mossy meadow boulders & low stone ruin accent breaking up horizon silhouette (non-colliding).
+            // Weathered faceted anime boulders & sculpted ruin pillar breaking up horizon silhouette (non-colliding).
             Vector3[] rocks =
             {
-                new Vector3(-7.8f, 0.25f, 5.2f), new Vector3(8.6f, 0.22f, 4.4f), new Vector3(-10.5f, 0.30f, -9.2f),
-                new Vector3(11.4f, 0.28f, -3.2f), new Vector3(-3.2f, 0.22f, 8.2f), new Vector3(4.2f, 0.20f, 7.6f)
+                new Vector3(-7.8f, 0.0f, 5.2f), new Vector3(8.6f, 0.0f, 4.4f), new Vector3(-10.5f, 0.0f, -9.2f),
+                new Vector3(11.4f, 0.0f, -3.2f), new Vector3(-3.2f, 0.0f, 8.2f), new Vector3(4.2f, 0.0f, 7.6f)
             };
             for (int i = 0; i < rocks.Length; i++)
             {
-                GameObject rock = CreateNoCollider(parent, PrimitiveType.Sphere, $"MeadowBoulder_{i}", rocks[i],
-                    new Vector3(1.6f + (i % 3) * 0.45f, 0.72f + (i % 2) * 0.26f, 1.35f + ((i + 1) % 3) * 0.35f), pal.CliffRock);
-                rock.transform.localRotation = Quaternion.Euler(0f, i * 47f, 0f);
+                Vector3 rs = new Vector3(1.1f + (i % 3) * 0.35f, 0.92f + (i % 2) * 0.32f, 1.0f + ((i + 1) % 3) * 0.30f);
+                M39StylizedAssetBinder.CreateStylizedProp(
+                    parent, "StylizedBoulder.fbx", $"MeadowBoulder_{i}", rocks[i], Quaternion.Euler(0f, i * 53f, 0f), rs, pal.CliffRock, PrimitiveType.Sphere, rs);
             }
 
-            // Broken mossy stone ruin pillar on far-left meadow edge adding anime environmental storytelling.
-            CreateNoCollider(parent, PrimitiveType.Cube, "MeadowRuinBase", new Vector3(-8.2f, 0.35f, 6.4f), new Vector3(3.4f, 0.70f, 1.4f), pal.DataRuins);
-            CreateNoCollider(parent, PrimitiveType.Cube, "MeadowRuinColumn", new Vector3(-9.1f, 1.85f, 6.4f), new Vector3(0.95f, 3.0f, 0.95f), pal.TrimStone);
-            CreateNoCollider(parent, PrimitiveType.Cube, "MeadowRuinRune", new Vector3(-9.1f, 2.55f, 6.4f), new Vector3(1.02f, 0.16f, 1.02f), pal.HoloCyan);
+            // Sculpted mossy stone ruin column on far-left meadow edge adding anime environmental storytelling.
+            M39StylizedAssetBinder.CreateStylizedProp(parent, "StylizedCoverPillar.fbx", "MeadowRuinColumn", new Vector3(-9.1f, 1.45f, 6.4f), Quaternion.Euler(0f, 18f, 5f), new Vector3(0.55f, 0.85f, 0.55f), pal.TrimStone);
+            M39StylizedAssetBinder.CreateStylizedProp(parent, "Boss_OOMConstruct_Ring.fbx", "MeadowRuinRune", new Vector3(-9.1f, 2.35f, 6.4f), Quaternion.Euler(0f, 18f, 5f), Vector3.one * 0.44f, pal.HoloCyan);
 
-            // Rich scattered non-colliding grass bushes & wildflower patches across Meadow rings.
+            // Rich scattered non-colliding sculpted grass blade tufts & 5-petal wildflower clusters across Meadow.
             Vector3[] tufts =
             {
-                new Vector3(11.5f, 0.15f, -9.5f), new Vector3(13.2f, 0.15f, 2.5f), new Vector3(-12.2f, 0.15f, -6.5f),
-                new Vector3(-11.0f, 0.15f, 8.2f), new Vector3(6.5f, 0.15f, 8.8f), new Vector3(-4.5f, 0.15f, -12.2f),
-                new Vector3(-7.4f, 0.12f, -2.0f), new Vector3(7.8f, 0.12f, -1.5f), new Vector3(-6.2f, 0.12f, 4.6f),
-                new Vector3(6.8f, 0.12f, 4.8f), new Vector3(-1.8f, 0.12f, 7.2f), new Vector3(2.8f, 0.12f, 6.8f),
-                new Vector3(-9.2f, 0.12f, 2.4f), new Vector3(9.8f, 0.12f, -6.8f), new Vector3(-6.5f, 0.12f, -9.4f),
-                new Vector3(4.5f, 0.12f, -9.8f)
+                new Vector3(11.5f, 0.0f, -9.5f), new Vector3(13.2f, 0.0f, 2.5f), new Vector3(-12.2f, 0.0f, -6.5f),
+                new Vector3(-11.0f, 0.0f, 8.2f), new Vector3(6.5f, 0.0f, 8.8f), new Vector3(-4.5f, 0.0f, -12.2f),
+                new Vector3(-7.4f, 0.0f, -2.0f), new Vector3(7.8f, 0.0f, -1.5f), new Vector3(-6.2f, 0.0f, 4.6f),
+                new Vector3(6.8f, 0.0f, 4.8f), new Vector3(-1.8f, 0.0f, 7.2f), new Vector3(2.8f, 0.0f, 6.8f),
+                new Vector3(-9.2f, 0.0f, 2.4f), new Vector3(9.8f, 0.0f, -6.8f), new Vector3(-6.5f, 0.0f, -9.4f),
+                new Vector3(4.5f, 0.0f, -9.8f)
             };
             for (int i = 0; i < tufts.Length; i++)
             {
-                float s = i < 6 ? 1.35f : 0.92f;
-                CreateNoCollider(parent, PrimitiveType.Sphere, $"GrassBush_{i}", tufts[i], new Vector3(s * 1.1f, s * 0.46f, s), i % 2 == 0 ? pal.FoliageMint : pal.FoliageEmerald);
-                CreateNoCollider(parent, PrimitiveType.Sphere, $"Wildflower_{i}", tufts[i] + new Vector3(0.32f, 0.24f, 0.18f), Vector3.one * 0.24f, i % 3 == 0 ? pal.HoloGold : pal.FoliageSakura);
-                if (i % 2 == 0)
-                {
-                    CreateNoCollider(parent, PrimitiveType.Sphere, $"WildflowerSub_{i}", tufts[i] + new Vector3(-0.28f, 0.20f, -0.16f), Vector3.one * 0.19f, pal.TrimStone);
-                }
+                float s = i < 6 ? 1.55f : 1.18f;
+                M39StylizedAssetBinder.CreateStylizedProp(
+                    parent, "StylizedGrassTuft.fbx", $"GrassTuftA_{i}", tufts[i], Quaternion.Euler(0f, i * 41f, 0f), Vector3.one * s, i % 2 == 0 ? pal.FoliageMint : pal.FoliageEmerald, PrimitiveType.Sphere, Vector3.one * 0.6f);
+                M39StylizedAssetBinder.CreateStylizedProp(
+                    parent, "StylizedGrassTuft.fbx", $"GrassTuftB_{i}", tufts[i] + new Vector3(0.35f, 0f, -0.25f), Quaternion.Euler(0f, i * 73f + 35f, 0f), Vector3.one * (s * 0.82f), i % 2 == 0 ? pal.FoliageEmerald : pal.FoliageMint, PrimitiveType.Sphere, Vector3.one * 0.5f);
+                M39StylizedAssetBinder.CreateStylizedProp(
+                    parent, "StylizedFlowerCluster.fbx", $"Wildflower_{i}", tufts[i] + new Vector3(0.18f, 0.0f, 0.14f), Quaternion.Euler(0f, i * 61f, 0f), Vector3.one * 1.15f, i % 3 == 0 ? pal.HoloGold : pal.FoliageSakura, PrimitiveType.Sphere, Vector3.one * 0.24f);
             }
         }
 
         private static void BuildRuinsScenery(Transform parent, Palette pal)
         {
-            // Ruined stone arch overlooking Data Ruins (+4m, center -26, 16).
-            CreateNoCollider(parent, PrimitiveType.Cube, "RuinsArchLintel", new Vector3(-26f, 9.3f, 24.5f), new Vector3(8.5f, 1.1f, 1.6f), pal.TrimStone);
-            CreateNoCollider(parent, PrimitiveType.Cube, "RuinsArchLeft", new Vector3(-29.5f, 6.6f, 24.5f), new Vector3(1.5f, 5.2f, 1.5f), pal.DataRuins);
-            CreateNoCollider(parent, PrimitiveType.Cube, "RuinsArchRight", new Vector3(-22.5f, 6.6f, 24.5f), new Vector3(1.5f, 5.2f, 1.5f), pal.DataRuins);
-            CreateNoCollider(parent, PrimitiveType.Cube, "RuinsArchRune", new Vector3(-26f, 9.3f, 23.65f), new Vector3(5.6f, 0.26f, 0.14f), pal.HoloCyan);
+            // Sculpted ancient arch overlooking Data Ruins (+4m, center -26, 16).
+            BuildLandmarkArch(parent, "RuinsGrandArch", new Vector3(-26f, 4.0f, 24.5f), Quaternion.identity, 7.6f, 5.4f, pal.DataRuins, pal.HoloCyan);
 
-            GameObject shard = CreateNoCollider(parent, PrimitiveType.Cube, "RuinsFloatingMonolith", new Vector3(-34f, 9.8f, 16f), new Vector3(0.9f, 2.4f, 0.9f), pal.HoloCyan);
-            shard.transform.rotation = Quaternion.Euler(12f, 45f, 10f);
+            GameObject shard = M39StylizedAssetBinder.CreateStylizedProp(
+                parent, "StylizedObelisk_Crystal.fbx", "RuinsFloatingMonolith", new Vector3(-34f, 8.6f, 16f), Quaternion.Euler(8f, 45f, 6f), Vector3.one * 1.35f, pal.HoloCyan, PrimitiveType.Cube, new Vector3(0.9f, 2.4f, 0.9f));
             shard.AddComponent<FloatingAccentMotion>().Configure(24f, 0.35f, 1.3f);
         }
 
@@ -453,7 +436,7 @@ namespace ContextIsles.Editor
             beaconCore.transform.localRotation = Quaternion.Euler(35f, 45f, 0f);
             beaconCore.AddComponent<FloatingAccentMotion>().Configure(32f, 0.25f, 1.6f);
 
-            // Dramatic perimeter obelisk ring framing Summit Boss Altar (+14m, center 0, 56, 32x32).
+            // Dramatic perimeter sculpted monoliths framing Summit Boss Altar (+14m, center 0, 56, 32x32).
             Vector3[] altarPillars =
             {
                 new Vector3(-14.5f, 14f, 43f), new Vector3(14.5f, 14f, 43f),
@@ -464,8 +447,10 @@ namespace ContextIsles.Editor
             {
                 Vector3 pos = altarPillars[i];
                 float h = i == 4 ? 7.5f : 5.2f;
-                CreateNoCollider(parent, PrimitiveType.Cube, $"SummitMonolith_{i}", pos + Vector3.up * (h * 0.5f), new Vector3(1.6f, h, 1.6f), pal.SummitAltar);
-                CreateNoCollider(parent, PrimitiveType.Cube, $"SummitMonolithRune_{i}", pos + Vector3.up * (h * 0.72f), new Vector3(1.72f, 0.25f, 1.72f), pal.HoloGold);
+                M39StylizedAssetBinder.CreateStylizedProp(
+                    parent, "StylizedCoverPillar.fbx", $"SummitMonolith_{i}", pos + Vector3.up * (h * 0.5f), Quaternion.Euler(0f, i * 35f, 0f), new Vector3(0.75f, h / 3.6f, 0.75f), pal.SummitAltar);
+                M39StylizedAssetBinder.CreateStylizedProp(
+                    parent, "Boss_OOMConstruct_Ring.fbx", $"SummitMonolithRune_{i}", pos + Vector3.up * (h * 0.72f), Quaternion.identity, Vector3.one * 0.65f, pal.HoloGold);
             }
         }
 
@@ -474,11 +459,8 @@ namespace ContextIsles.Editor
             var root = new GameObject(name);
             root.transform.SetParent(parent, false);
             root.transform.localPosition = topCenter;
-            CreateNoCollider(root.transform, PrimitiveType.Cube, "Tier1", new Vector3(0f, -depth * 0.22f, 0f), new Vector3(w * 0.86f, depth * 0.44f, d * 0.86f), rockMat);
-            GameObject t2 = CreateNoCollider(root.transform, PrimitiveType.Cube, "Tier2", new Vector3(0f, -depth * 0.56f, 0f), new Vector3(w * 0.56f, depth * 0.42f, d * 0.56f), rockMat);
-            t2.transform.localRotation = Quaternion.Euler(0f, 22f, 0f);
-            GameObject t3 = CreateNoCollider(root.transform, PrimitiveType.Cube, "Tip", new Vector3(0f, -depth * 0.86f, 0f), new Vector3(w * 0.26f, depth * 0.36f, d * 0.26f), rockMat);
-            t3.transform.localRotation = Quaternion.Euler(0f, 45f, 0f);
+            M39StylizedAssetBinder.CreateStylizedProp(
+                root.transform, "StylizedUnderSpire.fbx", "CraggySpireMesh", Vector3.zero, Quaternion.identity, new Vector3(w, depth, d), rockMat, PrimitiveType.Cube, new Vector3(w * 0.7f, depth * 0.6f, d * 0.7f));
         }
 
         private static void BuildSkyIslet(Transform parent, string name, Vector3 pos, float size, Palette pal)
@@ -487,7 +469,7 @@ namespace ContextIsles.Editor
             root.transform.SetParent(parent, false);
             root.transform.position = pos;
             CreateNoCollider(root.transform, PrimitiveType.Cylinder, "TopGrass", Vector3.zero, new Vector3(size, 0.45f, size), pal.MeadowGrass);
-            BuildUnderSpire(root.transform, "Spire", Vector3.down * 0.3f, size * 0.85f, size * 0.85f, size * 1.15f, pal.CliffRock);
+            BuildUnderSpire(root.transform, "Spire", Vector3.down * 0.3f, size * 0.95f, size * 0.95f, size * 1.25f, pal.CliffRock);
             BuildAnimeTree(root.transform, new Vector3(size * 0.18f, 0.4f, 0f), size * 0.11f, pal.TreeTrunk, pal.FoliageSakura);
             root.AddComponent<FloatingAccentMotion>().Configure(0f, 0.45f, 0.55f);
         }
@@ -497,14 +479,9 @@ namespace ContextIsles.Editor
             var root = new GameObject("StylizedTree");
             root.transform.SetParent(parent, false);
             root.transform.localPosition = basePos;
-            CreateNoCollider(root.transform, PrimitiveType.Cylinder, "Trunk", new Vector3(0f, 1.35f * scale, 0f), new Vector3(0.40f * scale, 1.35f * scale, 0.40f * scale), trunkMat);
-            CreateNoCollider(root.transform, PrimitiveType.Cylinder, "BranchA", new Vector3(0.36f * scale, 2.15f * scale, 0.18f * scale), new Vector3(0.18f * scale, 0.65f * scale, 0.18f * scale), trunkMat)
-                .transform.localRotation = Quaternion.Euler(14f, 0f, -32f);
-            CreateNoCollider(root.transform, PrimitiveType.Sphere, "CanopyCrown", new Vector3(0f, 3.35f * scale, 0f), new Vector3(2.65f * scale, 2.05f * scale, 2.65f * scale), canopyMat);
-            CreateNoCollider(root.transform, PrimitiveType.Sphere, "CanopySideA", new Vector3(1.05f * scale, 2.75f * scale, 0.55f * scale), new Vector3(1.95f * scale, 1.55f * scale, 1.95f * scale), canopyMat);
-            CreateNoCollider(root.transform, PrimitiveType.Sphere, "CanopySideB", new Vector3(-0.95f * scale, 2.90f * scale, -0.55f * scale), new Vector3(1.85f * scale, 1.50f * scale, 1.85f * scale), canopyMat);
-            CreateNoCollider(root.transform, PrimitiveType.Sphere, "CanopySideC", new Vector3(-0.45f * scale, 2.55f * scale, 0.95f * scale), new Vector3(1.65f * scale, 1.35f * scale, 1.65f * scale), canopyMat);
-            CreateNoCollider(root.transform, PrimitiveType.Sphere, "CanopyTop", new Vector3(0.25f * scale, 4.05f * scale, -0.20f * scale), new Vector3(1.55f * scale, 1.15f * scale, 1.55f * scale), canopyMat);
+            Quaternion yaw = Quaternion.Euler(0f, (basePos.x * 19f + basePos.z * 31f) % 360f, 0f);
+            M39StylizedAssetBinder.CreateStylizedProp(root.transform, "StylizedTree_Trunk.fbx", "Trunk", Vector3.zero, yaw, Vector3.one * scale, trunkMat, PrimitiveType.Cylinder, new Vector3(0.40f * scale, 1.35f * scale, 0.40f * scale));
+            M39StylizedAssetBinder.CreateStylizedProp(root.transform, "StylizedTree_Canopy.fbx", "Canopy", Vector3.zero, yaw, Vector3.one * scale, canopyMat, PrimitiveType.Sphere, new Vector3(2.4f * scale, 1.9f * scale, 2.4f * scale));
         }
 
         private static void BuildLanternPost(Transform parent, Vector3 basePos, Palette pal)
@@ -512,9 +489,8 @@ namespace ContextIsles.Editor
             var root = new GameObject("StoneLantern");
             root.transform.SetParent(parent, false);
             root.transform.position = basePos;
-            CreateNoCollider(root.transform, PrimitiveType.Cylinder, "Post", new Vector3(0f, 1.0f, 0f), new Vector3(0.28f, 1.0f, 0.28f), pal.TrimStone);
-            CreateNoCollider(root.transform, PrimitiveType.Cube, "LampCore", new Vector3(0f, 2.15f, 0f), new Vector3(0.42f, 0.42f, 0.42f), pal.LanternWarm);
-            CreateNoCollider(root.transform, PrimitiveType.Cube, "Roof", new Vector3(0f, 2.48f, 0f), new Vector3(0.72f, 0.14f, 0.72f), pal.SummitAltar);
+            M39StylizedAssetBinder.CreateStylizedProp(root.transform, "StylizedLantern_Stone.fbx", "LanternBody", Vector3.zero, Quaternion.identity, Vector3.one, pal.TrimStone, PrimitiveType.Cylinder, new Vector3(0.28f, 1.0f, 0.28f));
+            M39StylizedAssetBinder.CreateStylizedProp(root.transform, "StylizedLantern_Core.fbx", "LampCore", Vector3.zero, Quaternion.identity, Vector3.one, pal.LanternWarm, PrimitiveType.Cube, new Vector3(0.42f, 0.42f, 0.42f));
         }
 
         private static void CreateAmbientSkyMotes(Transform parent)

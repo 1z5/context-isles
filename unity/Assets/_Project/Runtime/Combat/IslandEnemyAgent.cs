@@ -132,14 +132,25 @@ namespace ContextIsles.Runtime.Combat
         private void BuildStylizedSlimeVisual()
         {
             BuildCommonScaffold(1.45f);
-            _bodyMat = CombatVfxPrimitives.CreateUrpTransparentMaterial(new Color(_baseColor.r, _baseColor.g, _baseColor.b, 0.86f));
-            _accentMat = CombatVfxPrimitives.CreateUrpColorMaterial(new Color(1.0f, 0.94f, 0.98f, 1f));
+            _bodyMat = CombatVfxPrimitives.CreateUrpTransparentMaterial(new Color(_baseColor.r, _baseColor.g, _baseColor.b, 0.84f));
+            _accentMat = CombatVfxPrimitives.CreateUrpColorMaterial(new Color(1.0f, 0.95f, 0.99f, 1f));
 
-            GameObject shell = AddPart(_visualRoot, PrimitiveType.Sphere, "SlimeDome", new Vector3(0f, 0.48f, 0f), new Vector3(1.15f, 0.86f, 1.15f), _bodyMat);
-            _bodyRenderer = shell.GetComponent<Renderer>();
-            AddPart(_visualRoot, PrimitiveType.Cube, "GlitchCore", new Vector3(0f, 0.44f, 0f), new Vector3(0.36f, 0.36f, 0.36f), _accentMat).transform.localRotation = Quaternion.Euler(45f, 45f, 0f);
-            AddPart(_visualRoot, PrimitiveType.Sphere, "EyeL", new Vector3(-0.22f, 0.54f, 0.48f), Vector3.one * 0.14f, _accentMat);
-            AddPart(_visualRoot, PrimitiveType.Sphere, "EyeR", new Vector3(0.22f, 0.54f, 0.48f), Vector3.one * 0.14f, _accentMat);
+            ContextIsles.Runtime.Core.StylizedVisualLibrarySO lib = ContextIsles.Runtime.Core.StylizedVisualLibrarySO.Active;
+            Mesh slimeMesh = lib != null ? lib.SlimeBodyMesh : null;
+            if (slimeMesh != null)
+            {
+                GameObject shell = AddMeshPart(_visualRoot, slimeMesh, "SlimeBody", Vector3.zero, Vector3.one * 1.05f, _bodyMat);
+                _bodyRenderer = shell.GetComponent<Renderer>();
+            }
+            else
+            {
+                GameObject shell = AddPart(_visualRoot, PrimitiveType.Sphere, "SlimeDome", new Vector3(0f, 0.48f, 0f), new Vector3(1.15f, 0.86f, 1.15f), _bodyMat);
+                _bodyRenderer = shell.GetComponent<Renderer>();
+            }
+
+            AddPart(_visualRoot, PrimitiveType.Cube, "GlitchCore", new Vector3(0f, 0.42f, 0f), new Vector3(0.32f, 0.32f, 0.32f), _accentMat).transform.localRotation = Quaternion.Euler(45f, 45f, 0f);
+            AddPart(_visualRoot, PrimitiveType.Sphere, "EyeL", new Vector3(-0.20f, 0.50f, 0.46f), Vector3.one * 0.13f, _accentMat);
+            AddPart(_visualRoot, PrimitiveType.Sphere, "EyeR", new Vector3(0.20f, 0.50f, 0.46f), Vector3.one * 0.13f, _accentMat);
         }
 
         private void BuildStylizedDroneVisual()
@@ -148,9 +159,19 @@ namespace ContextIsles.Runtime.Combat
             _bodyMat = CombatVfxPrimitives.CreateUrpColorMaterial(_baseColor);
             _accentMat = CombatVfxPrimitives.CreateUrpColorMaterial(new Color(1.0f, 0.86f, 0.28f, 1f));
 
-            GameObject chassis = AddPart(_visualRoot, PrimitiveType.Cube, "DroneCore", new Vector3(0f, 1.55f, 0f), new Vector3(0.75f, 0.75f, 0.75f), _bodyMat);
-            chassis.transform.localRotation = Quaternion.Euler(45f, 45f, 0f);
-            _bodyRenderer = chassis.GetComponent<Renderer>();
+            ContextIsles.Runtime.Core.StylizedVisualLibrarySO lib = ContextIsles.Runtime.Core.StylizedVisualLibrarySO.Active;
+            Mesh droneMesh = lib != null ? lib.DroneBodyMesh : null;
+            if (droneMesh != null)
+            {
+                GameObject chassis = AddMeshPart(_visualRoot, droneMesh, "DroneHull", new Vector3(0f, 1.55f, 0f), Vector3.one * 1.15f, _bodyMat);
+                _bodyRenderer = chassis.GetComponent<Renderer>();
+                AddPart(_visualRoot, PrimitiveType.Sphere, "OpticEye", new Vector3(0f, 1.55f, 0.44f), Vector3.one * 0.26f, _accentMat);
+                return;
+            }
+
+            GameObject fallback = AddPart(_visualRoot, PrimitiveType.Cube, "DroneCore", new Vector3(0f, 1.55f, 0f), new Vector3(0.75f, 0.75f, 0.75f), _bodyMat);
+            fallback.transform.localRotation = Quaternion.Euler(45f, 45f, 0f);
+            _bodyRenderer = fallback.GetComponent<Renderer>();
             AddPart(_visualRoot, PrimitiveType.Sphere, "OpticEye", new Vector3(0f, 1.55f, 0.48f), Vector3.one * 0.28f, _accentMat);
             AddPart(_visualRoot, PrimitiveType.Cube, "WingL", new Vector3(-0.78f, 1.55f, 0f), new Vector3(0.45f, 0.14f, 0.75f), _bodyMat);
             AddPart(_visualRoot, PrimitiveType.Cube, "WingR", new Vector3(0.78f, 1.55f, 0f), new Vector3(0.45f, 0.14f, 0.75f), _bodyMat);
@@ -161,6 +182,16 @@ namespace ContextIsles.Runtime.Combat
             BuildCommonScaffold(3.05f);
             _bodyMat = CombatVfxPrimitives.CreateUrpColorMaterial(_baseColor);
             _accentMat = CombatVfxPrimitives.CreateUrpColorMaterial(new Color(1.0f, 0.76f, 0.22f, 1f));
+
+            ContextIsles.Runtime.Core.StylizedVisualLibrarySO lib = ContextIsles.Runtime.Core.StylizedVisualLibrarySO.Active;
+            Mesh eliteMesh = lib != null ? lib.EliteBodyMesh : null;
+            if (eliteMesh != null)
+            {
+                GameObject sentinel = AddMeshPart(_visualRoot, eliteMesh, "SentinelArmor", Vector3.zero, Vector3.one * 1.08f, _bodyMat);
+                _bodyRenderer = sentinel.GetComponent<Renderer>();
+                AddPart(_visualRoot, PrimitiveType.Cube, "CoreDiamond", new Vector3(0f, 1.48f, 0.48f), new Vector3(0.44f, 0.44f, 0.24f), _accentMat).transform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+                return;
+            }
 
             GameObject torso = AddPart(_visualRoot, PrimitiveType.Cube, "SentinelTorso", new Vector3(0f, 1.35f, 0f), new Vector3(1.1f, 1.65f, 0.95f), _bodyMat);
             _bodyRenderer = torso.GetComponent<Renderer>();
@@ -195,6 +226,18 @@ namespace ContextIsles.Runtime.Combat
             _markMat = CombatVfxPrimitives.CreateUrpColorMaterial(new Color(1.0f, 0.56f, 0.16f, 1f));
             _markHalo.GetComponent<Renderer>().sharedMaterial = _markMat;
             _markHalo.SetActive(false);
+        }
+
+        private static GameObject AddMeshPart(Transform parent, Mesh mesh, string name, Vector3 localPos, Vector3 scale, Material mat)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localScale = scale;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            MeshRenderer mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            return go;
         }
 
         private static GameObject AddPart(Transform parent, PrimitiveType shape, string name, Vector3 localPos, Vector3 scale, Material mat)

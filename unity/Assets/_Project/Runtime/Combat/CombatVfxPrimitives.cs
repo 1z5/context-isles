@@ -57,20 +57,53 @@ namespace ContextIsles.Runtime.Combat
 
         public static void SpawnSlashArc(Vector3 pos, Quaternion rot, Color color, float width, float duration)
         {
-            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            go.name = "VFX_Slash";
-            DestroyCollider(go);
-            go.transform.SetPositionAndRotation(pos, rot);
-            Vector3 start = new Vector3(width * 0.4f, 0.08f, 0.55f);
-            Vector3 end = new Vector3(width, 0.03f, 0.9f);
-            go.transform.localScale = start;
+            ContextIsles.Runtime.Core.StylizedVisualLibrarySO lib = ContextIsles.Runtime.Core.StylizedVisualLibrarySO.Active;
+            Mesh arcMesh = lib != null ? lib.SlashArcMesh : null;
+            if (arcMesh != null)
+            {
+                var go = new GameObject("VFX_SlashArc");
+                go.transform.SetPositionAndRotation(pos, rot);
+                go.AddComponent<MeshFilter>().sharedMesh = arcMesh;
+                MeshRenderer mr = go.AddComponent<MeshRenderer>();
 
-            Renderer r = go.GetComponent<Renderer>();
-            Material mat = CreateUrpColorMaterial(color);
-            r.sharedMaterial = mat;
+                Shader slashShader = (lib.AnimeSlashShader != null ? lib.AnimeSlashShader : Shader.Find("ContextIsles/AnimeSlashVfx"));
+                Material mat;
+                if (slashShader != null)
+                {
+                    mat = new Material(slashShader);
+                    mat.SetColor("_CoreColor", new Color(color.r * 2.4f + 0.4f, color.g * 2.2f + 0.35f, color.b * 1.9f + 0.25f, 1f));
+                    mat.SetColor("_TrailColor", new Color(color.r * 1.8f, color.g * 1.4f, color.b * 1.2f, 0.9f));
+                    mat.SetFloat("_SweepSpeed", 7.0f);
+                    mat.SetFloat("_AlphaScale", 1.05f);
+                }
+                else
+                {
+                    mat = CreateUrpTransparentMaterial(color);
+                }
 
-            TransientScaleFade fx = go.AddComponent<TransientScaleFade>();
-            fx.Init(mat, start, end, duration);
+                mr.sharedMaterial = mat;
+                float s = Mathf.Max(0.35f, width * 0.24f);
+                Vector3 start = new Vector3(s * 0.65f, s * 0.85f, s * 0.65f);
+                Vector3 end = new Vector3(s * 1.18f, s * 0.95f, s * 1.18f);
+                go.transform.localScale = start;
+                go.AddComponent<TransientScaleFade>().Init(mat, start, end, duration);
+                return;
+            }
+
+            GameObject fallback = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            fallback.name = "VFX_Slash";
+            DestroyCollider(fallback);
+            fallback.transform.SetPositionAndRotation(pos, rot);
+            Vector3 fbStart = new Vector3(width * 0.4f, 0.08f, 0.55f);
+            Vector3 fbEnd = new Vector3(width, 0.03f, 0.9f);
+            fallback.transform.localScale = fbStart;
+
+            Renderer r = fallback.GetComponent<Renderer>();
+            Material fbMat = CreateUrpColorMaterial(color);
+            r.sharedMaterial = fbMat;
+
+            TransientScaleFade fx = fallback.AddComponent<TransientScaleFade>();
+            fx.Init(fbMat, fbStart, fbEnd, duration);
         }
 
         public static void SpawnGoldenPillarBurst(Vector3 pos, float duration = 0.36f)
