@@ -12,6 +12,7 @@ namespace ContextIsles.Runtime.Combat
     public sealed class BossHallucinationController : MonoBehaviour, ICombatTarget
     {
         public const int BossEntityId = 1001;
+        private const float HitFlashDuration = 0.11f;
 
         [Header("References")]
         [SerializeField] private CombatEventBus _eventBus;
@@ -84,6 +85,7 @@ namespace ContextIsles.Runtime.Combat
         public float GoldBlastRadius => _goldBlastRadius;
         public float RedSlamRadius => _redSlamRadius;
         public float TelegraphRingRadius => _visuals != null ? _visuals.TelegraphRingRadius : 0f;
+        public float ActiveRingRecoilMagnitude => _visuals != null ? _visuals.ActiveRingRecoilMagnitude : 0f;
         public int LastAttackInstanceId => _nextAttackInstanceId;
 
         public event Action<int, Vector3, float, bool> BossAttackResolved;
@@ -146,6 +148,7 @@ namespace ContextIsles.Runtime.Combat
             _slowRemaining = 0f;
             _phase2Triggered = false;
             _uiPaused = false;
+            if (_visuals != null) _visuals.ResetHitFeedback();
             EnterState(BossCombatState.IdleMove, 1.1f);
             UpdateMarkVisual(0);
             PublishTelemetry();
@@ -205,7 +208,7 @@ namespace ContextIsles.Runtime.Combat
             if (_state == BossCombatState.Defeated) return false;
 
             _currentHp = Mathf.Max(0, _currentHp - Mathf.Max(0, damage));
-            _hitFlashRemaining = 0.08f;
+            _hitFlashRemaining = HitFlashDuration;
 
             bool triggeredBreak = false;
             if (interruptGoldTelegraph && _state == BossCombatState.GoldChargeTelegraph)
@@ -233,13 +236,32 @@ namespace ContextIsles.Runtime.Combat
                 CombatVfxPrimitives.SpawnExpandingRing(transform.position + Vector3.up, BossVisualPresenter.GoldAlertColor, 0.8f, 8f, 0.6f);
                 BossDefeated?.Invoke();
             }
-            else if (!_phase2Triggered && _maxHp >= 4500 && _currentHp <= _maxHp / 2 && _state != BossCombatState.Broken)
+            else
             {
-                _phase2Triggered = true;
-                EnterState(BossCombatState.GoldChargeTelegraph, _goldTelegraphSeconds);
-                if (_eventBus != null)
+                if (_visuals != null)
                 {
-                    _eventBus.PublishStatusBanner("⚠ OOM 构造体进入二阶段过载！准备 [E→R] 黄金接力打断金光！");
+                    Vector3 worldPush = _playerTransform != null
+                        ? (transform.position - _playerTransform.position)
+                        : -transform.forward;
+                    worldPush.y = 0f;
+                    Vector3 localPush = worldPush.sqrMagnitude > 0.0001f
+                        ? transform.InverseTransformDirection(worldPush.normalized)
+                        : Vector3.back;
+                    float recoilStrength = triggeredBreak
+                        ? 1.35f
+                        : ((toughnessDamage >= 18f || damage >= 100) ? 1.18f : ((toughnessDamage >= 7.5f || damage >= 30) ? 0.88f : 0.58f));
+                    _visuals.TriggerHitReaction(localPush, recoilStrength, triggeredBreak);
+                    _visuals.UpdateTint(_state, _breakKind, 1f);
+                }
+
+                if (!_phase2Triggered && _maxHp >= 4500 && _currentHp <= _maxHp / 2 && _state != BossCombatState.Broken)
+                {
+                    _phase2Triggered = true;
+                    EnterState(BossCombatState.GoldChargeTelegraph, _goldTelegraphSeconds);
+                    if (_eventBus != null)
+                    {
+                        _eventBus.PublishStatusBanner("OOM 构造体进入二阶段过载！准备 [E→R] 黄金接力打断金光！");
+                    }
                 }
             }
 
@@ -261,10 +283,11 @@ namespace ContextIsles.Runtime.Combat
             float dt = Time.deltaTime;
             if (_slowRemaining > 0f) _slowRemaining = Mathf.Max(0f, _slowRemaining - dt);
             if (!visualHitstop) _visuals.Spin(_state, dt);
+            _visuals.TickHitFeedback(dt, visualHitstop);
             if (!_aiPausedForTest && _state != BossCombatState.Defeated) TickStateMachine(dt);
 
             _visuals.UpdateTelegraphProgress(_stateDuration > 0.001f ? _stateTimer / _stateDuration : 0f);
-            _visuals.UpdateTint(_state, _breakKind, _hitFlashRemaining > 0f);
+            _visuals.UpdateTint(_state, _breakKind, _hitFlashRemaining / HitFlashDuration);
             PublishTelemetry();
         }
 

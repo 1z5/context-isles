@@ -28,6 +28,9 @@ namespace ContextIsles.Runtime.Combat
         public const float ClaudeStrike3Delay = 0.14f;
         public const float DeepSeekStrikeDelay = 0.12f;
 
+        private const float ClaudeCrescentLeadSeconds = 0.052f;
+        private const float ClaudeMidRangeSurfaceThreshold = 2.05f;
+
         private readonly CombatEncounterController _host;
         private readonly CombatEventBus _bus;
         private readonly TimeScaleManager _timeScale;
@@ -35,12 +38,20 @@ namespace ContextIsles.Runtime.Combat
         private readonly SimpleOrbitCameraRig _cameraRig;
         private readonly CombatOrbVisualTracker _orbs;
         private readonly CharacterLocomotionAnimator _animator;
+        private readonly CharacterWeaponRig _weaponRig;
         private readonly List<ICombatTarget> _hitBuffer = new List<ICombatTarget>(16);
 
         private bool _hasPendingStrike;
         private string _pendingStrikeCharacterId;
         private int _pendingStrikeComboStep;
         private float _pendingStrikeRemaining;
+        private float _pendingLungeDistance;
+        private Vector3 _pendingLungeStartPos;
+        private Vector3 _pendingLungeDir;
+        private bool _pendingCrescentLaunched;
+        private float _pendingCrescentFlightDuration;
+        private FlyingSwordCrescent _activeCrescent;
+        private ICombatTarget _pendingStrikeTarget;
         private bool _notifiedHardenedShell;
 
         public CombatActionExecutor(
@@ -50,7 +61,8 @@ namespace ContextIsles.Runtime.Combat
             ThirdPersonMover mover,
             SimpleOrbitCameraRig cameraRig,
             CombatOrbVisualTracker orbs,
-            CharacterLocomotionAnimator animator)
+            CharacterLocomotionAnimator animator,
+            CharacterWeaponRig weaponRig = null)
         {
             _host = host;
             _bus = bus;
@@ -59,6 +71,7 @@ namespace ContextIsles.Runtime.Combat
             _cameraRig = cameraRig;
             _orbs = orbs;
             _animator = animator;
+            _weaponRig = weaponRig;
         }
 
         public bool HasPendingNormalStrike => _hasPendingStrike;
@@ -66,7 +79,16 @@ namespace ContextIsles.Runtime.Combat
 
         private bool ActiveIsClaude => string.Equals(_host.ActiveCharacterId, CharacterIds.Claude, StringComparison.Ordinal);
 
-        public void CancelPendingStrike() => _hasPendingStrike = false;
+        public void CancelPendingStrike()
+        {
+            _hasPendingStrike = false;
+            _pendingStrikeTarget = null;
+            _pendingCrescentLaunched = false;
+            _pendingCrescentFlightDuration = 0f;
+            CancelActiveCrescent();
+            if (_mover != null) _mover.CancelAttackLunge();
+            if (_weaponRig != null) _weaponRig.CancelActiveEffects();
+        }
         public void ResetEncounterHints() => _notifiedHardenedShell = false;
 
         public void Tick(float scaledDt)
@@ -74,7 +96,11 @@ namespace ContextIsles.Runtime.Combat
             if (!_hasPendingStrike || scaledDt <= 0f) return;
 
             _pendingStrikeRemaining -= scaledDt;
-            if (_pendingStrikeRemaining > 0f) return;
+            if (_pendingStrikeRemaining > 0f)
+            {
+                UpdateClaudeFlyingCrescentPreImpact();
+                return;
+            }
 
             _hasPendingStrike = false;
             ResolvePendingNormalStrike(_pendingStrikeCharacterId, _pendingStrikeComboStep);
@@ -87,6 +113,8 @@ namespace ContextIsles.Runtime.Combat
             ICombatTarget target = _host.GetPrimaryTarget();
             if (target == null || !target.IsAlive || _mover == null) return false;
 
+            CancelActiveCrescent();
+
             bool isClaude = ActiveIsClaude;
             float strikeDelay = isClaude
                 ? (comboStep == 3 ? ClaudeStrike3Delay : ClaudeStrike12Delay)
@@ -94,6 +122,8 @@ namespace ContextIsles.Runtime.Combat
             movementLockSeconds = isClaude ? (comboStep == 3 ? 0.18f : 0.15f) : (comboStep == 3 ? 0.18f : 0.16f);
             attackLockSeconds = isClaude ? (comboStep == 3 ? 0.28f : 0.20f) : (comboStep == 3 ? 0.38f : 0.28f);
 
+            float lungeDist = 0f;
+            Vector3 lungeDir = Vector3.zero;
             Vector3 toTarget = FlatTo(target.Position);
             float dist = toTarget.magnitude;
             if (dist > 0.1f)
@@ -102,35 +132,163 @@ namespace ContextIsles.Runtime.Combat
                 _mover.ForceFaceDirection(toTarget);
                 if (isClaude && dist > 2.2f && dist <= ClaudeNormalReach + ClaudeMaxLunge)
                 {
-                    _mover.ApplyAttackLunge(toTarget, Mathf.Min(ClaudeMaxLunge, dist - 2.0f));
+                    lungeDist = Mathf.Min(ClaudeMaxLunge, dist - 2.0f);
+                    lungeDir = toTarget / dist;
+                    _mover.ApplyAttackLunge(toTarget, lungeDist, strikeDelay * 0.85f);
                 }
             }
 
             if (_animator != null) _animator.PlayAttack(comboStep);
+            if (isClaude)
+            {
+                if (_weaponRig != null) _weaponRig.BeginMeleeSwingTrail(comboStep, strikeDelay + (comboStep == 3 ? 0.18f : 0.12f));
+                if (_bus != null) _bus.PublishStrikeAudio(comboStep == 3 ? CombatStrikeAudioKind.MeleeWhooshHeavy : CombatStrikeAudioKind.MeleeWhooshLight);
+            }
+            else
+            {
+                if (_weaponRig != null) _weaponRig.PlayCastGather(comboStep, strikeDelay);
+                if (_bus != null) _bus.PublishStrikeAudio(CombatStrikeAudioKind.WaterCastWhoosh);
+            }
 
             _hasPendingStrike = true;
             _pendingStrikeCharacterId = _host.ActiveCharacterId;
             _pendingStrikeComboStep = comboStep;
             _pendingStrikeRemaining = strikeDelay;
+            _pendingLungeDistance = lungeDist;
+            _pendingLungeStartPos = _mover.transform.position;
+            _pendingLungeDir = lungeDir;
+            _pendingCrescentLaunched = false;
+            _pendingCrescentFlightDuration = 0f;
+            _pendingStrikeTarget = target;
             LastNormalStrikeHit = false;
             return true;
         }
 
+        private void UpdateClaudeFlyingCrescentPreImpact()
+        {
+            if (_mover == null || !string.Equals(_pendingStrikeCharacterId, CharacterIds.Claude, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            ICombatTarget target = _pendingStrikeTarget;
+            bool targetValid = target != null && target.IsAlive && target.IsCombatEligible;
+            float remainingLunge = 0f;
+            if (_pendingLungeDistance > 0.001f && _pendingLungeDir.sqrMagnitude > 0.01f)
+            {
+                // Derive remaining lunge from actual mover displacement so checks are invariant to Update() order.
+                Vector3 movedFlat = _mover.transform.position - _pendingLungeStartPos;
+                movedFlat.y = 0f;
+                float appliedLunge = Mathf.Clamp(Vector3.Dot(movedFlat, _pendingLungeDir), 0f, _pendingLungeDistance);
+                remainingLunge = Mathf.Max(0f, _pendingLungeDistance - appliedLunge);
+            }
+
+            float currentFlatDist = targetValid ? FlatTo(target.Position).magnitude : float.PositiveInfinity;
+            float expectedDistAtImpact = Mathf.Max(0f, currentFlatDist - remainingLunge);
+            float expectedSurfaceDist = targetValid
+                ? Mathf.Max(0f, expectedDistAtImpact - target.BodyRadius)
+                : float.PositiveInfinity;
+
+            if (_activeCrescent != null)
+            {
+                if (!targetValid || expectedDistAtImpact > ClaudeNormalReach + 0.20f)
+                {
+                    CancelActiveCrescent();
+                    return;
+                }
+
+                float progress = _pendingCrescentFlightDuration > 0.001f
+                    ? Mathf.Clamp01(1f - (_pendingStrikeRemaining / _pendingCrescentFlightDuration))
+                    : 1f;
+                Vector3 updatedImpact = ComputeSurfaceImpactPoint(_activeCrescent.LaunchOrigin, target);
+                _activeCrescent.UpdateFlight(progress, updatedImpact);
+                return;
+            }
+
+            if (_pendingCrescentLaunched || _pendingStrikeRemaining > ClaudeCrescentLeadSeconds) return;
+            _pendingCrescentLaunched = true;
+
+            if (!targetValid
+                || expectedDistAtImpact > ClaudeNormalReach + 0.05f
+                || expectedSurfaceDist <= ClaudeMidRangeSurfaceThreshold)
+            {
+                return;
+            }
+
+            Vector3 launchOrigin = _weaponRig != null
+                ? _weaponRig.GetBladeTipWorld()
+                : (_mover.transform.position + _mover.transform.forward * 1.0f + Vector3.up * 1.15f);
+            Vector3 impactPoint = ComputeSurfaceImpactPoint(launchOrigin, target);
+            _pendingCrescentFlightDuration = Mathf.Max(0.016f, _pendingStrikeRemaining);
+            _activeCrescent = CombatStrikeVfx.SpawnClaudeFlyingCrescent(launchOrigin, impactPoint, _pendingStrikeComboStep);
+        }
+
+        private void CancelActiveCrescent()
+        {
+            if (_activeCrescent != null)
+            {
+                _activeCrescent.CancelImmediate();
+                _activeCrescent = null;
+            }
+        }
+
         private void ResolvePendingNormalStrike(string characterId, int comboStep)
         {
-            ICombatTarget primary = _host.GetPrimaryTarget();
-            if (primary == null || !primary.IsAlive || _mover == null) return;
+            ICombatTarget lockedTarget = _pendingStrikeTarget;
+            _pendingStrikeTarget = null;
+            FlyingSwordCrescent activeCrescent = _activeCrescent;
+            _activeCrescent = null;
+            _pendingCrescentLaunched = false;
+            _pendingCrescentFlightDuration = 0f;
+
+            if (_mover == null)
+            {
+                if (activeCrescent != null) activeCrescent.CancelImmediate();
+                return;
+            }
+
+            ICombatTarget primary = (lockedTarget != null && lockedTarget.IsAlive && lockedTarget.IsCombatEligible)
+                ? lockedTarget
+                : _host.GetPrimaryTarget();
 
             bool isClaude = string.Equals(characterId, CharacterIds.Claude, StringComparison.Ordinal);
-            Color fxColor = isClaude ? new Color(1.0f, 0.56f, 0.22f, 1f) : new Color(0.24f, 0.72f, 1.0f, 1f);
-            CombatVfxPrimitives.SpawnSlashArc(
-                _mover.transform.position + _mover.transform.forward * 1.15f + Vector3.up * 1.0f,
-                _mover.transform.rotation, fxColor, comboStep == 3 ? 2.4f : 1.6f, 0.16f);
-
             float reach = isClaude ? ClaudeNormalReach : DeepSeekNormalReach;
-            if (FlatTo(primary.Position).magnitude > reach) return;
+            Vector3 origin = _weaponRig != null
+                ? _weaponRig.GetWeaponOriginWorld(isClaude, comboStep)
+                : (_mover.transform.position + _mover.transform.forward * 0.6f + Vector3.up * 1.15f);
+
+            if (primary == null || !primary.IsAlive || FlatTo(primary.Position).magnitude > reach)
+            {
+                // Clean whiff: cancel any in-flight crescent immediately; subtle air streak or palm mist ONLY.
+                if (activeCrescent != null) activeCrescent.CancelImmediate();
+                if (isClaude) CombatStrikeVfx.SpawnMeleeWhiffSlash(origin, _mover.transform.rotation, comboStep);
+                else CombatStrikeVfx.SpawnHydroWhiffMist(origin, _mover.transform.forward, comboStep);
+                return;
+            }
 
             LastNormalStrikeHit = true;
+            Vector3 impactPoint = ComputeSurfaceImpactPoint(origin, primary);
+            if (isClaude)
+            {
+                float surfaceDist = Mathf.Max(0f, FlatTo(primary.Position).magnitude - primary.BodyRadius);
+                bool extendedWave = surfaceDist > ClaudeMidRangeSurfaceThreshold;
+                bool hasCrescentImpact = activeCrescent != null;
+                if (activeCrescent != null) activeCrescent.CompleteImpact(impactPoint);
+                CombatStrikeVfx.SpawnMeleeHitContactVfx(
+                    origin, impactPoint, _mover.transform.forward, comboStep, extendedWave, hasCrescentImpact);
+                if (_bus != null)
+                {
+                    _bus.PublishStrikeAudio(comboStep == 3
+                        ? CombatStrikeAudioKind.MeleeHitHeavy
+                        : (comboStep == 2 ? CombatStrikeAudioKind.MeleeHitMedium : CombatStrikeAudioKind.MeleeHitLight));
+                }
+            }
+            else
+            {
+                CombatStrikeVfx.SpawnHydroStreamStrike(origin, impactPoint, comboStep);
+                if (_bus != null) _bus.PublishStrikeAudio(comboStep == 3 ? CombatStrikeAudioKind.WaterHitHeavy : CombatStrikeAudioKind.WaterHitLight);
+            }
+
             _host.TokenPool.GainFromNormalSwing(comboStep);
             if (!isClaude) _host.IncrementDeepSeekChainFocus();
 
@@ -142,7 +300,7 @@ namespace ContextIsles.Runtime.Combat
                 if (!_notifiedHardenedShell)
                 {
                     _notifiedHardenedShell = true;
-                    Banner("⚠ Boss 过载外壳减伤（普攻 45%）！用 [E] 铺水核 → [R] 接力破防打出 1.55x 爆发！");
+                    Banner("Boss 过载外壳减伤：金光蓄力时用水核接力打断");
                 }
             }
 
@@ -160,6 +318,7 @@ namespace ContextIsles.Runtime.Combat
                     if (extra == primary) continue;
                     int splashDmg = CombatDamageCalculator.ComputeNormalSwingDamage(characterId, comboStep, extra.CurrentBreakKind);
                     _host.ApplyDamageToTarget(extra, splashDmg, toughness * 0.75f, false, DamagePopKind.Normal);
+                    if (!isClaude) CombatStrikeVfx.SpawnHydroSplash(extra.Position + Vector3.up * extra.AimHeight, Vector3.up, 5, 0.85f);
                 }
             }
 
@@ -391,6 +550,7 @@ namespace ContextIsles.Runtime.Combat
             }
 
             CombatVfxPrimitives.SpawnSlashArc(primary.Position + Vector3.up * 1.2f, _mover.transform.rotation, new Color(1.0f, 0.65f, 0.20f, 1f), 2.8f, 0.22f);
+            if (_weaponRig != null) _weaponRig.BeginMeleeSwingTrail(3, 0.24f, isGolden: false);
 
             // Never attach a fresh TargetMark onto defeated targets.
             if (aliveMarkedIds.Count == 0) return true;
@@ -419,6 +579,17 @@ namespace ContextIsles.Runtime.Combat
             CombatVfxPrimitives.SpawnExpandingRing(target.Position + Vector3.up, new Color(1.0f, 0.45f, 0.18f, 1f), 0.5f, 4.5f, 0.30f);
             _host.TriggerLocalHitstop(0.055f, target);
             Banner($"Claude 满层断点近战终结！({finDmg})");
+        }
+
+        private static Vector3 ComputeSurfaceImpactPoint(Vector3 origin, ICombatTarget target)
+        {
+            Vector3 center = target.Position + Vector3.up * Mathf.Max(0.45f, target.AimHeight * 0.85f);
+            Vector3 toOrigin = origin - center;
+            toOrigin.y = 0f;
+            float flatDist = toOrigin.magnitude;
+            if (flatDist < 0.05f) return center;
+            float surfaceOffset = Mathf.Min(target.BodyRadius * 0.72f, flatDist * 0.45f);
+            return center + (toOrigin / flatDist) * surfaceOffset;
         }
 
         private Vector3 FlatTo(Vector3 targetPos)

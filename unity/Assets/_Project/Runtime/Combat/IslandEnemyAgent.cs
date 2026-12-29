@@ -20,6 +20,8 @@ namespace ContextIsles.Runtime.Combat
     public sealed class IslandEnemyAgent : MonoBehaviour, ICombatTarget
     {
         private static int _nextAttackId = 50000;
+        private const float HitFlashDuration = 0.11f;
+        private const float HitDeformDuration = 0.20f;
 
         private int _entityId;
         private IslandEnemyKind _kind;
@@ -42,9 +44,14 @@ namespace ContextIsles.Runtime.Combat
         private Material _bodyMat;
         private Material _accentMat;
         private Material _telegraphMat;
+        private Material _contactShadowMat;
         private GameObject _markHalo;
         private Material _markMat;
         private Transform _visualRoot;
+        private Transform _hitDeformPivot;
+        private Transform _contactShadow;
+        private Vector3 _hitDeformBaseLocalPos;
+        private float _contactShadowBaseDiameter;
         private Color _baseColor;
 
         private BossCombatState _state = BossCombatState.IdleMove;
@@ -54,6 +61,11 @@ namespace ContextIsles.Runtime.Combat
         private float _hitFlashRemaining;
         private float _hitstopRemaining;
         private float _slowRemaining;
+        private bool _hitDeformActive;
+        private float _hitDeformElapsed;
+        private float _hitDeformAmplitude;
+        private float _currentHitDeformValue;
+        private Vector3 _hitDeformLocalDir = Vector3.back;
         private int _patternIndex;
         private bool _phase2Triggered;
         private Vector3 _telegraphWorldCenter;
@@ -75,6 +87,7 @@ namespace ContextIsles.Runtime.Combat
         public float BodyRadius => _kind == IslandEnemyKind.RuinElite ? 0.9f : 0.6f;
         public float AimHeight => _kind == IslandEnemyKind.RuinElite ? 1.8f : 1.0f;
         public Transform TargetTransform => transform;
+        public float ActiveHitDeformMagnitude => _hitDeformActive ? Mathf.Abs(_currentHitDeformValue) : 0f;
 
         public event Action<IslandEnemyAgent> Defeated;
         public event Action<IslandEnemyAgent> ElitePhase2Triggered;
@@ -131,81 +144,95 @@ namespace ContextIsles.Runtime.Combat
 
         private void BuildStylizedSlimeVisual()
         {
-            BuildCommonScaffold(1.45f);
-            _bodyMat = CombatVfxPrimitives.CreateUrpTransparentMaterial(new Color(_baseColor.r, _baseColor.g, _baseColor.b, 0.84f));
+            BuildCommonScaffold(1.45f, contactShadowRadius: 0.78f, contactShadowOpacity: 0.44f, hitDeformPivotY: 0f);
+            _bodyMat = CombatVfxPrimitives.CreateEnemyToonMaterial(
+                new Color(_baseColor.r, _baseColor.g, _baseColor.b, 0.86f),
+                rimStrength: 0.48f,
+                specStrength: 0.52f);
             _accentMat = CombatVfxPrimitives.CreateUrpColorMaterial(new Color(1.0f, 0.95f, 0.99f, 1f));
 
             ContextIsles.Runtime.Core.StylizedVisualLibrarySO lib = ContextIsles.Runtime.Core.StylizedVisualLibrarySO.Active;
             Mesh slimeMesh = lib != null ? lib.SlimeBodyMesh : null;
             if (slimeMesh != null)
             {
-                GameObject shell = AddMeshPart(_visualRoot, slimeMesh, "SlimeBody", Vector3.zero, Vector3.one * 1.05f, _bodyMat);
+                GameObject shell = AddMeshPart(_hitDeformPivot, slimeMesh, "SlimeBody", Vector3.zero, Vector3.one * 1.05f, _bodyMat);
                 _bodyRenderer = shell.GetComponent<Renderer>();
             }
             else
             {
-                GameObject shell = AddPart(_visualRoot, PrimitiveType.Sphere, "SlimeDome", new Vector3(0f, 0.48f, 0f), new Vector3(1.15f, 0.86f, 1.15f), _bodyMat);
+                GameObject shell = AddPart(_hitDeformPivot, PrimitiveType.Sphere, "SlimeDome", new Vector3(0f, 0.48f, 0f), new Vector3(1.15f, 0.86f, 1.15f), _bodyMat);
                 _bodyRenderer = shell.GetComponent<Renderer>();
             }
 
-            AddPart(_visualRoot, PrimitiveType.Cube, "GlitchCore", new Vector3(0f, 0.42f, 0f), new Vector3(0.32f, 0.32f, 0.32f), _accentMat).transform.localRotation = Quaternion.Euler(45f, 45f, 0f);
-            AddPart(_visualRoot, PrimitiveType.Sphere, "EyeL", new Vector3(-0.20f, 0.50f, 0.46f), Vector3.one * 0.13f, _accentMat);
-            AddPart(_visualRoot, PrimitiveType.Sphere, "EyeR", new Vector3(0.20f, 0.50f, 0.46f), Vector3.one * 0.13f, _accentMat);
+            AddPart(_hitDeformPivot, PrimitiveType.Cube, "GlitchCore", new Vector3(0f, 0.42f, 0f), new Vector3(0.32f, 0.32f, 0.32f), _accentMat).transform.localRotation = Quaternion.Euler(45f, 45f, 0f);
+            AddPart(_hitDeformPivot, PrimitiveType.Sphere, "EyeL", new Vector3(-0.20f, 0.50f, 0.46f), Vector3.one * 0.13f, _accentMat);
+            AddPart(_hitDeformPivot, PrimitiveType.Sphere, "EyeR", new Vector3(0.20f, 0.50f, 0.46f), Vector3.one * 0.13f, _accentMat);
         }
 
         private void BuildStylizedDroneVisual()
         {
-            BuildCommonScaffold(2.45f);
-            _bodyMat = CombatVfxPrimitives.CreateUrpColorMaterial(_baseColor);
+            BuildCommonScaffold(2.45f, contactShadowRadius: 0.82f, contactShadowOpacity: 0.34f, hitDeformPivotY: 1.55f);
+            _bodyMat = CombatVfxPrimitives.CreateEnemyToonMaterial(_baseColor, rimStrength: 0.40f, specStrength: 0.38f);
             _accentMat = CombatVfxPrimitives.CreateUrpColorMaterial(new Color(1.0f, 0.86f, 0.28f, 1f));
 
             ContextIsles.Runtime.Core.StylizedVisualLibrarySO lib = ContextIsles.Runtime.Core.StylizedVisualLibrarySO.Active;
             Mesh droneMesh = lib != null ? lib.DroneBodyMesh : null;
             if (droneMesh != null)
             {
-                GameObject chassis = AddMeshPart(_visualRoot, droneMesh, "DroneHull", new Vector3(0f, 1.55f, 0f), Vector3.one * 1.15f, _bodyMat);
+                GameObject chassis = AddMeshPart(_hitDeformPivot, droneMesh, "DroneHull", Vector3.zero, Vector3.one * 1.15f, _bodyMat);
                 _bodyRenderer = chassis.GetComponent<Renderer>();
-                AddPart(_visualRoot, PrimitiveType.Sphere, "OpticEye", new Vector3(0f, 1.55f, 0.44f), Vector3.one * 0.26f, _accentMat);
+                AddPart(_hitDeformPivot, PrimitiveType.Sphere, "OpticEye", new Vector3(0f, 0f, 0.44f), Vector3.one * 0.26f, _accentMat);
                 return;
             }
 
-            GameObject fallback = AddPart(_visualRoot, PrimitiveType.Cube, "DroneCore", new Vector3(0f, 1.55f, 0f), new Vector3(0.75f, 0.75f, 0.75f), _bodyMat);
+            GameObject fallback = AddPart(_hitDeformPivot, PrimitiveType.Cube, "DroneCore", Vector3.zero, new Vector3(0.75f, 0.75f, 0.75f), _bodyMat);
             fallback.transform.localRotation = Quaternion.Euler(45f, 45f, 0f);
             _bodyRenderer = fallback.GetComponent<Renderer>();
-            AddPart(_visualRoot, PrimitiveType.Sphere, "OpticEye", new Vector3(0f, 1.55f, 0.48f), Vector3.one * 0.28f, _accentMat);
-            AddPart(_visualRoot, PrimitiveType.Cube, "WingL", new Vector3(-0.78f, 1.55f, 0f), new Vector3(0.45f, 0.14f, 0.75f), _bodyMat);
-            AddPart(_visualRoot, PrimitiveType.Cube, "WingR", new Vector3(0.78f, 1.55f, 0f), new Vector3(0.45f, 0.14f, 0.75f), _bodyMat);
+            AddPart(_hitDeformPivot, PrimitiveType.Sphere, "OpticEye", new Vector3(0f, 0f, 0.48f), Vector3.one * 0.28f, _accentMat);
+            AddPart(_hitDeformPivot, PrimitiveType.Cube, "WingL", new Vector3(-0.78f, 0f, 0f), new Vector3(0.45f, 0.14f, 0.75f), _bodyMat);
+            AddPart(_hitDeformPivot, PrimitiveType.Cube, "WingR", new Vector3(0.78f, 0f, 0f), new Vector3(0.45f, 0.14f, 0.75f), _bodyMat);
         }
 
         private void BuildStylizedEliteVisual()
         {
-            BuildCommonScaffold(3.05f);
-            _bodyMat = CombatVfxPrimitives.CreateUrpColorMaterial(_baseColor);
+            BuildCommonScaffold(3.05f, contactShadowRadius: 1.25f, contactShadowOpacity: 0.46f, hitDeformPivotY: 0f);
+            _bodyMat = CombatVfxPrimitives.CreateEnemyToonMaterial(_baseColor, rimStrength: 0.36f, specStrength: 0.30f);
             _accentMat = CombatVfxPrimitives.CreateUrpColorMaterial(new Color(1.0f, 0.76f, 0.22f, 1f));
 
             ContextIsles.Runtime.Core.StylizedVisualLibrarySO lib = ContextIsles.Runtime.Core.StylizedVisualLibrarySO.Active;
             Mesh eliteMesh = lib != null ? lib.EliteBodyMesh : null;
             if (eliteMesh != null)
             {
-                GameObject sentinel = AddMeshPart(_visualRoot, eliteMesh, "SentinelArmor", Vector3.zero, Vector3.one * 1.08f, _bodyMat);
+                GameObject sentinel = AddMeshPart(_hitDeformPivot, eliteMesh, "SentinelArmor", Vector3.zero, Vector3.one * 1.08f, _bodyMat);
                 _bodyRenderer = sentinel.GetComponent<Renderer>();
-                AddPart(_visualRoot, PrimitiveType.Cube, "CoreDiamond", new Vector3(0f, 1.48f, 0.48f), new Vector3(0.44f, 0.44f, 0.24f), _accentMat).transform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+                AddPart(_hitDeformPivot, PrimitiveType.Cube, "CoreDiamond", new Vector3(0f, 1.48f, 0.48f), new Vector3(0.44f, 0.44f, 0.24f), _accentMat).transform.localRotation = Quaternion.Euler(0f, 0f, 45f);
                 return;
             }
 
-            GameObject torso = AddPart(_visualRoot, PrimitiveType.Cube, "SentinelTorso", new Vector3(0f, 1.35f, 0f), new Vector3(1.1f, 1.65f, 0.95f), _bodyMat);
+            GameObject torso = AddPart(_hitDeformPivot, PrimitiveType.Cube, "SentinelTorso", new Vector3(0f, 1.35f, 0f), new Vector3(1.1f, 1.65f, 0.95f), _bodyMat);
             _bodyRenderer = torso.GetComponent<Renderer>();
-            AddPart(_visualRoot, PrimitiveType.Cube, "CoreDiamond", new Vector3(0f, 1.45f, 0.45f), new Vector3(0.46f, 0.46f, 0.28f), _accentMat).transform.localRotation = Quaternion.Euler(0f, 0f, 45f);
-            AddPart(_visualRoot, PrimitiveType.Cube, "ShoulderL", new Vector3(-0.92f, 1.88f, 0f), new Vector3(0.58f, 0.52f, 0.72f), _bodyMat);
-            AddPart(_visualRoot, PrimitiveType.Cube, "ShoulderR", new Vector3(0.92f, 1.88f, 0f), new Vector3(0.58f, 0.52f, 0.72f), _bodyMat);
-            AddPart(_visualRoot, PrimitiveType.Cylinder, "RuneCrown", new Vector3(0f, 2.48f, 0f), new Vector3(1.15f, 0.05f, 1.15f), _accentMat);
+            AddPart(_hitDeformPivot, PrimitiveType.Cube, "CoreDiamond", new Vector3(0f, 1.45f, 0.45f), new Vector3(0.46f, 0.46f, 0.28f), _accentMat).transform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            AddPart(_hitDeformPivot, PrimitiveType.Cube, "ShoulderL", new Vector3(-0.92f, 1.88f, 0f), new Vector3(0.58f, 0.52f, 0.72f), _bodyMat);
+            AddPart(_hitDeformPivot, PrimitiveType.Cube, "ShoulderR", new Vector3(0.92f, 1.88f, 0f), new Vector3(0.58f, 0.52f, 0.72f), _bodyMat);
+            AddPart(_hitDeformPivot, PrimitiveType.Cylinder, "RuneCrown", new Vector3(0f, 2.48f, 0f), new Vector3(1.15f, 0.05f, 1.15f), _accentMat);
         }
 
-        private void BuildCommonScaffold(float markY)
+        private void BuildCommonScaffold(float markY, float contactShadowRadius, float contactShadowOpacity, float hitDeformPivotY)
         {
             var vr = new GameObject("VisualRoot");
             vr.transform.SetParent(transform, false);
             _visualRoot = vr.transform;
+
+            var deformGo = new GameObject("HitDeformPivot");
+            deformGo.transform.SetParent(_visualRoot, false);
+            _hitDeformBaseLocalPos = new Vector3(0f, hitDeformPivotY, 0f);
+            deformGo.transform.localPosition = _hitDeformBaseLocalPos;
+            _hitDeformPivot = deformGo.transform;
+
+            GameObject shadowGo = CombatVfxPrimitives.CreateContactShadowBlob(
+                transform, contactShadowRadius, contactShadowOpacity, out _contactShadowMat, 0.025f);
+            _contactShadow = shadowGo.transform;
+            _contactShadowBaseDiameter = Mathf.Max(0.4f, contactShadowRadius * 2f);
 
             GameObject ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             ring.name = "Telegraph";
@@ -256,7 +283,7 @@ namespace ContextIsles.Runtime.Combat
         {
             if (!IsAlive) return false;
             _currentHp = Mathf.Max(0, _currentHp - Mathf.Max(0, damage));
-            _hitFlashRemaining = 0.08f;
+            _hitFlashRemaining = HitFlashDuration;
 
             bool broke = false;
             if (interruptGoldTelegraph && _state == BossCombatState.GoldChargeTelegraph)
@@ -277,17 +304,24 @@ namespace ContextIsles.Runtime.Combat
             if (_currentHp <= 0)
             {
                 _state = BossCombatState.Defeated;
+                _hitDeformActive = false;
+                _currentHitDeformValue = 0f;
                 if (_telegraphRenderer != null) _telegraphRenderer.enabled = false;
                 UpdateMarkVisual(0);
                 CombatVfxPrimitives.SpawnExpandingRing(transform.position + Vector3.up * 0.4f, _baseColor, 0.4f, 3.6f, 0.32f);
                 Defeated?.Invoke(this);
                 gameObject.SetActive(false);
             }
-            else if (_kind == IslandEnemyKind.RuinElite && !_phase2Triggered && _currentHp <= _maxHp / 2 && _state != BossCombatState.Broken)
+            else
             {
-                _phase2Triggered = true;
-                SetState(BossCombatState.GoldChargeTelegraph, 2.8f, 9.5f);
-                ElitePhase2Triggered?.Invoke(this);
+                TriggerHitDeform(toughnessDamage, broke);
+                UpdateBodyColor();
+                if (_kind == IslandEnemyKind.RuinElite && !_phase2Triggered && _currentHp <= _maxHp / 2 && _state != BossCombatState.Broken)
+                {
+                    _phase2Triggered = true;
+                    SetState(BossCombatState.GoldChargeTelegraph, 2.8f, 9.5f);
+                    ElitePhase2Triggered?.Invoke(this);
+                }
             }
 
             return broke;
@@ -336,6 +370,7 @@ namespace ContextIsles.Runtime.Combat
             if (_slowRemaining > 0f) _slowRemaining = Mathf.Max(0f, _slowRemaining - dt);
             TickAi(dt);
             AnimateVisualSilhouette();
+            TickHitDeform(dt);
             UpdateBodyColor();
         }
 
@@ -348,6 +383,11 @@ namespace ContextIsles.Runtime.Combat
                 float bounce = Mathf.Abs(Mathf.Sin(t * 3.8f));
                 _visualRoot.localPosition = new Vector3(0f, bounce * 0.14f, 0f);
                 _visualRoot.localScale = new Vector3(1f + (1f - bounce) * 0.10f, 0.92f + bounce * 0.14f, 1f + (1f - bounce) * 0.10f);
+                if (_contactShadow != null)
+                {
+                    float d = _contactShadowBaseDiameter * (1f - bounce * 0.10f);
+                    _contactShadow.localScale = new Vector3(d, d, 1f);
+                }
             }
             else if (_kind == IslandEnemyKind.DriftDrone)
             {
@@ -364,6 +404,71 @@ namespace ContextIsles.Runtime.Combat
                 toP.y = 0f;
                 if (toP.sqrMagnitude > 0.05f) _visualRoot.rotation = Quaternion.LookRotation(toP.normalized, Vector3.up);
             }
+        }
+
+        private void TriggerHitDeform(float toughnessDamage, bool broke)
+        {
+            Vector3 worldPush = _player != null
+                ? (transform.position - _player.position)
+                : (_visualRoot != null ? -_visualRoot.forward : Vector3.back);
+            worldPush.y = 0f;
+            worldPush = worldPush.sqrMagnitude > 0.0001f ? worldPush.normalized : Vector3.back;
+
+            Vector3 localPush = _visualRoot != null ? _visualRoot.InverseTransformDirection(worldPush) : worldPush;
+            localPush.y = 0f;
+            _hitDeformLocalDir = localPush.sqrMagnitude > 0.0001f ? localPush.normalized : Vector3.back;
+
+            float tierStrength = (toughnessDamage >= 18f || broke) ? 1.18f : (toughnessDamage >= 12f ? 0.92f : 0.68f);
+            float kindScale = _kind == IslandEnemyKind.Slime404 ? 1.15f : (_kind == IslandEnemyKind.DriftDrone ? 0.95f : 0.74f);
+            _hitDeformAmplitude = tierStrength * kindScale;
+            _hitDeformElapsed = 0f;
+            _hitDeformActive = true;
+            ApplyHitDeformVisual();
+        }
+
+        private void TickHitDeform(float dt)
+        {
+            if (!_hitDeformActive) return;
+            _hitDeformElapsed += dt;
+            if (_hitDeformElapsed >= HitDeformDuration)
+            {
+                _hitDeformActive = false;
+                _currentHitDeformValue = 0f;
+                if (_hitDeformPivot != null)
+                {
+                    _hitDeformPivot.localPosition = _hitDeformBaseLocalPos;
+                    _hitDeformPivot.localRotation = Quaternion.identity;
+                    _hitDeformPivot.localScale = Vector3.one;
+                }
+                return;
+            }
+
+            ApplyHitDeformVisual();
+        }
+
+        private void ApplyHitDeformVisual()
+        {
+            if (_hitDeformPivot == null) return;
+            float u = Mathf.Clamp01(_hitDeformElapsed / HitDeformDuration);
+            float env = (1f - u) * (1f - u);
+            float response = Mathf.Cos(u * Mathf.PI * 1.65f) * env;
+            float deform = response * _hitDeformAmplitude;
+            _currentHitDeformValue = deform;
+
+            float alongX = _hitDeformLocalDir.x * _hitDeformLocalDir.x;
+            float alongZ = _hitDeformLocalDir.z * _hitDeformLocalDir.z;
+            float compress = 1f - 0.28f * deform;
+            float expand = 1f + 0.16f * deform;
+            float sx = Mathf.Clamp(Mathf.Lerp(expand, compress, alongX), 0.58f, 1.42f);
+            float sz = Mathf.Clamp(Mathf.Lerp(expand, compress, alongZ), 0.58f, 1.42f);
+            float sy = Mathf.Clamp(1f + 0.18f * deform, 0.72f, 1.38f);
+            _hitDeformPivot.localScale = new Vector3(sx, sy, sz);
+
+            Vector3 leanAxis = Vector3.Cross(Vector3.up, _hitDeformLocalDir);
+            _hitDeformPivot.localRotation = leanAxis.sqrMagnitude > 0.0001f
+                ? Quaternion.AngleAxis(deform * 20f, leanAxis.normalized)
+                : Quaternion.identity;
+            _hitDeformPivot.localPosition = _hitDeformBaseLocalPos + _hitDeformLocalDir * (deform * 0.14f);
         }
 
         private void TickAi(float dt)
@@ -506,17 +611,28 @@ namespace ContextIsles.Runtime.Combat
 
         private void UpdateBodyColor()
         {
+            if (_bodyMat == null) return;
             Color c = _baseColor;
-            if (_hitFlashRemaining > 0f) c = Color.white;
-            else if (_state == BossCombatState.GoldChargeTelegraph) c = new Color(0.85f, 0.56f, 0.10f, 1f);
+            if (_state == BossCombatState.GoldChargeTelegraph) c = new Color(0.85f, 0.56f, 0.10f, 1f);
             else if (_state == BossCombatState.Broken) c = _breakKind == BossBreakKind.OverloadBreak ? BossVisualPresenter.BrokenColor : BossVisualPresenter.StaggerColor;
-            SetMatColor(_bodyMat, c);
+            c.a = _kind == IslandEnemyKind.Slime404 ? 0.86f : 1f;
+
+            float flashAmt = _hitFlashRemaining > 0f ? Mathf.Clamp01(_hitFlashRemaining / HitFlashDuration) * 0.78f : 0f;
+            if (_bodyMat.HasProperty(CombatVfxPrimitives.FlashAmountPropId))
+            {
+                SetMatColor(_bodyMat, c);
+                _bodyMat.SetFloat(CombatVfxPrimitives.FlashAmountPropId, flashAmt);
+            }
+            else
+            {
+                SetMatColor(_bodyMat, Color.Lerp(c, Color.white, flashAmt));
+            }
         }
 
         private static void SetMatColor(Material mat, Color color)
         {
             if (mat == null) return;
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
+            if (mat.HasProperty(CombatVfxPrimitives.BaseColorPropId)) mat.SetColor(CombatVfxPrimitives.BaseColorPropId, color);
             else mat.color = color;
         }
 
@@ -525,6 +641,7 @@ namespace ContextIsles.Runtime.Combat
             if (_bodyMat != null) Destroy(_bodyMat);
             if (_accentMat != null) Destroy(_accentMat);
             if (_telegraphMat != null) Destroy(_telegraphMat);
+            if (_contactShadowMat != null) Destroy(_contactShadowMat);
             if (_markMat != null) Destroy(_markMat);
         }
     }

@@ -22,3 +22,8 @@ MonoBehaviour:
   _bossCoreMesh: {fileID: 5399627652035288498, guid: 91a87ed4499c249f1a996cdbcef5e9ca, type: 3}
   _bossRingMesh: {fileID: -5323140299551927925, guid: 2075d2ee70f2b4d649e786fd5bee4a5c, type: 3}
   _bossShardMesh: {fileID: -390478066995300271, guid: d156a2561d84d4864a1e91e0c5a48695, type: 3}
+  _claudeRapierHiltMesh: {fileID: -3529745405637535926, guid: 69e1853a591f24b82b8a3d2771f7bc7f, type: 3}
+  _claudeRapierBladeMesh: {fileID: -2699535343198303149, guid: 7d488e56c35bd458f8f1d24f0c88eb4f, type: 3}
+  _enemyToonShader: {fileID: 4800000, guid: 3f36077b5df4a4f5d80590c9f798866f, type: 3}
+  _hydroStreamShader: {fileID: 4800000, guid: 0ccdaa29750d94ed8b6dd587b91aed0c, type: 3}
+  _skillVfxShader: {fileID: 4800000, guid: 4eca5ef20ba9645209d234e6148d6720, type: 3}

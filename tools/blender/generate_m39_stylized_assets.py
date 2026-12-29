@@ -890,8 +890,97 @@ def build_public_figurine(filename, is_claude):
     export_objects(filename, objs)
 
 
+# ==============================================================================
+# 9. M3.10a ORIGINAL MIT CLAUDE STYLIZED RAPIER (Extends along Blender +Y -> Unity +Z)
+# ==============================================================================
+def build_claude_rapier():
+    # Hilt: grip centered at origin (0,0,0), pommel at y=-0.16..-0.09, handguard & crescent cross-prongs at y=0.0..0.11
+    clear_scene()
+    bm_h = bmesh.new()
+    # Slightly oval wrapped leather/ivory grip along Y (-0.095..0.045)
+    add_lofted_tube(
+        bm_h,
+        [Vector((0, -0.10, 0)), Vector((0, -0.05, 0)), Vector((0, 0.0, 0)), Vector((0, 0.045, 0))],
+        [(0.017, 0.020), (0.019, 0.022), (0.019, 0.022), (0.017, 0.020)],
+        sides=10,
+    )
+    # Spherical faceted counterbalance pommel + collar ring
+    bmesh.ops.create_icosphere(
+        bm_h, subdivisions=2, radius=0.032,
+        matrix=Matrix.Translation((0, -0.132, 0)) @ Matrix.Diagonal((0.92, 1.15, 0.92, 1.0))
+    )
+    add_cone(bm_h, (0, -0.102, 0), 0.022, 0.017, 0.022, segs=10, rot_euler=(math.pi * 0.5, 0, 0))
+    add_cone(bm_h, (0, 0.052, 0), 0.020, 0.034, 0.026, segs=10, rot_euler=(math.pi * 0.5, 0, 0))
+
+    # Swept anime cup/collar guard at y=0.068
+    add_cone(bm_h, (0, 0.072, 0), 0.058, 0.030, 0.036, segs=12, rot_euler=(math.pi * 0.5, 0, 0))
+    # Twin curved crescent cross-prongs flanking the blade base (aligned vertically along +/-Z so visible in profile)
+    for sz in (-1.0, 1.0):
+        add_lofted_tube(
+            bm_h,
+            [
+                Vector((0, 0.060, sz * 0.022)),
+                Vector((0, 0.064, sz * 0.078)),
+                Vector((0, 0.095, sz * 0.125)),
+                Vector((0, 0.128, sz * 0.138)),
+            ],
+            [0.013, 0.011, 0.008, 0.003],
+            sides=8,
+        )
+    # Slender knuckle bow curving backward over the palm side (+X -> -Y)
+    add_lofted_tube(
+        bm_h,
+        [
+            Vector((0, 0.062, -0.045)),
+            Vector((0, 0.025, -0.088)),
+            Vector((0, -0.045, -0.092)),
+            Vector((0, -0.105, -0.065)),
+            Vector((0, -0.126, -0.022)),
+        ],
+        [0.008, 0.007, 0.007, 0.007, 0.006],
+        sides=7,
+    )
+    export_objects("Claude_Rapier_Hilt.fbx", [add_mesh_object("Claude_Rapier_Hilt", bm_h, smooth=True)])
+
+    # Blade: sleek tapered diamond-section crystalline refactor blade along Blender +Y (0.08..1.10 -> Unity +Z)
+    clear_scene()
+    bm_b = bmesh.new()
+    stations = [
+        (0.08, 0.013, 0.032),  # strong ricasso near guard
+        (0.22, 0.012, 0.028),
+        (0.45, 0.010, 0.024),
+        (0.72, 0.008, 0.018),
+        (0.95, 0.005, 0.011),
+        (1.06, 0.003, 0.005),
+    ]
+    rings = []
+    for y, rx, rz in stations:
+        v_r = bm_b.verts.new((rx, y, 0.0))
+        v_t = bm_b.verts.new((0.0, y, rz))
+        v_l = bm_b.verts.new((-rx, y, 0.0))
+        v_b = bm_b.verts.new((0.0, y, -rz))
+        rings.append((v_r, v_t, v_l, v_b))
+    for i in range(len(rings) - 1):
+        a = rings[i]
+        b = rings[i + 1]
+        for s in range(4):
+            sn = (s + 1) % 4
+            bm_b.faces.new((a[s], a[sn], b[sn], b[s]))
+    # Base cap & sharp crystalline needle tip at y=1.12
+    bm_b.faces.new(list(reversed(rings[0])))
+    tip = bm_b.verts.new((0.0, 1.12, 0.0))
+    last = rings[-1]
+    for s in range(4):
+        sn = (s + 1) % 4
+        bm_b.faces.new((last[s], last[sn], tip))
+    # Subtle raised diamond fuller wing near ricasso for anime silhouette pop
+    for sz in (-1.0, 1.0):
+        add_box(bm_b, (0.0, 0.16, sz * 0.026), (0.014, 0.14, 0.012), bevel_width=0.002)
+    export_objects("Claude_Rapier_Blade.fbx", [add_mesh_object("Claude_Rapier_Blade", bm_b, smooth=False)])
+
+
 def main():
-    print(f"[M3.9 Blender] Generating stylized anime 3D assets -> {OUT_DIR}")
+    print(f"[M3.9/M3.10a Blender] Generating stylized anime 3D assets -> {OUT_DIR}")
     build_stylized_tree()
     build_stylized_pavilion()
     build_stylized_arch()
@@ -901,7 +990,8 @@ def main():
     build_enemies_and_boss()
     build_public_figurine("PublicFallback_DeepSeek.fbx", is_claude=False)
     build_public_figurine("PublicFallback_Claude.fbx", is_claude=True)
-    print("[M3.9 Blender] ALL 24 stylized FBX meshes generated successfully!")
+    build_claude_rapier()
+    print("[M3.9/M3.10a Blender] ALL stylized FBX meshes generated successfully!")
 
 
 if __name__ == "__main__":

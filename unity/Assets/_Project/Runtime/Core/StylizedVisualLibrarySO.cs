@@ -26,6 +26,13 @@ namespace ContextIsles.Runtime.Core
         [SerializeField] private Mesh _bossRingMesh;
         [SerializeField] private Mesh _bossShardMesh;
 
+        [Header("M3.10a Weapon Meshes & Combat Shaders")]
+        [SerializeField] private Mesh _claudeRapierHiltMesh;
+        [SerializeField] private Mesh _claudeRapierBladeMesh;
+        [SerializeField] private Shader _enemyToonShader;
+        [SerializeField] private Shader _hydroStreamShader;
+        [SerializeField] private Shader _skillVfxShader;
+
         public Mesh AbyssalWhaleMesh => _abyssalWhaleMesh;
         public Mesh SlashArcMesh => _slashArcMesh;
         public Shader AbyssalWhaleShader => _abyssalWhaleShader;
@@ -36,6 +43,11 @@ namespace ContextIsles.Runtime.Core
         public Mesh BossCoreMesh => _bossCoreMesh;
         public Mesh BossRingMesh => _bossRingMesh;
         public Mesh BossShardMesh => _bossShardMesh;
+        public Mesh ClaudeRapierHiltMesh => _claudeRapierHiltMesh;
+        public Mesh ClaudeRapierBladeMesh => _claudeRapierBladeMesh;
+        public Shader EnemyToonShader => _enemyToonShader;
+        public Shader HydroStreamShader => _hydroStreamShader;
+        public Shader SkillVfxShader => _skillVfxShader;
 
         private void OnEnable()
         {
@@ -53,7 +65,12 @@ namespace ContextIsles.Runtime.Core
             Mesh eliteBodyMesh,
             Mesh bossCoreMesh,
             Mesh bossRingMesh,
-            Mesh bossShardMesh)
+            Mesh bossShardMesh,
+            Mesh claudeRapierHiltMesh = null,
+            Mesh claudeRapierBladeMesh = null,
+            Shader enemyToonShader = null,
+            Shader hydroStreamShader = null,
+            Shader skillVfxShader = null)
         {
             _abyssalWhaleMesh = abyssalWhaleMesh;
             _slashArcMesh = slashArcMesh;
@@ -65,6 +82,11 @@ namespace ContextIsles.Runtime.Core
             _bossCoreMesh = bossCoreMesh;
             _bossRingMesh = bossRingMesh;
             _bossShardMesh = bossShardMesh;
+            _claudeRapierHiltMesh = claudeRapierHiltMesh;
+            _claudeRapierBladeMesh = claudeRapierBladeMesh;
+            _enemyToonShader = enemyToonShader;
+            _hydroStreamShader = hydroStreamShader;
+            _skillVfxShader = skillVfxShader;
         }
 #endif
     }

@@ -10,15 +10,145 @@ namespace ContextIsles.Runtime.Combat
     /// </summary>
     public static class CombatVfxPrimitives
     {
+        public static readonly int BaseColorPropId = Shader.PropertyToID("_BaseColor");
+        public static readonly int RimStrengthPropId = Shader.PropertyToID("_RimStrength");
+        public static readonly int SpecStrengthPropId = Shader.PropertyToID("_SpecStrength");
+        public static readonly int FlashColorPropId = Shader.PropertyToID("_FlashColor");
+        public static readonly int FlashAmountPropId = Shader.PropertyToID("_FlashAmount");
+        public static readonly int CrackColorPropId = Shader.PropertyToID("_CrackColor");
+        public static readonly int CrackAmountPropId = Shader.PropertyToID("_CrackAmount");
+        public static readonly int JellyRimBoostPropId = Shader.PropertyToID("_JellyRimBoost");
+        public static readonly int ModePropId = Shader.PropertyToID("_Mode");
+        public static readonly int AgePropId = Shader.PropertyToID("_Age");
+        public static readonly int AlphaScalePropId = Shader.PropertyToID("_AlphaScale");
+
+        private static readonly int SrcBlendPropId = Shader.PropertyToID("_SrcBlend");
+        private static readonly int DstBlendPropId = Shader.PropertyToID("_DstBlend");
+        private static readonly int ZWritePropId = Shader.PropertyToID("_ZWrite");
+        private static readonly int BaseMapPropId = Shader.PropertyToID("_BaseMap");
+        private static Texture2D _softContactShadowTex;
+
         public static Material CreateUrpColorMaterial(Color color)
         {
             Shader shader = Shader.Find("Universal Render Pipeline/Unlit")
                 ?? Shader.Find("Universal Render Pipeline/Lit")
                 ?? Shader.Find("Standard");
             Material mat = new Material(shader);
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
+            if (mat.HasProperty(BaseColorPropId)) mat.SetColor(BaseColorPropId, color);
             else mat.color = color;
             return mat;
+        }
+
+        public static Material CreateEnemyToonMaterial(Color baseColor, float rimStrength = 0.35f, float specStrength = 0.25f)
+        {
+            ContextIsles.Runtime.Core.StylizedVisualLibrarySO lib = ContextIsles.Runtime.Core.StylizedVisualLibrarySO.Active;
+            Shader shader = (lib != null && lib.EnemyToonShader != null)
+                ? lib.EnemyToonShader
+                : Shader.Find("ContextIsles/StylizedEnemyToon");
+            if (shader == null)
+            {
+                shader = Shader.Find("Universal Render Pipeline/Lit")
+                    ?? Shader.Find("Universal Render Pipeline/Unlit")
+                    ?? Shader.Find("Standard");
+            }
+
+            Material mat = new Material(shader);
+            if (mat.HasProperty(BaseColorPropId)) mat.SetColor(BaseColorPropId, baseColor);
+            else mat.color = baseColor;
+
+            if (mat.HasProperty(RimStrengthPropId)) mat.SetFloat(RimStrengthPropId, rimStrength);
+            if (mat.HasProperty(SpecStrengthPropId)) mat.SetFloat(SpecStrengthPropId, specStrength);
+            if (mat.HasProperty(FlashAmountPropId)) mat.SetFloat(FlashAmountPropId, 0f);
+            if (mat.HasProperty(CrackAmountPropId)) mat.SetFloat(CrackAmountPropId, 0f);
+
+            bool translucent = baseColor.a < 0.98f;
+            if (mat.HasProperty(SrcBlendPropId))
+            {
+                if (translucent)
+                {
+                    mat.SetOverrideTag("RenderType", "Transparent");
+                    mat.SetFloat(SrcBlendPropId, (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                    mat.SetFloat(DstBlendPropId, (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                    mat.SetFloat(ZWritePropId, 1f);
+                    if (mat.HasProperty(JellyRimBoostPropId)) mat.SetFloat(JellyRimBoostPropId, 0.65f);
+                    // Queue 2450 renders over opaque inner cores (2000) while remaining <= 2500 for URP shadow casting.
+                    mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.AlphaTest;
+                }
+                else
+                {
+                    mat.SetOverrideTag("RenderType", "Opaque");
+                    mat.SetFloat(SrcBlendPropId, (float)UnityEngine.Rendering.BlendMode.One);
+                    mat.SetFloat(DstBlendPropId, (float)UnityEngine.Rendering.BlendMode.Zero);
+                    mat.SetFloat(ZWritePropId, 1f);
+                    if (mat.HasProperty(JellyRimBoostPropId)) mat.SetFloat(JellyRimBoostPropId, 0f);
+                    mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Geometry;
+                }
+            }
+
+            return mat;
+        }
+
+        public static GameObject CreateContactShadowBlob(
+            Transform parent,
+            float radius,
+            float opacity,
+            out Material ownedMaterial,
+            float yOffset = 0.025f)
+        {
+            GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            quad.name = "ContactShadow";
+            DestroyCollider(quad);
+            quad.transform.SetParent(parent, false);
+            quad.transform.localPosition = new Vector3(0f, yOffset, 0f);
+            quad.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            float diameter = Mathf.Max(0.4f, radius * 2f);
+            quad.transform.localScale = new Vector3(diameter, diameter, 1f);
+
+            ownedMaterial = CreateUrpTransparentMaterial(new Color(0.08f, 0.11f, 0.20f, Mathf.Clamp01(opacity)));
+            Texture2D radialTex = GetSoftContactShadowTexture();
+            if (ownedMaterial.HasProperty(BaseMapPropId)) ownedMaterial.SetTexture(BaseMapPropId, radialTex);
+            ownedMaterial.mainTexture = radialTex;
+            // Render below danger telegraph rings (3000) so ground contact shadows never obscure attack warnings.
+            ownedMaterial.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent - 50;
+
+            Renderer r = quad.GetComponent<Renderer>();
+            r.sharedMaterial = ownedMaterial;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            return quad;
+        }
+
+        private static Texture2D GetSoftContactShadowTexture()
+        {
+            if (_softContactShadowTex != null) return _softContactShadowTex;
+
+            const int size = 64;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, mipChain: false)
+            {
+                name = "ContextIsles_SoftContactShadow",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+                hideFlags = HideFlags.HideAndDontSave
+            };
+
+            var pixels = new Color[size * size];
+            float half = (size - 1) * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y - half) / half;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x - half) / half;
+                    float dist = Mathf.Sqrt(nx * nx + ny * ny) / 0.94f;
+                    float fade = 1f - Mathf.SmoothStep(0.14f, 1.0f, Mathf.Clamp01(dist));
+                    pixels[y * size + x] = new Color(1f, 1f, 1f, fade * fade);
+                }
+            }
+
+            tex.SetPixels(pixels);
+            tex.Apply(updateMipmaps: false, makeNoLongerReadable: true);
+            _softContactShadowTex = tex;
+            return _softContactShadowTex;
         }
 
         public static Material CreateUrpTransparentMaterial(Color color)
@@ -39,6 +169,23 @@ namespace ContextIsles.Runtime.Combat
             return mat;
         }
 
+        public static Material CreateSkillVfxMaterial(Color color, float mode, float alphaScale = 1f)
+        {
+            ContextIsles.Runtime.Core.StylizedVisualLibrarySO lib = ContextIsles.Runtime.Core.StylizedVisualLibrarySO.Active;
+            Shader shader = (lib != null && lib.SkillVfxShader != null)
+                ? lib.SkillVfxShader
+                : Shader.Find("ContextIsles/StylizedSkillVfx");
+            if (shader == null) return CreateUrpTransparentMaterial(color);
+
+            Material mat = new Material(shader);
+            if (mat.HasProperty(BaseColorPropId)) mat.SetColor(BaseColorPropId, color);
+            else mat.color = color;
+            if (mat.HasProperty(ModePropId)) mat.SetFloat(ModePropId, mode);
+            if (mat.HasProperty(AgePropId)) mat.SetFloat(AgePropId, 0f);
+            if (mat.HasProperty(AlphaScalePropId)) mat.SetFloat(AlphaScalePropId, Mathf.Clamp(alphaScale, 0f, 2f));
+            return mat;
+        }
+
         public static void SpawnExpandingRing(Vector3 pos, Color color, float startScale, float endScale, float duration)
         {
             GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -48,8 +195,10 @@ namespace ContextIsles.Runtime.Combat
             go.transform.localScale = new Vector3(startScale, 0.04f, startScale);
 
             Renderer r = go.GetComponent<Renderer>();
-            Material mat = CreateUrpColorMaterial(color);
+            Material mat = CreateSkillVfxMaterial(color, mode: 2f, alphaScale: Mathf.Clamp01(color.a));
             r.sharedMaterial = mat;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
 
             TransientScaleFade fx = go.AddComponent<TransientScaleFade>();
             fx.Init(mat, new Vector3(startScale, 0.04f, startScale), new Vector3(endScale, 0.02f, endScale), duration);
@@ -74,7 +223,7 @@ namespace ContextIsles.Runtime.Combat
                     mat.SetColor("_CoreColor", new Color(color.r * 2.4f + 0.4f, color.g * 2.2f + 0.35f, color.b * 1.9f + 0.25f, 1f));
                     mat.SetColor("_TrailColor", new Color(color.r * 1.8f, color.g * 1.4f, color.b * 1.2f, 0.9f));
                     mat.SetFloat("_SweepSpeed", 7.0f);
-                    mat.SetFloat("_AlphaScale", 1.05f);
+                    mat.SetFloat(AlphaScalePropId, 1.05f * Mathf.Clamp01(color.a));
                 }
                 else
                 {
@@ -82,6 +231,8 @@ namespace ContextIsles.Runtime.Combat
                 }
 
                 mr.sharedMaterial = mat;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
                 float s = Mathf.Max(0.35f, width * 0.24f);
                 Vector3 start = new Vector3(s * 0.65f, s * 0.85f, s * 0.65f);
                 Vector3 end = new Vector3(s * 1.18f, s * 0.95f, s * 1.18f);
@@ -99,8 +250,10 @@ namespace ContextIsles.Runtime.Combat
             fallback.transform.localScale = fbStart;
 
             Renderer r = fallback.GetComponent<Renderer>();
-            Material fbMat = CreateUrpColorMaterial(color);
+            Material fbMat = color.a < 0.98f ? CreateUrpTransparentMaterial(color) : CreateUrpColorMaterial(color);
             r.sharedMaterial = fbMat;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
 
             TransientScaleFade fx = fallback.AddComponent<TransientScaleFade>();
             fx.Init(fbMat, fbStart, fbEnd, duration);
@@ -182,6 +335,7 @@ namespace ContextIsles.Runtime.Combat
         private Vector3 _endScale;
         private float _duration;
         private float _elapsed;
+        private bool _hasAgeProp;
 
         public void Init(Material ownedMat, Vector3 startScale, Vector3 endScale, float duration)
         {
@@ -189,6 +343,10 @@ namespace ContextIsles.Runtime.Combat
             _startScale = startScale;
             _endScale = endScale;
             _duration = Mathf.Max(0.05f, duration);
+            _elapsed = 0f;
+            transform.localScale = _startScale;
+            _hasAgeProp = _ownedMat != null && _ownedMat.HasProperty(CombatVfxPrimitives.AgePropId);
+            if (_hasAgeProp) _ownedMat.SetFloat(CombatVfxPrimitives.AgePropId, 0f);
         }
 
         private void Update()
@@ -196,6 +354,7 @@ namespace ContextIsles.Runtime.Combat
             _elapsed += Time.unscaledDeltaTime;
             float t = Mathf.Clamp01(_elapsed / _duration);
             transform.localScale = Vector3.Lerp(_startScale, _endScale, t);
+            if (_hasAgeProp && _ownedMat != null) _ownedMat.SetFloat(CombatVfxPrimitives.AgePropId, t);
             if (_elapsed >= _duration) Destroy(gameObject);
         }
 
@@ -232,18 +391,26 @@ namespace ContextIsles.Runtime.Combat
             coreGo.name = "OrbCore";
             CombatVfxPrimitives.DestroyCollider(coreGo);
             coreGo.transform.SetParent(transform, false);
+            coreGo.transform.localScale = Vector3.one * 0.45f;
             _core = coreGo.transform;
-            _coreMat = CombatVfxPrimitives.CreateUrpColorMaterial(WaterBlue);
-            coreGo.GetComponent<Renderer>().sharedMaterial = _coreMat;
+            _coreMat = CombatVfxPrimitives.CreateSkillVfxMaterial(WaterBlue, mode: 0f);
+            Renderer coreRenderer = coreGo.GetComponent<Renderer>();
+            coreRenderer.sharedMaterial = _coreMat;
+            coreRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            coreRenderer.receiveShadows = false;
 
             GameObject ringGo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             ringGo.name = "TimingRing";
             CombatVfxPrimitives.DestroyCollider(ringGo);
             ringGo.transform.SetParent(transform, false);
             ringGo.transform.localPosition = new Vector3(0f, -0.75f, 0f);
+            ringGo.transform.localScale = new Vector3(2.8f, 0.03f, 2.8f);
             _ring = ringGo.transform;
-            _ringMat = CombatVfxPrimitives.CreateUrpColorMaterial(WaterBlue);
-            ringGo.GetComponent<Renderer>().sharedMaterial = _ringMat;
+            _ringMat = CombatVfxPrimitives.CreateSkillVfxMaterial(WaterBlue, mode: 1f);
+            Renderer ringRenderer = ringGo.GetComponent<Renderer>();
+            ringRenderer.sharedMaterial = _ringMat;
+            ringRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            ringRenderer.receiveShadows = false;
         }
 
         private void Update()
@@ -271,7 +438,7 @@ namespace ContextIsles.Runtime.Combat
         private static void SetMatColor(Material mat, Color color)
         {
             if (mat == null) return;
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
+            if (mat.HasProperty(CombatVfxPrimitives.BaseColorPropId)) mat.SetColor(CombatVfxPrimitives.BaseColorPropId, color);
             else mat.color = color;
         }
 

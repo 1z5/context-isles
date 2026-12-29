@@ -165,6 +165,7 @@ namespace ContextIsles.Editor
             ThirdPersonMover mover = player.AddComponent<ThirdPersonMover>();
             mover.SetCameraTransformForEditor(cam.transform);
             CharacterLocomotionAnimator loco = player.AddComponent<CharacterLocomotionAnimator>();
+            player.AddComponent<CharacterWeaponRig>();
 
             // === Camp Partner NPC ===
             GameObject npcRoot = new GameObject("CampPartnerNpc");

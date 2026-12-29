@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
 using ContextIsles.Domain.Combat;
 using UnityEngine;
 
@@ -8,14 +12,30 @@ namespace ContextIsles.Runtime.Combat
     /// - Crisp crystalline chime the moment a ChargeOrb enters the 65%-90% Golden Window
     /// - Rising warning shimmer when Boss starts Gold Charge telegraph
     /// - Distinct Golden Handoff / Overload Break vs Stagger Break impacts & Perfect Dodge ping
-    /// Safe no-op in headless batchmode; disposes all generated AudioClips in OnDestroy.
+    /// - Refined melee blade transients (tight Combo 3 impact without electronic bell tail) and crisp hydro splashes
+    /// Safe no-op playback in headless batchmode while still firing <see cref="CuePlayed"/> and supporting WAV export.
     /// </summary>
     public sealed class CombatAudioCuePlayer : MonoBehaviour
     {
         private const int SampleRate = 22050;
+        private const float DefaultSourceVolume = 0.55f;
+
+        private readonly struct GeneratedClipEntry
+        {
+            public readonly string Name;
+            public readonly float[] Samples;
+
+            public GeneratedClipEntry(string name, float[] samples)
+            {
+                Name = name;
+                Samples = samples;
+            }
+        }
 
         [SerializeField] private CombatEventBus _eventBus;
         [SerializeField] private CombatEncounterController _encounter;
+
+        private readonly List<GeneratedClipEntry> _generatedClips = new List<GeneratedClipEntry>(20);
 
         private AudioSource _source;
         private AudioClip _goldenWindowClip;
@@ -29,10 +49,23 @@ namespace ContextIsles.Runtime.Combat
         private AudioClip _overloadBreakClip;
         private AudioClip _staggerBreakClip;
         private AudioClip _perfectDodgeClip;
+        private AudioClip _meleeWhooshLightClip;
+        private AudioClip _meleeWhooshHeavyClip;
+        private AudioClip _waterCastWhooshClip;
+        private AudioClip _meleeHitLightClip;
+        private AudioClip _meleeHitMediumClip;
+        private AudioClip _meleeHitHeavyClip;
+        private AudioClip _waterHitLightClip;
+        private AudioClip _waterHitHeavyClip;
 
         private int _lastGoldenChimePayloadId = -1;
         private int _lastCastPayloadId = -1;
         private BossCombatState _lastBossState = BossCombatState.IdleMove;
+
+        /// <summary>
+        /// Fired whenever a combat cue is triggered (even in headless batchmode), passing (clipName, effectiveVolume).
+        /// </summary>
+        public event Action<string, float> CuePlayed;
 
 #if UNITY_EDITOR
         public void ConfigureForEditor(CombatEventBus eventBus, CombatEncounterController encounter = null)
@@ -42,14 +75,27 @@ namespace ContextIsles.Runtime.Combat
         }
 #endif
 
+        public void ExportAllClipsAsWav(string outputDir)
+        {
+            if (string.IsNullOrEmpty(outputDir)) return;
+            Directory.CreateDirectory(outputDir);
+            for (int i = 0; i < _generatedClips.Count; i++)
+            {
+                GeneratedClipEntry entry = _generatedClips[i];
+                if (string.IsNullOrEmpty(entry.Name) || entry.Samples == null || entry.Samples.Length == 0) continue;
+                WriteMonoPcm16Wav(Path.Combine(outputDir, entry.Name + ".wav"), entry.Samples, SampleRate);
+            }
+        }
+
         private void Awake()
         {
             _source = GetComponent<AudioSource>();
             if (_source == null) _source = gameObject.AddComponent<AudioSource>();
             _source.playOnAwake = false;
             _source.spatialBlend = 0f;
-            _source.volume = 0.55f;
+            _source.volume = DefaultSourceVolume;
 
+            _generatedClips.Clear();
             _goldenWindowClip = CreateTwoToneChime("Cue_GoldenWindow", 880f, 1318.5f, 0.22f, 0.42f);
             _goldTelegraphClip = CreateSweepTone("Cue_GoldTelegraph", 330f, 523.25f, 0.28f, 0.30f);
             _goldenHandoffClip = CreateGoldenChordImpact("Cue_GoldenHandoff", 0.38f, 0.56f);
@@ -61,6 +107,14 @@ namespace ContextIsles.Runtime.Combat
             _overloadBreakClip = CreateImpactChime("Cue_OverloadBreak", 110f, 784f, 0.34f, 0.55f);
             _staggerBreakClip = CreateSweepTone("Cue_StaggerBreak", 260f, 150f, 0.20f, 0.36f);
             _perfectDodgeClip = CreateSweepTone("Cue_PerfectDodge", 660f, 1174.6f, 0.16f, 0.38f);
+            _meleeWhooshLightClip = CreateWhoosh("Cue_MeleeWhooshLight", 0.14f, 1600f, 520f, 0.24f, 1337);
+            _meleeWhooshHeavyClip = CreateWhoosh("Cue_MeleeWhooshHeavy", 0.22f, 1100f, 260f, 0.34f, 7331);
+            _waterCastWhooshClip = CreateWaterCast("Cue_WaterCastWhoosh", 0.13f, 0.19f, 4242);
+            _meleeHitLightClip = CreateBladeCut("Cue_MeleeHitLight", 0.10f, 265f, 1360f, 0.30f);
+            _meleeHitMediumClip = CreateBladeCut("Cue_MeleeHitMedium", 0.12f, 295f, 1620f, 0.34f);
+            _meleeHitHeavyClip = CreateHeavyBladeImpact("Cue_MeleeHitHeavy", 0.18f, 0.44f);
+            _waterHitLightClip = CreateHydroImpact("Cue_WaterHitLight", 0.105f, 680f, 0.28f, isHeavy: false, seed: 9001);
+            _waterHitHeavyClip = CreateHydroImpact("Cue_WaterHitHeavy", 0.175f, 460f, 0.39f, isHeavy: true, seed: 9002);
         }
 
         private void OnEnable()
@@ -71,6 +125,7 @@ namespace ContextIsles.Runtime.Combat
             _eventBus.HandoffExecuted += HandleHandoffExecuted;
             _eventBus.PerfectDodgeTriggered += HandlePerfectDodge;
             _eventBus.DamagePopRequested += HandleDamagePop;
+            _eventBus.StrikeAudioRequested += HandleStrikeAudio;
         }
 
         private void OnDisable()
@@ -81,6 +136,7 @@ namespace ContextIsles.Runtime.Combat
             _eventBus.HandoffExecuted -= HandleHandoffExecuted;
             _eventBus.PerfectDodgeTriggered -= HandlePerfectDodge;
             _eventBus.DamagePopRequested -= HandleDamagePop;
+            _eventBus.StrikeAudioRequested -= HandleStrikeAudio;
         }
 
         private void OnDestroy()
@@ -96,6 +152,15 @@ namespace ContextIsles.Runtime.Combat
             DestroyClip(ref _overloadBreakClip);
             DestroyClip(ref _staggerBreakClip);
             DestroyClip(ref _perfectDodgeClip);
+            DestroyClip(ref _meleeWhooshLightClip);
+            DestroyClip(ref _meleeWhooshHeavyClip);
+            DestroyClip(ref _waterCastWhooshClip);
+            DestroyClip(ref _meleeHitLightClip);
+            DestroyClip(ref _meleeHitMediumClip);
+            DestroyClip(ref _meleeHitHeavyClip);
+            DestroyClip(ref _waterHitLightClip);
+            DestroyClip(ref _waterHitHeavyClip);
+            _generatedClips.Clear();
         }
 
         private void HandlePayloadChanged(ContextPayload payload)
@@ -144,19 +209,36 @@ namespace ContextIsles.Runtime.Combat
 
         private void HandleDamagePop(Vector3 _, int __, DamagePopKind kind)
         {
-            if (kind == DamagePopKind.Normal) Play(_hitConfirmClip, 0.65f);
-            else if (kind == DamagePopKind.MeleeFinisher || kind == DamagePopKind.BurstQ || kind == DamagePopKind.NaturalDetonation) Play(_heavyHitClip, 0.85f);
+            // Normal attacks play layered swing/contact cues via StrikeAudioRequested (no muddy double hit beep).
+            if (kind == DamagePopKind.MeleeFinisher || kind == DamagePopKind.BurstQ || kind == DamagePopKind.NaturalDetonation) Play(_heavyHitClip, 0.85f);
+        }
+
+        private void HandleStrikeAudio(CombatStrikeAudioKind kind)
+        {
+            switch (kind)
+            {
+                case CombatStrikeAudioKind.MeleeWhooshLight: Play(_meleeWhooshLightClip, 0.62f); break;
+                case CombatStrikeAudioKind.MeleeWhooshHeavy: Play(_meleeWhooshHeavyClip, 0.78f); break;
+                case CombatStrikeAudioKind.WaterCastWhoosh: Play(_waterCastWhooshClip, 0.56f); break;
+                case CombatStrikeAudioKind.MeleeHitLight: Play(_meleeHitLightClip, 0.78f); break;
+                case CombatStrikeAudioKind.MeleeHitMedium: Play(_meleeHitMediumClip, 0.84f); break;
+                case CombatStrikeAudioKind.MeleeHitHeavy: Play(_meleeHitHeavyClip, 0.94f); break;
+                case CombatStrikeAudioKind.WaterHitLight: Play(_waterHitLightClip, 0.74f); break;
+                case CombatStrikeAudioKind.WaterHitHeavy: Play(_waterHitHeavyClip, 0.88f); break;
+            }
         }
 
         private void HandlePerfectDodge(int _) => Play(_perfectDodgeClip, 0.80f);
 
         private void Play(AudioClip clip, float volumeScale)
         {
-            if (Application.isBatchMode || _source == null || clip == null) return;
+            if (clip == null) return;
+            CuePlayed?.Invoke(clip.name, volumeScale * (_source != null ? _source.volume : DefaultSourceVolume));
+            if (Application.isBatchMode || _source == null) return;
             _source.PlayOneShot(clip, volumeScale);
         }
 
-        private static AudioClip CreateTwoToneChime(string name, float f1, float f2, float duration, float amp)
+        private AudioClip CreateTwoToneChime(string name, float f1, float f2, float duration, float amp)
         {
             int count = Mathf.Max(64, Mathf.RoundToInt(SampleRate * duration));
             float[] data = new float[count];
@@ -172,7 +254,7 @@ namespace ContextIsles.Runtime.Combat
             return BuildClip(name, data);
         }
 
-        private static AudioClip CreateSweepTone(string name, float startFreq, float endFreq, float duration, float amp)
+        private AudioClip CreateSweepTone(string name, float startFreq, float endFreq, float duration, float amp)
         {
             int count = Mathf.Max(64, Mathf.RoundToInt(SampleRate * duration));
             float[] data = new float[count];
@@ -189,7 +271,7 @@ namespace ContextIsles.Runtime.Combat
             return BuildClip(name, data);
         }
 
-        private static AudioClip CreateImpactChime(string name, float bassFreq, float bellFreq, float duration, float amp)
+        private AudioClip CreateImpactChime(string name, float bassFreq, float bellFreq, float duration, float amp)
         {
             int count = Mathf.Max(64, Mathf.RoundToInt(SampleRate * duration));
             float[] data = new float[count];
@@ -204,7 +286,7 @@ namespace ContextIsles.Runtime.Combat
             return BuildClip(name, data);
         }
 
-        private static AudioClip CreateGoldenChordImpact(string name, float duration, float amp)
+        private AudioClip CreateGoldenChordImpact(string name, float duration, float amp)
         {
             int count = Mathf.Max(64, Mathf.RoundToInt(SampleRate * duration));
             float[] data = new float[count];
@@ -221,11 +303,202 @@ namespace ContextIsles.Runtime.Combat
             return BuildClip(name, data);
         }
 
-        private static AudioClip BuildClip(string name, float[] samples)
+        private AudioClip CreateWhoosh(string name, float duration, float startHz, float endHz, float amp, int seed)
         {
+            int count = Mathf.Max(64, Mathf.RoundToInt(SampleRate * duration));
+            float[] data = new float[count];
+            var rng = new System.Random(seed);
+            float lp = 0f;
+            for (int i = 0; i < count; i++)
+            {
+                float frac = i / (float)count;
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                float cutoff = Mathf.Lerp(startHz, endHz, frac);
+                float alpha = Mathf.Clamp01((2f * Mathf.PI * cutoff) / SampleRate);
+                lp += alpha * (white - lp);
+                float env = Mathf.Sin(frac * Mathf.PI) * Mathf.Clamp01(frac * 6f);
+                data[i] = Mathf.Clamp(lp * env * amp * 1.9f, -0.9f, 0.9f);
+            }
+
+            return BuildClip(name, data);
+        }
+
+        private AudioClip CreateWaterCast(string name, float duration, float amp, int seed)
+        {
+            int count = Mathf.Max(64, Mathf.RoundToInt(SampleRate * duration));
+            float[] data = new float[count];
+            var rng = new System.Random(seed);
+            float lp = 0f;
+            float phase = 0f;
+            for (int i = 0; i < count; i++)
+            {
+                float frac = i / (float)count;
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                float cutoff = Mathf.Lerp(320f, 880f, frac);
+                lp += Mathf.Clamp01((2f * Mathf.PI * cutoff) / SampleRate) * (white - lp);
+                float freq = Mathf.Lerp(330f, 720f, frac * frac);
+                phase += (2f * Mathf.PI * freq) / SampleRate;
+                float env = Mathf.Sin(frac * Mathf.PI) * Mathf.Clamp01(frac * 8f);
+                float softRush = lp * 0.42f;
+                float liquidSwirl = Mathf.Sin(phase) * 0.52f;
+                data[i] = Mathf.Clamp((softRush + liquidSwirl) * env * amp, -0.9f, 0.9f);
+            }
+
+            return BuildClip(name, data);
+        }
+
+        private AudioClip CreateBladeCut(string name, float duration, float bodyHz, float ringHz, float amp)
+        {
+            int count = Mathf.Max(64, Mathf.RoundToInt(SampleRate * duration));
+            float[] data = new float[count];
+            var rng = new System.Random((int)ringHz);
+            float prevWhite = 0f;
+            float prevHp = 0f;
+            float bodyPhase = 0f;
+            for (int i = 0; i < count; i++)
+            {
+                float t = i / (float)SampleRate;
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                float hp1 = (white - prevWhite) * 0.65f;
+                float hp2 = (hp1 - prevHp) * 0.72f;
+                prevWhite = white;
+                prevHp = hp1;
+
+                // Crisp high-frequency metallic blade shear + tight scrape; subdued inharmonic steel shimmer (no synth chirp).
+                float razorShear = hp2 * Mathf.Exp(-t * 88f) * 0.76f;
+                float edgeScrape = hp1 * Mathf.Exp(-t * 46f) * 0.34f;
+                bodyPhase += (2f * Mathf.PI * (bodyHz * Mathf.Exp(-t * 16f))) / SampleRate;
+                float body = Mathf.Sin(bodyPhase) * Mathf.Exp(-t * 42f) * 0.44f;
+                float steelCluster = (
+                    Mathf.Sin(2f * Mathf.PI * ringHz * t) * 0.36f
+                    + Mathf.Sin(2f * Mathf.PI * (ringHz * 1.37f) * t) * 0.28f
+                    + Mathf.Sin(2f * Mathf.PI * (ringHz * 1.83f) * t) * 0.20f
+                    + Mathf.Sin(2f * Mathf.PI * (ringHz * 2.41f) * t) * 0.16f) * Mathf.Exp(-t * 54f) * 0.22f;
+                data[i] = Mathf.Clamp((razorShear + edgeScrape + body + steelCluster) * amp, -0.95f, 0.95f);
+            }
+
+            return BuildClip(name, data);
+        }
+
+        private AudioClip CreateHeavyBladeImpact(string name, float duration, float amp)
+        {
+            int count = Mathf.Max(64, Mathf.RoundToInt(SampleRate * duration));
+            float[] data = new float[count];
+            var rng = new System.Random(3003);
+            float prevWhite = 0f;
+            float bassPhase = 0f;
+            for (int i = 0; i < count; i++)
+            {
+                float t = i / (float)SampleRate;
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                float hpNoise = (white - prevWhite) * 0.65f;
+                prevWhite = white;
+
+                // Weighty low-end punch + razor blade cut transient; 880Hz sheen heavily shortened/attenuated (zero electronic bell tail).
+                float bassFreq = 132f * Mathf.Exp(-t * 8.5f) + 54f;
+                bassPhase += (2f * Mathf.PI * bassFreq) / SampleRate;
+                float bass = Mathf.Sin(bassPhase) * Mathf.Exp(-t * 20f) * 0.66f;
+                float bladeTransient = hpNoise * Mathf.Exp(-t * 92f) * 0.56f;
+                float steelCut = (Mathf.Sin(2f * Mathf.PI * 1440f * t) * 0.60f
+                    + Mathf.Sin(2f * Mathf.PI * 2180f * t) * 0.40f) * Mathf.Exp(-t * 44f) * 0.28f;
+                float briefGlint = Mathf.Sin(2f * Mathf.PI * 880f * t) * Mathf.Exp(-t * 38f) * 0.14f;
+                data[i] = Mathf.Clamp((bass + bladeTransient + steelCut + briefGlint) * amp, -0.95f, 0.95f);
+            }
+
+            return BuildClip(name, data);
+        }
+
+        private AudioClip CreateHydroImpact(string name, float duration, float bubbleHz, float amp, bool isHeavy, int seed)
+        {
+            int count = Mathf.Max(64, Mathf.RoundToInt(SampleRate * duration));
+            float[] data = new float[count];
+            var rng = new System.Random(seed);
+            float lpFast = 0f;
+            float lpMid = 0f;
+            float lpLow = 0f;
+            float prevWhite = 0f;
+            float bodyPhase = 0f;
+            float dropPhase = 0f;
+            float bassPhase = 0f;
+
+            for (int i = 0; i < count; i++)
+            {
+                float t = i / (float)SampleRate;
+                float frac = i / (float)count;
+
+                // Broadband crisp liquid break snap + textured droplet splatter (replaces pure-sine bubble ping).
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                float hpSnap = (white - prevWhite) * 0.62f;
+                prevWhite = white;
+
+                lpFast += 0.52f * (white - lpFast);
+                lpMid += 0.24f * (white - lpMid);
+                lpLow += 0.08f * (white - lpLow);
+                float midSplashBand = lpFast - lpLow;
+                float bodySplashBand = lpMid - lpLow;
+
+                float impactSnap = hpSnap * Mathf.Exp(-t * (isHeavy ? 52f : 72f)) * 0.56f;
+                float granuleMod = 0.72f + 0.28f * Mathf.Sin(t * (isHeavy ? 210f : 290f) + white * 0.6f);
+                float splashSpray = midSplashBand * granuleMod * Mathf.Exp(-t * (isHeavy ? 22f : 36f)) * 0.72f;
+
+                float secondarySpray = 0f;
+                if (t > 0.020f)
+                {
+                    float ts = t - 0.020f;
+                    secondarySpray = bodySplashBand * Mathf.Exp(-ts * (isHeavy ? 18f : 34f)) * (isHeavy ? 0.52f : 0.36f);
+                }
+
+                // Subtle damped aqueous thud + minimal low-gain droplet hint (no cartoon sine beep).
+                bodyPhase += (2f * Mathf.PI * Mathf.Lerp(235f, 128f, Mathf.Clamp01(frac * 1.6f))) / SampleRate;
+                float waterThud = Mathf.Sin(bodyPhase) * Mathf.Exp(-t * (isHeavy ? 28f : 40f)) * 0.28f;
+
+                dropPhase += (2f * Mathf.PI * (bubbleHz * Mathf.Lerp(0.88f, 1.38f, frac))) / SampleRate;
+                float subtleDrop = Mathf.Sin(dropPhase) * Mathf.Exp(-t * (isHeavy ? 34f : 46f)) * 0.14f;
+
+                float heavySurge = 0f;
+                if (isHeavy)
+                {
+                    bassPhase += (2f * Mathf.PI * Mathf.Lerp(152f, 78f, frac)) / SampleRate;
+                    heavySurge = Mathf.Sin(bassPhase) * Mathf.Exp(-t * 19f) * 0.42f;
+                }
+
+                data[i] = Mathf.Clamp((impactSnap + splashSpray + secondarySpray + waterThud + subtleDrop + heavySurge) * amp, -0.95f, 0.95f);
+            }
+
+            return BuildClip(name, data);
+        }
+
+        private AudioClip BuildClip(string name, float[] samples)
+        {
+            _generatedClips.Add(new GeneratedClipEntry(name, samples));
             AudioClip clip = AudioClip.Create(name, samples.Length, 1, SampleRate, false);
             clip.SetData(samples, 0);
             return clip;
+        }
+
+        private static void WriteMonoPcm16Wav(string filePath, float[] samples, int sampleRate)
+        {
+            int dataBytes = samples.Length * 2;
+            using var fs = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.None);
+            using var bw = new BinaryWriter(fs, Encoding.ASCII);
+            bw.Write(Encoding.ASCII.GetBytes("RIFF"));
+            bw.Write(36 + dataBytes);
+            bw.Write(Encoding.ASCII.GetBytes("WAVE"));
+            bw.Write(Encoding.ASCII.GetBytes("fmt "));
+            bw.Write(16);
+            bw.Write((short)1);
+            bw.Write((short)1);
+            bw.Write(sampleRate);
+            bw.Write(sampleRate * 2);
+            bw.Write((short)2);
+            bw.Write((short)16);
+            bw.Write(Encoding.ASCII.GetBytes("data"));
+            bw.Write(dataBytes);
+            for (int i = 0; i < samples.Length; i++)
+            {
+                short pcm = (short)Mathf.RoundToInt(Mathf.Clamp(samples[i], -1f, 1f) * 32767f);
+                bw.Write(pcm);
+            }
         }
 
         private static void DestroyClip(ref AudioClip clip)

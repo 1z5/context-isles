@@ -486,7 +486,10 @@ namespace ContextIsles.Runtime.World
         }
 
         private void HandleElitePhase2Triggered(IslandEnemyAgent elite)
-            => PublishBanner("★ 废墟精英金光蓄力！按 [E] 铺水核 → [R] 接力打断触发过载破防！");
+        {
+            // ExpeditionHudOverlay renders the live CombatActionPromptResolver gold-charge callout bar at top-center;
+            // omit a static one-shot status banner beneath it so keys never duplicate or go stale on character switch.
+        }
 
         private void HandleEnemyDefeated(IslandEnemyAgent enemy)
         {
@@ -553,7 +556,7 @@ namespace ContextIsles.Runtime.World
             if (outcome == ExpeditionOutcome.Victory && _audioDirector != null) _audioDirector.PlayVictoryFanfare();
             if (_encounter != null) _encounter.SetInputPausedForUi(true);
             if (_cameraRig != null && !Application.isBatchMode) _cameraRig.UnlockCursor();
-            if (!savedOk) PublishBanner($"⚠ 结算完成但存档写入失败：{saveErr}（可在结算界面点击重试）");
+            if (!savedOk) PublishBanner($"[保存失败] 结算完成但存档写入失败：{saveErr}（可在结算界面点击重试）");
         }
 
         private void ApplyPersistentWorldVisuals()

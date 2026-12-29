@@ -14,6 +14,11 @@ namespace ContextIsles.Runtime.UI
     /// </summary>
     public sealed class CombatHudController : MonoBehaviour
     {
+        private const float BannerBoxWidth = 800f;
+        private const float BannerTextWidth = 760f;
+        private const float BannerMinHeight = 38f;
+        private const float BannerVerticalPadding = 14f;
+
         [SerializeField] private CombatEventBus _eventBus;
         [SerializeField] private CombatEncounterController _encounter;
 
@@ -42,6 +47,7 @@ namespace ContextIsles.Runtime.UI
         private Camera _mainCamera;
         private GUIStyle _labelStyle;
         private GUIStyle _centerBoldStyle;
+        private GUIStyle _bannerMeasureStyle;
         private GUIStyle _damageStyle;
         private GUIStyle _smallStyle;
         private bool _bossBarVisible = true;
@@ -49,6 +55,8 @@ namespace ContextIsles.Runtime.UI
         private bool _compactModeForIsland;
         private bool _combatClusterVisible = true;
         private bool _showFullKeybindHelp;
+        private int _trackedEliteGoldId = -1;
+        private float _trackedEliteGoldStartTime;
 
         public void ConfigureVisibility(bool bossBarVisible, bool showF8Badge, bool compactModeForIsland = false, bool combatClusterVisible = true)
         {
@@ -58,27 +66,67 @@ namespace ContextIsles.Runtime.UI
             _combatClusterVisible = combatClusterVisible;
         }
 
+        public bool IsBossBarVisible => _bossBarVisible;
         public bool IsCombatClusterVisible => _combatClusterVisible;
         public bool IsKeybindHelpExpanded => !_compactModeForIsland || _showFullKeybindHelp;
         public bool IsF8BadgeVisible => _showF8Badge && (!_compactModeForIsland || _showFullKeybindHelp);
         public bool IsGoldenHighlightActive => _goldenFlashRemaining > 0f;
+        public bool HasActiveChargeOrb => _eligiblePayload != null && _eligiblePayload.IsActive && _eligiblePayload.Type == PayloadType.ChargeOrb;
+        public float LastMeasuredBannerHeight { get; private set; }
+        public string ActiveBannerText => _bannerRemaining > 0f ? _bannerText : string.Empty;
+        public void ClearFloatingDamageNumbers() => _damagePops.Clear();
+
+        public CombatPromptOutput ResolveCurrentCombatPrompt()
+            => CombatActionPromptResolver.Resolve(BuildPromptInput(overrideEliteGold: false, eliteGoldRemainingSec: 0f));
+
+        public CombatPromptOutput ResolveEliteGoldPrompt(float goldRemainingSeconds)
+            => CombatActionPromptResolver.Resolve(BuildPromptInput(overrideEliteGold: true, eliteGoldRemainingSec: goldRemainingSeconds));
+
+        public float GetTrackedEliteGoldRemainingSeconds(int entityId)
+        {
+            if (_trackedEliteGoldId != entityId)
+            {
+                _trackedEliteGoldId = entityId;
+                _trackedEliteGoldStartTime = Time.time;
+            }
+
+            return Mathf.Clamp(2.8f - (Time.time - _trackedEliteGoldStartTime), 0f, 2.8f);
+        }
+
+        public void ResetTrackedEliteGold() => _trackedEliteGoldId = -1;
         public float LeftColumnBottomY
         {
             get
             {
                 if (_compactModeForIsland && !_showFullKeybindHelp) return 62f;
                 if (_compactModeForIsland && !_combatClusterVisible) return 168f;
-                if (_compactModeForIsland) return 218f;
-                return 224f;
+                if (_compactModeForIsland) return 262f;
+                return 268f;
             }
         }
 
         public void SetKeybindHelpExpandedForTest(bool expanded) => _showFullKeybindHelp = expanded;
 
+        public float ComputeBannerBoxHeight(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return 0f;
+            GUIStyle style = GetBannerMeasureStyle();
+            float measured = 0f;
+            if (style != null)
+            {
+                try { measured = style.CalcHeight(new GUIContent(text), BannerTextWidth); }
+                catch { measured = 0f; }
+            }
+
+            float estimated = EstimateWrappedTextHeight(text, BannerTextWidth, 20f);
+            float contentHeight = Mathf.Max(measured, estimated);
+            return Mathf.Max(BannerMinHeight, Mathf.Ceil(contentHeight) + BannerVerticalPadding);
+        }
+
         public static string FormatFieldZonePrompt(int eligibleTargetCount)
             => eligibleTargetCount > 0
-                ? $"DeepSeek 领域生效中（圈内 {eligibleTargetCount} 目标）— 按 [R] 领域坍缩爆发"
-                : "DeepSeek 领域生效中（圈内无目标 · 按 [E] 铺新载体）";
+                ? $"DeepSeek 领域生效中（圈内 {eligibleTargetCount} 目标）— 按 [R] 接力坍缩"
+                : "DeepSeek 领域生效中（圈内无目标 · 按 [E] 铺水核）";
 
 #if UNITY_EDITOR
         public void ConfigureForEditor(CombatEventBus eventBus, CombatEncounterController encounter)
@@ -184,7 +232,7 @@ namespace ContextIsles.Runtime.UI
             DrawBox(new Rect(x - 14f, 18f, barW + 28f, boxH), new Color(0.06f, 0.08f, 0.13f, 0.82f));
 
             string bossTitle = _encounter.Boss != null && _encounter.Boss.HasHardenedShell
-                ? "死循环哨卫 · OOM 构造体  [过载外壳 · 用 E→R 破防]"
+                ? "死循环哨卫 · OOM 构造体  [过载外壳]"
                 : "死循环哨卫 · OOM 构造体";
             GUI.Label(new Rect(x, 22f, barW, 28f), bossTitle, _centerBoldStyle);
 
@@ -200,11 +248,11 @@ namespace ContextIsles.Runtime.UI
 
             if (showAlertRow)
             {
-                bool hasOrb = _eligiblePayload != null && _eligiblePayload.IsActive && _eligiblePayload.Type == PayloadType.ChargeOrb;
-                Color alertBg = GetBossAlertColor(_bossSnap.State, _bossSnap.BreakKind, hasOrb);
+                CombatPromptOutput prompt = ResolveCurrentCombatPrompt();
+                Color alertBg = GetBossAlertColor(_bossSnap.State, _bossSnap.BreakKind, prompt.HighlightsInterruptR);
                 Rect alertRect = new Rect(x, 102f, barW, 34f);
                 DrawBox(alertRect, alertBg);
-                GUI.Label(alertRect, GetBossActionPrompt(_bossSnap, hasOrb, _compactModeForIsland), _centerBoldStyle);
+                GUI.Label(alertRect, GetBossActionPrompt(_bossSnap, prompt, _compactModeForIsland), _centerBoldStyle);
             }
 
             if (IsF8BadgeVisible)
@@ -226,16 +274,24 @@ namespace ContextIsles.Runtime.UI
             float y = 928f;
             DrawBox(new Rect(x - 16f, y - 12f, w + 32f, 134f), new Color(0.06f, 0.08f, 0.13f, 0.84f));
 
-            // 1. Active ContextPayload bar (maturity + golden window 65%-90% highlight).
+            // 1. Active ContextPayload bar — shares CombatActionPromptResolver with top Boss/Elite alert strip.
             Rect ctxRect = new Rect(x, y, w, 32f);
-            if (_eligiblePayload != null && _eligiblePayload.IsActive)
+            CombatPromptInput promptInput = BuildPromptInput(overrideEliteGold: false, eliteGoldRemainingSec: 0f);
+            CombatPromptOutput resolvedPrompt = CombatActionPromptResolver.Resolve(promptInput);
+
+            if (promptInput.TargetInGoldTelegraph && !resolvedPrompt.HighlightsInterruptR)
+            {
+                DrawBox(ctxRect, new Color(0.46f, 0.34f, 0.08f, 0.88f));
+                GUI.Label(ctxRect, resolvedPrompt.BottomActionText, _centerBoldStyle);
+            }
+            else if (_eligiblePayload != null && _eligiblePayload.IsActive)
             {
                 if (_eligiblePayload.Type == PayloadType.ChargeOrb)
                 {
                     float gMin = _encounter.Mods.GoldenWindowMin;
                     float gMax = _encounter.Mods.GoldenWindowMax;
                     bool golden = _eligiblePayload.IsInGoldenWindow(gMin, gMax);
-                    if (golden)
+                    if (golden || resolvedPrompt.HighlightsInterruptR)
                     {
                         float pulse = 0.65f + 0.35f * Mathf.Sin(Time.unscaledTime * 16f);
                         DrawBox(new Rect(ctxRect.x - 4f, ctxRect.y - 4f, ctxRect.width + 8f, ctxRect.height + 8f),
@@ -244,46 +300,38 @@ namespace ContextIsles.Runtime.UI
 
                     DrawBar(ctxRect, _eligiblePayload.Maturity, golden ? new Color(1.0f, 0.84f, 0.18f, 1f) : new Color(0.22f, 0.68f, 1.0f, 1f));
                     DrawBox(new Rect(ctxRect.x + ctxRect.width * gMin, ctxRect.y, ctxRect.width * (gMax - gMin), 4f), new Color(1f, 0.96f, 0.35f, 1f));
-                    string msg = golden
-                        ? $"★ 黄金窗 ({_eligiblePayload.Maturity * 100f:F0}%) — 立刻按 [R] (+{10 + _encounter.Mods.GoldenHandoffExtraHitRefund} Token)"
-                        : $"DeepSeek [{_eligiblePayload.EffortTier}] 水核 {_eligiblePayload.Maturity * 100f:F0}% — [R] 瞬移引爆";
-                    GUI.Label(ctxRect, msg, _centerBoldStyle);
+                    GUI.Label(ctxRect, resolvedPrompt.BottomActionText, _centerBoldStyle);
                 }
                 else if (_eligiblePayload.Type == PayloadType.TargetMark)
                 {
                     float frac = _eligiblePayload.MaxRecordedHits > 0 ? (float)_eligiblePayload.RecordedHits / _eligiblePayload.MaxRecordedHits : 0f;
                     DrawBar(ctxRect, frac, new Color(1.0f, 0.56f, 0.20f, 1f));
-                    string msg = _eligiblePayload.RecordedHits >= _eligiblePayload.MaxRecordedHits
-                        ? $"★ 断点满层 ({_eligiblePayload.RecordedHits}/{_eligiblePayload.MaxRecordedHits}) — 下刀近战终结 或 [R] 追踪弹幕"
-                        : $"Claude 断点标记 ({_eligiblePayload.RecordedHits}/{_eligiblePayload.MaxRecordedHits}) — 普攻叠层 或 [R] 追踪";
-                    GUI.Label(ctxRect, msg, _centerBoldStyle);
+                    GUI.Label(ctxRect, resolvedPrompt.BottomActionText, _centerBoldStyle);
                 }
                 else
                 {
-                    int zoneTargets = _encounter.GetCollapsibleFieldZoneTargetCount(_eligiblePayload);
+                    int zoneTargets = promptInput.CollapsibleFieldZoneTargets;
                     Color zoneBarCol = zoneTargets > 0
                         ? new Color(0.25f, 0.78f, 0.92f, 1f)
                         : new Color(0.22f, 0.34f, 0.42f, 0.85f);
                     DrawBar(ctxRect, 1f - _eligiblePayload.Maturity, zoneBarCol);
-                    GUI.Label(ctxRect, FormatFieldZonePrompt(zoneTargets), _centerBoldStyle);
+                    GUI.Label(ctxRect, resolvedPrompt.BottomActionText, _centerBoldStyle);
                 }
             }
             else
             {
                 DrawBox(ctxRect, new Color(0.16f, 0.19f, 0.25f, 0.75f));
-                string holdHint = _encounter.IsHoldingSkillE
-                    ? $"长按 E 思考强度: [{_encounter.PreviewHoldEffortTier}]（松手释放 / 闪避取消）"
-                    : "无活跃载体 — 按 [E] 铺水核/标记（[R] 待命）";
-                GUI.Label(ctxRect, holdHint, _centerBoldStyle);
+                GUI.Label(ctxRect, resolvedPrompt.BottomActionText, _centerBoldStyle);
             }
 
             // 2. Shared Token bar with 60-Q notch.
             Rect tokRect = new Rect(x, y + 40f, w, 30f);
             float tokFrac = _tokenMax > 0 ? (float)_tokenCurrent / _tokenMax : 0f;
-            bool canQ = _tokenCurrent >= CombatBalanceDefaults.BurstQTokenCost && _encounter.BurstQCooldownRemaining <= 0f;
+            int qCost = promptInput.BurstQTokenCost;
+            bool canQ = _tokenCurrent >= qCost && _encounter.BurstQCooldownRemaining <= 0f;
             DrawBar(tokRect, tokFrac, canQ ? new Color(0.26f, 0.92f, 0.74f, 1f) : new Color(0.26f, 0.62f, 0.96f, 1f));
             DrawBox(new Rect(tokRect.x + tokRect.width * 0.60f, tokRect.y - 2f, 3f, tokRect.height + 4f), Color.white);
-            string qStatus = canQ ? " | [Q] 就绪!" : (_encounter.BurstQCooldownRemaining > 0f ? $" | Q CD {_encounter.BurstQCooldownRemaining:F1}s" : " | Q 需 60");
+            string qStatus = canQ ? " | [Q] 就绪!" : (_encounter.BurstQCooldownRemaining > 0f ? $" | Q CD {_encounter.BurstQCooldownRemaining:F1}s" : $" | Q 需 {qCost}");
             GUI.Label(tokRect, $"共享 Token: {_tokenCurrent} / {_tokenMax}{qStatus}", _centerBoldStyle);
 
             // 3. Player HP & Active Party Badges.
@@ -310,6 +358,7 @@ namespace ContextIsles.Runtime.UI
 
             string f6Hint = (Application.isEditor || Debug.isDebugBuild) ? " · F6 切场" : string.Empty;
             string legend;
+            float w = 396f;
             float h;
             if (_compactModeForIsland && !_combatClusterVisible)
             {
@@ -317,6 +366,7 @@ namespace ContextIsles.Runtime.UI
                          "WASD 移动 · Space 跳/滑翔\n" +
                          "1/2 切人 · F 对话/出征\n" +
                          $"Esc/Alt 放/锁鼠{f6Hint}";
+                w = 336f;
                 h = 142f;
             }
             else if (_compactModeForIsland)
@@ -324,25 +374,27 @@ namespace ContextIsles.Runtime.UI
                 legend = "算力群岛键位（[H] 收起）\n" +
                          "WASD 移动 · Space 跳/空中滑翔\n" +
                          "左键 普攻 · 右键/Shift 闪避\n" +
-                         "E 蓄力 · R 接力 · Q 大招\n" +
+                         "E 铺水核/标记 · R 接力 · Q 大招\n" +
                          "1/2 切人 · F 互动 · Tab 锁敌\n" +
+                         "倍率: 外壳普攻 45% · 过载破防 1.55x · 失衡 1.25x\n" +
                          $"F7 实验场 · F8 金光 · F9 震屏{f6Hint}";
-                h = 192f;
+                h = 236f;
             }
             else
             {
                 legend = "M1 战斗键位\n" +
                          "WASD 移动 · Space 跳/滑翔\n" +
                          "左键 普攻 · 右键/Shift 闪避\n" +
-                         "E 点/长按蓄力 · R 接力 · Q 大招\n" +
+                         "E 铺水核/标记 · R 接力 · Q 大招\n" +
                          "1/2 切人 · Tab 锁敌\n" +
+                         "倍率: 外壳普攻 45% · 过载破防 1.55x · 失衡 1.25x\n" +
                          "Esc/Alt 放/锁鼠 (左键回锁)\n" +
                          $"F5 重开{f6Hint} · F9 震屏";
-                h = 198f;
+                h = 242f;
             }
 
-            DrawBox(new Rect(20f, 18f, 336f, h), new Color(0.06f, 0.08f, 0.13f, 0.76f));
-            GUI.Label(new Rect(34f, 26f, 312f, h - 14f), legend, _smallStyle);
+            DrawBox(new Rect(20f, 18f, w, h), new Color(0.06f, 0.08f, 0.13f, 0.76f));
+            GUI.Label(new Rect(34f, 26f, w - 24f, h - 14f), legend, _smallStyle);
         }
 
         private void DrawGoldenHighlightOverlay()
@@ -356,7 +408,8 @@ namespace ContextIsles.Runtime.UI
             DrawBox(new Rect(0f, 0f, t, 1080f), edgeCol);
             DrawBox(new Rect(1920f - t, 0f, t, 1080f), edgeCol);
 
-            if (!_encounter.IsInputPausedForUi && !string.IsNullOrEmpty(_goldenStampText))
+            // Avoid stacking a second bilingual caption box when a status banner is already showing.
+            if (!_encounter.IsInputPausedForUi && _bannerRemaining <= 0f && !string.IsNullOrEmpty(_goldenStampText))
             {
                 Rect stamp = new Rect(640f, 212f, 640f, 44f);
                 DrawBox(stamp, new Color(0.56f, 0.40f, 0.04f, 0.88f * alpha));
@@ -388,7 +441,7 @@ namespace ContextIsles.Runtime.UI
             string status = ExperimentalLabCatalog.GetDisplayLabel(lab.Mode);
             if (ExperimentalLabCatalog.UsesPromptInjection(lab.Mode) && lab.PromptInjection.IsCorrupted)
             {
-                status = $"⚠ 提示词注入 {lab.PromptInjection.RemainingSeconds:F1}s（2x 耗蓝 / 2x 伤害）";
+                status = $"[提示词注入] {lab.PromptInjection.RemainingSeconds:F1}s（2x 耗蓝 / 2x 伤害）";
             }
 
             GUI.Label(new Rect(x + 12f, y + 2f, w - 24f, 24f), $"[F7] {status}", _centerBoldStyle);
@@ -407,8 +460,10 @@ namespace ContextIsles.Runtime.UI
         private void DrawBanner()
         {
             if (_encounter.IsInputPausedForUi || _bannerRemaining <= 0f || string.IsNullOrEmpty(_bannerText)) return;
-            DrawBox(new Rect(560f, 160f, 800f, 38f), new Color(0.08f, 0.11f, 0.18f, 0.88f));
-            GUI.Label(new Rect(560f, 162f, 800f, 34f), _bannerText, _centerBoldStyle);
+            float boxHeight = ComputeBannerBoxHeight(_bannerText);
+            LastMeasuredBannerHeight = boxHeight;
+            DrawBox(new Rect(560f, 160f, BannerBoxWidth, boxHeight), new Color(0.08f, 0.11f, 0.18f, 0.88f));
+            GUI.Label(new Rect(580f, 164f, BannerTextWidth, boxHeight - 8f), _bannerText, _centerBoldStyle);
         }
 
         private void DrawDialogueBubble()
@@ -463,25 +518,139 @@ namespace ContextIsles.Runtime.UI
             if (_labelStyle != null) return;
             _labelStyle = new GUIStyle(GUI.skin.label) { font = _cjkFont, fontSize = 22, fontStyle = FontStyle.Bold };
             _labelStyle.normal.textColor = Color.white;
-            _centerBoldStyle = new GUIStyle(_labelStyle) { alignment = TextAnchor.MiddleCenter, fontSize = 20 };
+            _centerBoldStyle = new GUIStyle(_labelStyle) { alignment = TextAnchor.MiddleCenter, fontSize = 20, wordWrap = true };
             _smallStyle = new GUIStyle(_labelStyle) { fontSize = 18, fontStyle = FontStyle.Normal, wordWrap = true };
             _damageStyle = new GUIStyle(_labelStyle) { alignment = TextAnchor.MiddleCenter, fontSize = 30 };
         }
 
-        private static string GetBossActionPrompt(in BossTelemetrySnapshot snap, bool hasOrb, bool compactModeForIsland)
+        private GUIStyle GetBannerMeasureStyle()
+        {
+            if (_centerBoldStyle != null) return _centerBoldStyle;
+            if (_bannerMeasureStyle == null)
+            {
+                _bannerMeasureStyle = new GUIStyle
+                {
+                    font = _cjkFont,
+                    fontSize = 20,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter,
+                    wordWrap = true
+                };
+            }
+
+            return _bannerMeasureStyle;
+        }
+
+        private static float EstimateWrappedTextHeight(string text, float maxWidth, float fontSize)
+        {
+            if (string.IsNullOrEmpty(text)) return 0f;
+            float safeWidth = Mathf.Max(64f, maxWidth);
+            int totalLines = 0;
+            float lineWidth = 0f;
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+                if (c == '\n')
+                {
+                    totalLines += Mathf.Max(1, Mathf.CeilToInt(lineWidth / safeWidth));
+                    lineWidth = 0f;
+                    continue;
+                }
+
+                lineWidth += c > 0x00FF ? (fontSize * 1.05f) : (fontSize * 0.58f);
+            }
+
+            totalLines += Mathf.Max(1, Mathf.CeilToInt(lineWidth / safeWidth));
+            return totalLines * (fontSize * 1.30f);
+        }
+
+        private CombatPromptInput BuildPromptInput(bool overrideEliteGold, float eliteGoldRemainingSec)
+        {
+            int eCost = _encounter != null && _encounter.Lab != null
+                ? _encounter.Lab.ScaleSkillTokenCost(CombatBalanceDefaults.DeepSeekLow.TokenCost)
+                : CombatBalanceDefaults.DeepSeekLow.TokenCost;
+            int qCost = _encounter != null && _encounter.Lab != null
+                ? _encounter.Lab.ScaleSkillTokenCost(CombatBalanceDefaults.BurstQTokenCost)
+                : CombatBalanceDefaults.BurstQTokenCost;
+            bool qReady = _encounter != null && _tokenCurrent >= qCost && _encounter.BurstQCooldownRemaining <= 0f;
+
+            bool targetInGold = overrideEliteGold;
+            bool targetIsBoss = !overrideEliteGold && _bossBarVisible;
+            bool targetBroken = false;
+            BossBreakKind breakKind = BossBreakKind.None;
+            float breakRemaining = 0f;
+            float goldRemaining = overrideEliteGold ? eliteGoldRemainingSec : 0f;
+
+            if (!overrideEliteGold)
+            {
+                if (_bossBarVisible)
+                {
+                    targetIsBoss = true;
+                    targetInGold = _bossSnap.State == BossCombatState.GoldChargeTelegraph;
+                    targetBroken = _bossSnap.State == BossCombatState.Broken;
+                    breakKind = _bossSnap.BreakKind;
+                    if (targetInGold) goldRemaining = _bossSnap.StateRemainingSeconds;
+                    if (targetBroken) breakRemaining = _bossSnap.StateRemainingSeconds;
+                }
+                else if (_encounter != null)
+                {
+                    ICombatTarget primary = _encounter.GetPrimaryTarget();
+                    if (primary != null && primary.IsAlive)
+                    {
+                        targetIsBoss = primary.IsBoss;
+                        targetInGold = primary.IsInGoldTelegraph;
+                        targetBroken = primary.IsBroken;
+                        breakKind = primary.CurrentBreakKind;
+                        if (targetInGold && primary.IsElite)
+                        {
+                            goldRemaining = GetTrackedEliteGoldRemainingSeconds(primary.EntityId);
+                        }
+                        else if (!targetInGold)
+                        {
+                            _trackedEliteGoldId = -1;
+                        }
+                    }
+                }
+            }
+
+            int zoneTargets = _encounter != null && _eligiblePayload != null && _eligiblePayload.Type == PayloadType.FieldZone
+                ? _encounter.GetCollapsibleFieldZoneTargetCount(_eligiblePayload)
+                : 0;
+            int tokenGain = CombatBalanceDefaults.GoldenHandoffTokenGain
+                + (_encounter != null && _encounter.Mods != null ? _encounter.Mods.GoldenHandoffExtraHitRefund : 0);
+
+            return new CombatPromptInput
+            {
+                ActiveCharacterId = _encounter != null ? _encounter.ActiveCharacterId : CharacterIds.DeepSeek,
+                EligiblePayload = _eligiblePayload,
+                TokenCurrent = _tokenCurrent,
+                SkillETokenCost = eCost,
+                BurstQTokenCost = qCost,
+                BurstQReady = qReady,
+                TargetInGoldTelegraph = targetInGold,
+                TargetIsBoss = targetIsBoss,
+                TargetBroken = targetBroken,
+                TargetBreakKind = breakKind,
+                BreakRemainingSeconds = breakRemaining,
+                GoldRemainingSeconds = goldRemaining,
+                IsHoldingSkillE = _encounter != null && _encounter.IsHoldingSkillE,
+                PreviewHoldEffortTier = _encounter != null ? _encounter.PreviewHoldEffortTier : EffortTier.Low,
+                GoldenHandoffTotalTokenGain = tokenGain,
+                GoldenWindowMin = _encounter != null && _encounter.Mods != null ? _encounter.Mods.GoldenWindowMin : CombatBalanceDefaults.GoldenWindowMin,
+                GoldenWindowMax = _encounter != null && _encounter.Mods != null ? _encounter.Mods.GoldenWindowMax : CombatBalanceDefaults.GoldenWindowMax,
+                CollapsibleFieldZoneTargets = zoneTargets
+            };
+        }
+
+        private static string GetBossActionPrompt(in BossTelemetrySnapshot snap, in CombatPromptOutput resolved, bool compactModeForIsland)
         {
             switch (snap.State)
             {
                 case BossCombatState.RedSlamTelegraph:
                     return $"红光重击 {snap.StateRemainingSeconds:F1}s — [右键/Shift] 极限闪避 (+25 Token) 或跑出红圈";
                 case BossCombatState.GoldChargeTelegraph:
-                    return hasOrb
-                        ? $"★ 金光蓄力 {snap.StateRemainingSeconds:F1}s — 已有水核：立刻按 [R] 打断进 5s 过载破防！"
-                        : $"★ 金光蓄力 {snap.StateRemainingSeconds:F1}s — 点 [E] 铺水核再 [R] 打断，或躲柱后掩体";
                 case BossCombatState.Broken:
-                    return snap.BreakKind == BossBreakKind.OverloadBreak
-                        ? $"★ 过载破防 {snap.StateRemainingSeconds:F1}s (1.55x 易伤) — 倾泻 [Q] 或满蓄力水核！"
-                        : $"失衡破韧 {snap.StateRemainingSeconds:F1}s (1.25x 易伤)";
+                    return resolved.TopActionText;
                 case BossCombatState.Defeated:
                     return compactModeForIsland ? "★ OOM 构造体已击破！" : "已击败 — 按 [F5] 立即重开";
                 default:
@@ -526,8 +695,8 @@ namespace ContextIsles.Runtime.UI
             if (result == null || !result.IsGolden) return;
             _goldenFlashRemaining = 0.48f;
             _goldenStampText = result.InterruptedBoss
-                ? "★ OVERLOAD INTERRUPT · 完美打断！"
-                : "★ GOLDEN HANDOFF · 黄金接力！";
+                ? "★ 黄金接力 · 完美打断！"
+                : "★ 黄金接力！";
         }
         private void HandleDamagePop(Vector3 pos, int amt, DamagePopKind kind)
         {

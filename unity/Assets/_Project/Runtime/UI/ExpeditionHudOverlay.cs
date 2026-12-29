@@ -82,12 +82,12 @@ namespace ContextIsles.Runtime.UI
             if (_expedition.IsSaveWriteProtected)
             {
                 DrawBox(new Rect(1520f, saveBadgeY, 380f, 36f), new Color(0.68f, 0.42f, 0.06f, 0.92f));
-                GUI.Label(new Rect(1528f, saveBadgeY + 4f, 364f, 28f), "⚠ 存档写保护中（已保留原档）", _centerBold);
+                GUI.Label(new Rect(1528f, saveBadgeY + 4f, 364f, 28f), "[写保护] 存档写保护中（已保留原档）", _centerBold);
             }
             else if (_expedition.HasPendingUnsavedProgress)
             {
                 DrawBox(new Rect(1520f, saveBadgeY, 380f, 36f), new Color(0.58f, 0.22f, 0.14f, 0.92f));
-                GUI.Label(new Rect(1528f, saveBadgeY + 4f, 364f, 28f), "⚠ 进度尚未落盘（断桥/碎片/结算）", _centerBold);
+                GUI.Label(new Rect(1528f, saveBadgeY + 4f, 364f, 28f), "[未保存] 进度尚未落盘（断桥/碎片/结算）", _centerBold);
                 if (run.Phase == ExpeditionPhase.CampCasual && _expedition.CanRetrySave
                     && GUI.Button(new Rect(1740f, saveBadgeY + 42f, 160f, 34f), "重试保存", _buttonStyle))
                 {
@@ -96,9 +96,13 @@ namespace ContextIsles.Runtime.UI
             }
 
             // Top-center objective compass (hidden while Boss HP bar occupies top-center or modal is open).
-            if (_expedition.BossEngaged || _expedition.IsModDraftOpen || _expedition.IsSettlementOpen) return;
+            bool bossBarOccupyingTop = _expedition.CombatHud != null
+                ? _expedition.CombatHud.IsBossBarVisible
+                : _expedition.BossEngaged;
+            if (bossBarOccupyingTop || _expedition.IsModDraftOpen || _expedition.IsSettlementOpen) return;
 
-            // Elite gold-charge onboarding callout when fighting RuinElite.
+            // Elite gold-charge onboarding callout using the same CombatActionPromptResolver as bottom HUD.
+            bool sawGoldElite = false;
             if (run.Phase == ExpeditionPhase.TideActive && _playerTransform != null)
             {
                 IReadOnlyList<IslandEnemyAgent> enemies = _expedition.ActiveEnemies;
@@ -108,13 +112,24 @@ namespace ContextIsles.Runtime.UI
                     if (e != null && e.IsAlive && e.IsElite && e.IsInGoldTelegraph
                         && Vector3.Distance(_playerTransform.position, e.Position) <= 30f)
                     {
-                        DrawBox(new Rect(420f, 18f, 1080f, 54f), new Color(0.76f, 0.54f, 0.06f, 0.95f));
-                        GUI.Label(new Rect(432f, 25f, 1056f, 38f),
-                            "★ 精英金光蓄力！按 [E] 铺水核 → [R] 接力打断并过载破防（或按 Shift 闪避）", _centerBold);
+                        sawGoldElite = true;
+                        float goldRemaining = _expedition.CombatHud != null
+                            ? _expedition.CombatHud.GetTrackedEliteGoldRemainingSeconds(e.EntityId)
+                            : 2.0f;
+                        CombatPromptOutput prompt = _expedition.CombatHud != null
+                            ? _expedition.CombatHud.ResolveEliteGoldPrompt(goldRemaining)
+                            : new CombatPromptOutput("精英金光蓄力 — [Shift] 闪避避险", string.Empty, false);
+                        Color barBg = prompt.HighlightsInterruptR
+                            ? new Color(0.80f, 0.58f, 0.06f, 0.96f)
+                            : new Color(0.62f, 0.44f, 0.08f, 0.94f);
+                        DrawBox(new Rect(420f, 18f, 1080f, 54f), barBg);
+                        GUI.Label(new Rect(432f, 25f, 1056f, 38f), prompt.TopActionText, _centerBold);
                         return;
                     }
                 }
             }
+
+            if (!sawGoldElite && _expedition.CombatHud != null) _expedition.CombatHud.ResetTrackedEliteGold();
 
             string objective = _expedition.GetCurrentObjectiveText(out Vector3 targetPos);
             string distSuffix = _playerTransform != null
@@ -175,7 +190,12 @@ namespace ContextIsles.Runtime.UI
                     ? new Color(1.0f, 0.84f, 0.18f, 1f)
                     : (e.IsElite ? new Color(0.95f, 0.34f, 0.24f, 1f) : new Color(0.90f, 0.30f, 0.62f, 1f));
                 DrawBox(new Rect(vx - w * 0.5f + 1f, vy - 11f, (w - 2f) * frac, 10f), barCol);
-                if (e.IsElite) GUI.Label(new Rect(vx - 110f, vy - 38f, 220f, 24f), e.IsInGoldTelegraph ? "★ 金光蓄力 — 按 R 打断!" : e.DisplayName, _centerBold);
+                if (e.IsElite)
+                {
+                    // Compact unclipped status tag overhead; full executable action lives in top-center callout.
+                    string overheadTag = e.IsInGoldTelegraph ? $"{e.DisplayName} · 金光" : e.DisplayName;
+                    GUI.Label(new Rect(vx - 160f, vy - 48f, 320f, 34f), overheadTag, _centerBold);
+                }
             }
         }
 
@@ -264,7 +284,7 @@ namespace ContextIsles.Runtime.UI
             {
                 DrawBox(new Rect(panel.x + 50f, panel.y + 422f, panel.width - 100f, 76f), new Color(0.56f, 0.36f, 0.06f, 0.94f));
                 GUI.Label(new Rect(panel.x + 66f, panel.y + 430f, panel.width - 132f, 60f),
-                    $"⚠ 存档处于版本/损坏写保护：{_expedition.SaveWarningBanner}\n原文件已保留未被覆盖，可直接返回营地。", _bodyStyle);
+                    $"[写保护] 存档处于版本/损坏写保护：{_expedition.SaveWarningBanner}\n原文件已保留未被覆盖，可直接返回营地。", _bodyStyle);
 
                 if (GUI.Button(new Rect(panel.x + 210f, panel.y + 520f, 380f, 62f), "返回营地 [Enter / 点击]", _buttonStyle))
                 {
@@ -275,7 +295,7 @@ namespace ContextIsles.Runtime.UI
             {
                 DrawBox(new Rect(panel.x + 50f, panel.y + 422f, panel.width - 100f, 76f), new Color(0.56f, 0.14f, 0.16f, 0.94f));
                 GUI.Label(new Rect(panel.x + 66f, panel.y + 430f, panel.width - 132f, 60f),
-                    $"⚠ 存档写入失败：{_expedition.LastSaveError}\n已保留本次结算进度，请重试保存或先返回营地。", _bodyStyle);
+                    $"[保存失败] 存档写入失败：{_expedition.LastSaveError}\n已保留本次结算进度，请重试保存或先返回营地。", _bodyStyle);
 
                 if (GUI.Button(new Rect(panel.x + 80f, panel.y + 520f, 290f, 62f), "重试保存", _buttonStyle))
                 {
@@ -316,7 +336,7 @@ namespace ContextIsles.Runtime.UI
             if (_titleStyle != null) return;
             _titleStyle = new GUIStyle(GUI.skin.label) { font = _cjkFont, fontSize = 30, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
             _titleStyle.normal.textColor = Color.white;
-            _centerBold = new GUIStyle(_titleStyle) { fontSize = 21 };
+            _centerBold = new GUIStyle(_titleStyle) { fontSize = 21, wordWrap = true };
             _bodyStyle = new GUIStyle(GUI.skin.label) { font = _cjkFont, fontSize = 20, wordWrap = true };
             _bodyStyle.normal.textColor = new Color(0.92f, 0.95f, 1f, 1f);
             _buttonStyle = new GUIStyle(GUI.skin.button) { font = _cjkFont, fontSize = 22, fontStyle = FontStyle.Bold };

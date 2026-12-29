@@ -26,6 +26,12 @@ namespace ContextIsles.Tests.EditMode
             Assert.That(lib.BossCoreMesh, Is.Not.Null);
             Assert.That(lib.BossRingMesh, Is.Not.Null);
             Assert.That(lib.BossShardMesh, Is.Not.Null);
+            Assert.That(lib.ClaudeRapierHiltMesh, Is.Not.Null);
+            Assert.That(lib.ClaudeRapierBladeMesh, Is.Not.Null);
+            Assert.That(lib.EnemyToonShader, Is.Not.Null, "StylizedEnemyToon shader must be registered in visual library.");
+            Assert.That(lib.EnemyToonShader.name, Is.EqualTo("ContextIsles/StylizedEnemyToon"));
+            Assert.That(lib.SkillVfxShader, Is.Not.Null, "StylizedSkillVfx shader must be registered in visual library.");
+            Assert.That(lib.SkillVfxShader.name, Is.EqualTo("ContextIsles/StylizedSkillVfx"));
 
             string[] deps = AssetDatabase.GetDependencies(M39StylizedAssetBinder.VisualLibraryAssetPath, true);
             for (int i = 0; i < deps.Length; i++)

@@ -252,6 +252,7 @@ namespace ContextIsles.Editor
             mover.SetCameraTransformForEditor(mainCam.transform);
 
             player.AddComponent<CharacterLocomotionAnimator>();
+            player.AddComponent<CharacterWeaponRig>();
 
             SimpleOrbitCameraRig orbitRig = mainCam.gameObject.AddComponent<SimpleOrbitCameraRig>();
             orbitRig.SetTargetForEditor(player.transform, 0f, 16f, 4.2f);

@@ -51,6 +51,7 @@ namespace ContextIsles.Runtime.Combat
         private CombatInputSampler _input;
         private PlayerHazardResolver _hazards;
         private ExperimentalCombatLab _lab;
+        private CharacterWeaponRig _weaponRig;
 
         private int _nextPayloadId = 1;
         private int _comboStep;
@@ -86,6 +87,7 @@ namespace ContextIsles.Runtime.Combat
         public bool IsInputPausedForUi => _inputPausedForUi;
         public BurstCinematicDirector BurstCinematic => _burstCinematic;
         public ExperimentalCombatLab Lab => _lab;
+        public CharacterWeaponRig WeaponRig => _weaponRig;
 
         public string ActiveCharacterId =>
             _switcher != null && _switcher.CurrentCharacter != null ? _switcher.CurrentCharacter.CharacterId : CharacterIds.DeepSeek;
@@ -171,10 +173,15 @@ namespace ContextIsles.Runtime.Combat
             _hazards = new PlayerHazardResolver(_playerMaxHp, _mover, _tokenPool, _timeScaleManager, _eventBus, _cameraRig);
             _hazards.PerfectDodged += HandlePerfectDodged;
             _hazards.PlayerDowned += HandlePlayerDowned;
+            if (_spawner != null)
+            {
+                _weaponRig = _spawner.GetComponent<CharacterWeaponRig>();
+                if (_weaponRig == null) _weaponRig = _spawner.gameObject.AddComponent<CharacterWeaponRig>();
+            }
             _executor = new CombatActionExecutor(
-                this, _eventBus, _timeScaleManager, _mover, _cameraRig, _orbTracker, _locomotionAnimator);
+                this, _eventBus, _timeScaleManager, _mover, _cameraRig, _orbTracker, _locomotionAnimator, _weaponRig);
             _handoff = new CombatHandoffExecutor(
-                this, _eventBus, _timeScaleManager, _mover, _cameraRig, _orbTracker, _locomotionAnimator);
+                this, _eventBus, _timeScaleManager, _mover, _cameraRig, _orbTracker, _locomotionAnimator, _weaponRig);
             _modRunner = new CombatModEffectRunner(this, _orbTracker);
             _lab = new ExperimentalCombatLab(this, _timeScaleManager, _cameraRig, _eventBus);
             if (_boss != null) _targets.Register(_boss);

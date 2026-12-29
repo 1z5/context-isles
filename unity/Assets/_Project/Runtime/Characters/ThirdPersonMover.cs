@@ -50,6 +50,8 @@ namespace ContextIsles.Runtime.Characters
         private bool _attackMovementPaused;
         private bool _uiInputPaused;
         private Vector3 _queuedLungeDisplacement;
+        private Vector3 _activeLungeVelocity;
+        private float _activeLungeRemaining;
         private float _speedBoostMultiplier = 1f;
         private float _speedBoostRemaining;
         private bool _isGliding;
@@ -86,6 +88,7 @@ namespace ContextIsles.Runtime.Characters
             {
                 _currentHorizontalVelocity = Vector3.zero;
                 _queuedLungeDisplacement = Vector3.zero;
+                _activeLungeRemaining = 0f;
                 _dodgeRemaining = 0f;
                 _verticalVelocity = Mathf.Min(0f, _verticalVelocity);
                 _externalJumpQueued = false;
@@ -94,7 +97,7 @@ namespace ContextIsles.Runtime.Characters
             }
         }
 
-        public void ApplyAttackLunge(Vector3 worldDirection, float distanceMeters)
+        public void ApplyAttackLunge(Vector3 worldDirection, float distanceMeters, float durationSeconds = 0f)
         {
             worldDirection.y = 0f;
             if (worldDirection.sqrMagnitude < 0.0001f || distanceMeters <= 0f)
@@ -104,7 +107,22 @@ namespace ContextIsles.Runtime.Characters
 
             Vector3 dir = worldDirection.normalized;
             transform.rotation = Quaternion.LookRotation(dir, Vector3.up);
-            _queuedLungeDisplacement += dir * distanceMeters;
+            if (durationSeconds > 0.001f)
+            {
+                _activeLungeVelocity = dir * (distanceMeters / durationSeconds);
+                _activeLungeRemaining = durationSeconds;
+            }
+            else
+            {
+                _queuedLungeDisplacement += dir * distanceMeters;
+            }
+        }
+
+        public void CancelAttackLunge()
+        {
+            _activeLungeRemaining = 0f;
+            _activeLungeVelocity = Vector3.zero;
+            _queuedLungeDisplacement = Vector3.zero;
         }
 
         public void TriggerSpeedBoost(float multiplier, float durationSeconds)
@@ -145,6 +163,7 @@ namespace ContextIsles.Runtime.Characters
             transform.SetPositionAndRotation(worldPosition, rot);
             _currentHorizontalVelocity = Vector3.zero;
             _queuedLungeDisplacement = Vector3.zero;
+            _activeLungeRemaining = 0f;
             _dodgeRemaining = 0f;
             _attackMovementPaused = false;
             NormalizedSpeed = 0f;
@@ -292,6 +311,18 @@ namespace ContextIsles.Runtime.Characters
                 }
             }
 
+            if (_dodgeRemaining <= 0f && _activeLungeRemaining > 0f)
+            {
+                float lungeStep = Mathf.Min(_activeLungeRemaining, dt);
+                horizontalDisplacement += _activeLungeVelocity * lungeStep;
+                _activeLungeRemaining = Mathf.Max(0f, _activeLungeRemaining - lungeStep);
+                if (_activeLungeRemaining <= 1e-6f)
+                {
+                    _activeLungeRemaining = 0f;
+                    _activeLungeVelocity = Vector3.zero;
+                }
+            }
+
             if (_queuedLungeDisplacement.sqrMagnitude > 0.000001f)
             {
                 horizontalDisplacement += _queuedLungeDisplacement;
@@ -346,6 +377,7 @@ namespace ContextIsles.Runtime.Characters
             _perfectDodgeRemaining = 0f;
             _attackMovementPaused = false;
             _queuedLungeDisplacement = Vector3.zero;
+            _activeLungeRemaining = 0f;
             NormalizedSpeed = 0f;
             _controller.enabled = true;
             Physics.SyncTransforms();
@@ -354,7 +386,7 @@ namespace ContextIsles.Runtime.Characters
         private void BeginDodge()
         {
             _attackMovementPaused = false;
-            _queuedLungeDisplacement = Vector3.zero;
+            CancelAttackLunge();
             _dodgeRemaining = _dodgeDuration;
             _dodgeCooldownRemaining = _dodgeCooldown;
             _dodgeIFramesRemaining = _dodgeIFrameDuration;

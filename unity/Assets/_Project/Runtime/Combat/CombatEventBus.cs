@@ -39,6 +39,18 @@ namespace ContextIsles.Runtime.Combat
         public float GoldTelegraphDurationSeconds;
     }
 
+    public enum CombatStrikeAudioKind
+    {
+        MeleeWhooshLight = 0,
+        MeleeWhooshHeavy = 1,
+        WaterCastWhoosh = 2,
+        MeleeHitLight = 3,
+        MeleeHitMedium = 4,
+        MeleeHitHeavy = 5,
+        WaterHitLight = 6,
+        WaterHitHeavy = 7
+    }
+
     /// <summary>
     /// Strongly-typed combat event bus decoupling CombatEncounterController, Boss, VFX, Dialogue, and HUD.
     /// </summary>
@@ -53,6 +65,7 @@ namespace ContextIsles.Runtime.Combat
         public event Action<DialogueLine> DialogueLineRequested;
         public event Action<string> StatusBannerRequested;
         public event Action<bool, DialogueContext> EncounterEnded;
+        public event Action<CombatStrikeAudioKind> StrikeAudioRequested;
 
         public void PublishTokenChanged(int current, int max) => TokenChanged?.Invoke(current, max);
         public void PublishEligiblePayloadChanged(ContextPayload payload) => EligiblePayloadChanged?.Invoke(payload);
@@ -63,5 +76,6 @@ namespace ContextIsles.Runtime.Combat
         public void PublishDialogueLine(DialogueLine line) => DialogueLineRequested?.Invoke(line);
         public void PublishStatusBanner(string text) => StatusBannerRequested?.Invoke(text);
         public void PublishEncounterEnded(bool playerWon, in DialogueContext stats) => EncounterEnded?.Invoke(playerWon, stats);
+        public void PublishStrikeAudio(CombatStrikeAudioKind kind) => StrikeAudioRequested?.Invoke(kind);
     }
 }

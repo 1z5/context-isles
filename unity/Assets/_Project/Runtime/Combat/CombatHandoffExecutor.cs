@@ -26,6 +26,7 @@ namespace ContextIsles.Runtime.Combat
         private readonly SimpleOrbitCameraRig _cameraRig;
         private readonly CombatOrbVisualTracker _orbs;
         private readonly CharacterLocomotionAnimator _animator;
+        private readonly CharacterWeaponRig _weaponRig;
         private readonly List<ICombatTarget> _hitBuffer = new List<ICombatTarget>(16);
         private readonly List<ICombatTarget> _queryBuffer = new List<ICombatTarget>(16);
 
@@ -36,7 +37,8 @@ namespace ContextIsles.Runtime.Combat
             ThirdPersonMover mover,
             SimpleOrbitCameraRig cameraRig,
             CombatOrbVisualTracker orbs,
-            CharacterLocomotionAnimator animator)
+            CharacterLocomotionAnimator animator,
+            CharacterWeaponRig weaponRig = null)
         {
             _host = host;
             _bus = bus;
@@ -45,6 +47,7 @@ namespace ContextIsles.Runtime.Combat
             _cameraRig = cameraRig;
             _orbs = orbs;
             _animator = animator;
+            _weaponRig = weaponRig;
         }
 
         public int CountCollapsibleFieldZoneTargets(ContextPayload payload, out Vector3 zoneCenter, out bool inReach)
@@ -192,6 +195,7 @@ namespace ContextIsles.Runtime.Combat
             CombatVfxPrimitives.SpawnExpandingRing(burstPos, new Color(0.24f, 0.72f, 1.0f, 1f), 0.5f, 3.6f, 0.26f);
             CombatVfxPrimitives.SpawnExpandingRing(targetPos + Vector3.up * 0.45f, result.IsGolden ? ringCol : new Color(1.0f, 0.50f, 0.20f, 1f), 0.6f, 6.2f, 0.34f);
             CombatVfxPrimitives.SpawnSlashArc(targetPos + Vector3.up * 1.15f, _mover.transform.rotation, result.IsGolden ? ringCol : new Color(1.0f, 0.50f, 0.20f, 1f), 3.2f, 0.22f);
+            if (_weaponRig != null) _weaponRig.BeginMeleeSwingTrail(3, 0.26f, isGolden: result.IsGolden);
 
             if (result.IsGolden)
             {
@@ -205,7 +209,8 @@ namespace ContextIsles.Runtime.Combat
             int totalToken = result.TokenAwarded + extraGoldenRefund;
             if (result.IsGolden && result.InterruptedBoss)
             {
-                Banner($"★ 黄金接力 · 完美打断金光！+{totalToken} Token ({damage})");
+                // Keep one crisp unified banner; Boss HUD break strip already displays the Overload Break countdown.
+                Banner($"★ 黄金打断！+{totalToken} Token ({damage})");
                 if (target.IsAlive) _host.TryPublishDialogue(DialogueTrigger.GoldenHandoff);
             }
             else if (result.IsGolden)
@@ -215,7 +220,11 @@ namespace ContextIsles.Runtime.Combat
             }
             else if (result.InterruptedBoss)
             {
-                Banner($"接力打断金光 · 过载破防！({damage})");
+                Banner($"接力打断！({damage})");
+            }
+            else if (broke)
+            {
+                Banner($"重构破防！({damage})");
             }
             else
             {
@@ -238,6 +247,7 @@ namespace ContextIsles.Runtime.Combat
             {
                 Transform ignoreTr = primary != null ? primary.TargetTransform : null;
                 Vector3 landing = ComputeSafeTeleportPosition(zoneCenter, _mover.transform.position, ignoreTr);
+                if (_weaponRig != null) _weaponRig.CancelActiveEffects();
                 _mover.TeleportTo(landing, zoneCenter - landing);
                 _host.LockMovementBriefly(0.16f);
             }

@@ -102,7 +102,12 @@ namespace ContextIsles.Editor
                 eliteBodyMesh: LoadMesh("Enemy_RuinElite.fbx"),
                 bossCoreMesh: LoadMesh("Boss_OOMConstruct_Core.fbx"),
                 bossRingMesh: LoadMesh("Boss_OOMConstruct_Ring.fbx"),
-                bossShardMesh: LoadMesh("Boss_OOMConstruct_Shard.fbx"));
+                bossShardMesh: LoadMesh("Boss_OOMConstruct_Shard.fbx"),
+                claudeRapierHiltMesh: LoadMesh("Claude_Rapier_Hilt.fbx"),
+                claudeRapierBladeMesh: LoadMesh("Claude_Rapier_Blade.fbx"),
+                enemyToonShader: Shader.Find("ContextIsles/StylizedEnemyToon"),
+                hydroStreamShader: Shader.Find("ContextIsles/HydroStreamVfx"),
+                skillVfxShader: Shader.Find("ContextIsles/StylizedSkillVfx"));
 
             EditorUtility.SetDirty(lib);
             StylizedVisualLibrarySO.Active = lib;

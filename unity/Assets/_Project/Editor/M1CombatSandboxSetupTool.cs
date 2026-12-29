@@ -105,6 +105,7 @@ namespace ContextIsles.Editor
             mover.SetCameraTransformForEditor(cam.transform);
 
             CharacterLocomotionAnimator loco = player.AddComponent<CharacterLocomotionAnimator>();
+            player.AddComponent<CharacterWeaponRig>();
 
             // Geometric M1 Boss: OOM Construct.
             BossHallucinationController boss = CreateBossObject(eventBus, player.transform, accentMat);

@@ -112,7 +112,7 @@ namespace ContextIsles.Runtime.Combat
         {
             if (!ExperimentalLabCatalog.UsesPromptInjection(_mode)) return;
             _injection.Trigger(PromptInjectionState.DefaultDurationSeconds);
-            if (_bus != null) _bus.PublishStatusBanner("⚠ Boss 提示词注入！4s 内技能耗蓝 2x · 伤害 2x！");
+            if (_bus != null) _bus.PublishStatusBanner("[提示词注入] Boss 提示词注入！4s 内技能耗蓝 2x · 伤害 2x！");
         }
 
         public int ScaleSkillTokenCost(int baseCost)
