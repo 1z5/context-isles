@@ -34,6 +34,9 @@ namespace ContextIsles.Runtime.Core
         [SerializeField] private Shader _skillVfxShader;
         [SerializeField] private Shader _cloudBankShader;
 
+        [Header("M3.10c Camp Performance Props")]
+        [SerializeField] public GameObject ObservatoryHandheldBookPrefab;
+
         public Mesh AbyssalWhaleMesh => _abyssalWhaleMesh;
         public Mesh SlashArcMesh => _slashArcMesh;
         public Shader AbyssalWhaleShader => _abyssalWhaleShader;
@@ -73,7 +76,8 @@ namespace ContextIsles.Runtime.Core
             Shader enemyToonShader = null,
             Shader hydroStreamShader = null,
             Shader skillVfxShader = null,
-            Shader cloudBankShader = null)
+            Shader cloudBankShader = null,
+            GameObject observatoryHandheldBookPrefab = null)
         {
             _abyssalWhaleMesh = abyssalWhaleMesh;
             _slashArcMesh = slashArcMesh;
@@ -91,6 +95,7 @@ namespace ContextIsles.Runtime.Core
             _hydroStreamShader = hydroStreamShader;
             _skillVfxShader = skillVfxShader;
             _cloudBankShader = cloudBankShader;
+            ObservatoryHandheldBookPrefab = observatoryHandheldBookPrefab;
         }
 #endif
     }

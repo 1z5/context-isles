@@ -164,19 +164,26 @@ namespace ContextIsles.Editor
 
             ThirdPersonMover mover = player.AddComponent<ThirdPersonMover>();
             mover.SetCameraTransformForEditor(cam.transform);
+            StylizedVisualLibrarySO visLib = M39StylizedAssetBinder.EnsureVisualLibrary();
+
             CharacterLocomotionAnimator loco = player.AddComponent<CharacterLocomotionAnimator>();
             player.AddComponent<CharacterWeaponRig>();
+            CharacterExpressionController playerExpression = player.AddComponent<CharacterExpressionController>();
 
-            // === Camp Partner NPC ===
+            // === Camp Partner NPC (beside Observation Desk vignette, resting yaw -155° toward CampSpawn) ===
             GameObject npcRoot = new GameObject("CampPartnerNpc");
-            npcRoot.transform.position = new Vector3(3.0f, 8.05f, -32.5f);
+            npcRoot.transform.SetPositionAndRotation(
+                new Vector3(3.55f, 8.05f, -27.25f),
+                Quaternion.Euler(0f, -155f, 0f));
             GameObject npcVisual = new GameObject("NpcVisualAnchor");
             npcVisual.transform.SetParent(npcRoot.transform, false);
             CharacterAvatarSpawner npcSpawner = npcRoot.AddComponent<CharacterAvatarSpawner>();
             npcSpawner.ConfigureForEditor(claudeSo, npcVisual.transform, true);
             npcRoot.AddComponent<CharacterLocomotionAnimator>();
+            CharacterExpressionController npcExpression = npcRoot.AddComponent<CharacterExpressionController>();
+            CampPartnerPerformanceDirector npcPerfDirector = npcRoot.AddComponent<CampPartnerPerformanceDirector>();
+            npcPerfDirector.Configure(npcExpression, player.transform, visLib);
             CampPartnerNpc campNpc = npcRoot.AddComponent<CampPartnerNpc>();
-            campNpc.ConfigureForEditor(switcher, npcSpawner, deepSeekSo, claudeSo, player.transform);
             IslandWorldInteractable campNpcInteract = npcRoot.AddComponent<IslandWorldInteractable>();
             campNpcInteract.ConfigureForEditor(WorldInteractableKind.CampPartnerNpc, "camp_partner", "[F] 与营地 AI 娘聊天", 3.6f);
 
@@ -184,6 +191,9 @@ namespace ContextIsles.Editor
             GameObject systems = new GameObject("Systems");
             TimeScaleManager timeScale = systems.AddComponent<TimeScaleManager>();
             CombatEventBus eventBus = systems.AddComponent<CombatEventBus>();
+            playerExpression.ConfigureEventBusForEditor(eventBus);
+            npcExpression.ConfigureEventBusForEditor(eventBus);
+            campNpc.ConfigureForEditor(switcher, npcSpawner, deepSeekSo, claudeSo, player.transform, eventBus);
             systems.AddComponent<DevSceneHotSwap>();
             systems.AddComponent<MainIslandVerificationHarness>();
             CombatAudioCuePlayer audioCues = systems.AddComponent<CombatAudioCuePlayer>();
@@ -198,7 +208,6 @@ namespace ContextIsles.Editor
             orbitRig.ConfigureCombatCameraForEditor(boss.transform, lockCursorOnLeftClick: false, lockCursorOnStart: true);
 
             BurstCinematicDirector burstCinematic = M3bBurstCinematicSetupTool.AttachToScene(systems, cam, orbitRig, timeScale);
-            StylizedVisualLibrarySO visLib = M39StylizedAssetBinder.EnsureVisualLibrary();
 
             CombatEncounterController encounter = systems.AddComponent<CombatEncounterController>();
             encounter.ConfigureForEditor(eventBus, timeScale, mover, switcher, spawner, loco, orbitRig, boss, sandboxAutoResetOnStart: false, burstCinematic: burstCinematic, visualLibrary: visLib);

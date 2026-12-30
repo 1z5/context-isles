@@ -103,6 +103,17 @@ namespace ContextIsles.Runtime.Characters
             }
 
             LogVisualDiagnostics();
+            CharacterExpressionController expression = GetComponent<CharacterExpressionController>();
+            if (expression != null)
+            {
+                expression.BindAvatar(_spawnedInstance, _characterData.CharacterId);
+                bool isDeepSeek = string.Equals(
+                    _characterData.CharacterId,
+                    ContextIsles.Domain.Combat.CharacterIds.DeepSeek,
+                    StringComparison.Ordinal);
+                expression.SetWhaleTailFlare(isDeepSeek);
+            }
+
             VisualSpawned?.Invoke(_spawnedInstance, ResolvedLocomotionController);
         }
 

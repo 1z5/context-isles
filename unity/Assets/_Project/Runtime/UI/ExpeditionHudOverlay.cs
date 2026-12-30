@@ -1,4 +1,7 @@
+using System;
 using System.Collections.Generic;
+using ContextIsles.Domain.Combat;
+using ContextIsles.Domain.Dialogue;
 using ContextIsles.Domain.Progression;
 using ContextIsles.Domain.Save;
 using ContextIsles.Runtime.Combat;
@@ -23,6 +26,11 @@ namespace ContextIsles.Runtime.UI
         private GUIStyle _centerBold;
         private GUIStyle _bodyStyle;
         private GUIStyle _buttonStyle;
+        private ICharacterPortraitProvider _portraitProviderOverride;
+
+        public bool HasSettlementPortrait { get; private set; }
+        public bool IsInteractPromptVisible => ShouldShowInteractPrompt(out _);
+        public void SetPortraitProviderForTest(ICharacterPortraitProvider provider) => _portraitProviderOverride = provider;
 
 #if UNITY_EDITOR
         public void ConfigureForEditor(MainIslandExpeditionController expedition, Transform playerTransform)
@@ -199,11 +207,25 @@ namespace ContextIsles.Runtime.UI
             }
         }
 
+        private bool ShouldShowInteractPrompt(out IslandWorldInteractable nearby)
+        {
+            nearby = null;
+            if (_expedition == null || _expedition.IsModDraftOpen || _expedition.IsSettlementOpen) return false;
+            nearby = _expedition.NearbyInteractable;
+            if (nearby == null) return false;
+            if (nearby.Kind == WorldInteractableKind.CampPartnerNpc
+                && _expedition.CombatHud != null
+                && _expedition.CombatHud.HasActiveDialogueBubble)
+            {
+                return false;
+            }
+
+            return true;
+        }
+
         private void DrawInteractPrompt()
         {
-            if (_expedition.IsModDraftOpen || _expedition.IsSettlementOpen) return;
-            IslandWorldInteractable nearby = _expedition.NearbyInteractable;
-            if (nearby == null) return;
+            if (!ShouldShowInteractPrompt(out IslandWorldInteractable nearby)) return;
 
             DrawBox(new Rect(690f, 825f, 540f, 48f), new Color(0.08f, 0.14f, 0.24f, 0.90f));
             GUI.Label(new Rect(700f, 833f, 520f, 34f), nearby.PromptLabel, _centerBold);
@@ -278,7 +300,23 @@ namespace ContextIsles.Runtime.UI
                 $"核心插件发挥：{topModText}\n" +
                 $"本次结算算力结晶：+{s.AwardedCrystals}（累计持有：{_expedition.SaveData.TotalCrystals}）\n\n" +
                 worldUnlock;
-            GUI.Label(new Rect(panel.x + 60f, panel.y + 110f, panel.width - 120f, 310f), stats, _bodyStyle);
+
+            bool hasPortrait = TryResolveSettlementPortrait(s, out Sprite settlementPortrait, out Color portraitAccent);
+            HasSettlementPortrait = hasPortrait && settlementPortrait != null;
+            if (HasSettlementPortrait)
+            {
+                CharacterPortraitDrawer.DrawFramedPortrait(
+                    new Rect(panel.x + panel.width - 186f, panel.y + 106f, 136f, 158f),
+                    settlementPortrait,
+                    portraitAccent,
+                    _whiteTex);
+                GUI.Label(new Rect(panel.x + 56f, panel.y + 110f, panel.width - 262f, 310f), stats, _bodyStyle);
+            }
+            else
+            {
+                // 3D-only / no-portrait mode: draw zero empty portrait frame.
+                GUI.Label(new Rect(panel.x + 60f, panel.y + 110f, panel.width - 120f, 310f), stats, _bodyStyle);
+            }
 
             if (_expedition.IsSaveWriteProtected)
             {
@@ -311,6 +349,24 @@ namespace ContextIsles.Runtime.UI
             {
                 _expedition.ConfirmSettlementAndReturnToCamp();
             }
+        }
+
+        private bool TryResolveSettlementPortrait(ExpeditionSettlement settlement, out Sprite portrait, out Color accent)
+        {
+            portrait = null;
+            accent = DefaultCharacterPortraitProvider.GetDefaultAccentColor(CharacterIds.DeepSeek);
+            ICharacterPortraitProvider provider = _portraitProviderOverride
+                ?? (_expedition != null && _expedition.CombatHud != null ? _expedition.CombatHud.PortraitProvider : null);
+            if (provider == null || settlement == null) return false;
+
+            string speakerId = _expedition != null && _expedition.CombatHud != null
+                ? _expedition.CombatHud.ActiveCharacterId
+                : CharacterIds.DeepSeek;
+            CharacterEmotion emotion = settlement.Outcome == ExpeditionOutcome.Victory
+                ? (string.Equals(speakerId, CharacterIds.Claude, StringComparison.Ordinal) ? CharacterEmotion.Proud : CharacterEmotion.Happy)
+                : (settlement.Outcome == ExpeditionOutcome.Defeat ? CharacterEmotion.Relaxed : CharacterEmotion.Neutral);
+
+            return provider.TryResolvePortrait(speakerId, emotion, out portrait, out accent) && portrait != null;
         }
 
         private static Color GetArchetypeColor(PromptModArchetype archetype)

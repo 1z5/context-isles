@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using ContextIsles.Domain.Combat;
 using ContextIsles.Domain.Dialogue;
@@ -22,6 +23,9 @@ namespace ContextIsles.Runtime.UI
 
         [SerializeField] private CombatEventBus _eventBus;
         [SerializeField] private CombatEncounterController _encounter;
+        [SerializeField] private CharacterPortraitSetSO[] _publicPortraitSets = Array.Empty<CharacterPortraitSetSO>();
+
+        private ICharacterPortraitProvider _portraitProvider;
 
         private sealed class FloatingDamage
         {
@@ -38,6 +42,8 @@ namespace ContextIsles.Runtime.UI
         private int _tokenMax = 100;
         private DialogueLine _activeDialogue;
         private float _dialogueRemaining;
+        private int _activeDialogueFrame = -1;
+        private PartyCharacterSwitcher _partySwitcher;
         private string _bannerText = string.Empty;
         private float _bannerRemaining;
         private float _goldenFlashRemaining;
@@ -76,6 +82,12 @@ namespace ContextIsles.Runtime.UI
         public bool HasActiveChargeOrb => _eligiblePayload != null && _eligiblePayload.IsActive && _eligiblePayload.Type == PayloadType.ChargeOrb;
         public float LastMeasuredBannerHeight { get; private set; }
         public string ActiveBannerText => _bannerRemaining > 0f ? _bannerText : string.Empty;
+        public string ActiveCharacterId => _encounter != null ? _encounter.ActiveCharacterId : CharacterIds.DeepSeek;
+        public DialogueLine ActiveDialogue => _dialogueRemaining > 0f ? _activeDialogue : null;
+        public bool HasActiveDialogueBubble => _dialogueRemaining > 0f && _activeDialogue != null;
+        public bool HasActiveDialoguePortrait { get; private set; }
+        public ICharacterPortraitProvider PortraitProvider => EnsurePortraitProvider();
+        public void SetPortraitProviderForTest(ICharacterPortraitProvider provider) => _portraitProvider = provider;
         public void ClearFloatingDamageNumbers() => _damagePops.Clear();
 
         public CombatPromptOutput ResolveCurrentCombatPrompt()
@@ -150,26 +162,35 @@ namespace ContextIsles.Runtime.UI
 
         private void OnEnable()
         {
-            if (_eventBus == null) return;
-            _eventBus.TokenChanged += HandleTokenChanged;
-            _eventBus.EligiblePayloadChanged += HandlePayloadChanged;
-            _eventBus.BossTelemetryUpdated += HandleBossTelemetry;
-            _eventBus.DamagePopRequested += HandleDamagePop;
-            _eventBus.DialogueLineRequested += HandleDialogue;
-            _eventBus.StatusBannerRequested += HandleBanner;
-            _eventBus.HandoffExecuted += HandleHandoffExecuted;
+            if (_eventBus != null)
+            {
+                _eventBus.TokenChanged += HandleTokenChanged;
+                _eventBus.EligiblePayloadChanged += HandlePayloadChanged;
+                _eventBus.BossTelemetryUpdated += HandleBossTelemetry;
+                _eventBus.DamagePopRequested += HandleDamagePop;
+                _eventBus.DialogueLineRequested += HandleDialogue;
+                _eventBus.StatusBannerRequested += HandleBanner;
+                _eventBus.HandoffExecuted += HandleHandoffExecuted;
+            }
+
+            if (_partySwitcher == null) _partySwitcher = FindAnyObjectByType<PartyCharacterSwitcher>();
+            if (_partySwitcher != null) _partySwitcher.CharacterSwitched += HandleCharacterSwitched;
         }
 
         private void OnDisable()
         {
-            if (_eventBus == null) return;
-            _eventBus.TokenChanged -= HandleTokenChanged;
-            _eventBus.EligiblePayloadChanged -= HandlePayloadChanged;
-            _eventBus.BossTelemetryUpdated -= HandleBossTelemetry;
-            _eventBus.DamagePopRequested -= HandleDamagePop;
-            _eventBus.DialogueLineRequested -= HandleDialogue;
-            _eventBus.StatusBannerRequested -= HandleBanner;
-            _eventBus.HandoffExecuted -= HandleHandoffExecuted;
+            if (_eventBus != null)
+            {
+                _eventBus.TokenChanged -= HandleTokenChanged;
+                _eventBus.EligiblePayloadChanged -= HandlePayloadChanged;
+                _eventBus.BossTelemetryUpdated -= HandleBossTelemetry;
+                _eventBus.DamagePopRequested -= HandleDamagePop;
+                _eventBus.DialogueLineRequested -= HandleDialogue;
+                _eventBus.StatusBannerRequested -= HandleBanner;
+                _eventBus.HandoffExecuted -= HandleHandoffExecuted;
+            }
+
+            if (_partySwitcher != null) _partySwitcher.CharacterSwitched -= HandleCharacterSwitched;
         }
 
         private void OnDestroy()
@@ -470,15 +491,40 @@ namespace ContextIsles.Runtime.UI
 
         private void DrawDialogueBubble()
         {
-            if (_encounter.IsInputPausedForUi || _dialogueRemaining <= 0f || _activeDialogue == null) return;
-            Color accent = _activeDialogue.SpeakerId == CharacterIds.Claude
-                ? new Color(0.95f, 0.52f, 0.22f, 1f)
-                : new Color(0.22f, 0.66f, 1.0f, 1f);
-            Rect box = new Rect(1280f, 760f, 600f, 108f);
-            DrawBox(box, new Color(0.06f, 0.08f, 0.13f, 0.88f));
-            DrawBox(new Rect(box.x, box.y, 8f, box.height), accent);
-            GUI.Label(new Rect(box.x + 20f, box.y + 10f, box.width - 30f, 30f), _activeDialogue.SpeakerName, _labelStyle);
-            GUI.Label(new Rect(box.x + 20f, box.y + 42f, box.width - 30f, 58f), _activeDialogue.Text, _smallStyle);
+            if (_encounter.IsInputPausedForUi || _dialogueRemaining <= 0f || _activeDialogue == null)
+            {
+                HasActiveDialoguePortrait = false;
+                return;
+            }
+
+            bool hasPortrait = EnsurePortraitProvider().TryResolvePortrait(
+                _activeDialogue.SpeakerId,
+                _activeDialogue.Emotion,
+                out Sprite portrait,
+                out Color accent);
+            HasActiveDialoguePortrait = hasPortrait && portrait != null;
+
+            if (HasActiveDialoguePortrait)
+            {
+                Rect box = new Rect(1196f, 756f, 684f, 114f);
+                DrawBox(box, new Color(0.06f, 0.08f, 0.13f, 0.90f));
+                DrawBox(new Rect(box.x, box.y, 8f, box.height), accent);
+                CharacterPortraitDrawer.DrawFramedPortrait(
+                    new Rect(box.x + 18f, box.y + 10f, 88f, 94f),
+                    portrait,
+                    accent,
+                    _whiteTex);
+                GUI.Label(new Rect(box.x + 120f, box.y + 12f, box.width - 134f, 30f), _activeDialogue.SpeakerName, _labelStyle);
+                GUI.Label(new Rect(box.x + 120f, box.y + 44f, box.width - 134f, 62f), _activeDialogue.Text, _smallStyle);
+                return;
+            }
+
+            // 3D-only / no-portrait mode: draw zero empty portrait frame.
+            Rect compactBox = new Rect(1280f, 760f, 600f, 108f);
+            DrawBox(compactBox, new Color(0.06f, 0.08f, 0.13f, 0.88f));
+            DrawBox(new Rect(compactBox.x, compactBox.y, 8f, compactBox.height), accent);
+            GUI.Label(new Rect(compactBox.x + 20f, compactBox.y + 10f, compactBox.width - 30f, 30f), _activeDialogue.SpeakerName, _labelStyle);
+            GUI.Label(new Rect(compactBox.x + 20f, compactBox.y + 42f, compactBox.width - 30f, 58f), _activeDialogue.Text, _smallStyle);
         }
 
         private void DrawDamageNumbers()
@@ -714,10 +760,44 @@ namespace ContextIsles.Runtime.UI
             }
         }
 
+        private ICharacterPortraitProvider EnsurePortraitProvider()
+        {
+            if (_portraitProvider == null)
+            {
+                _portraitProvider = new DefaultCharacterPortraitProvider(_publicPortraitSets);
+            }
+
+            return _portraitProvider;
+        }
+
         private void HandleTokenChanged(int cur, int max) { _tokenCurrent = cur; _tokenMax = max; }
         private void HandlePayloadChanged(ContextPayload p) => _eligiblePayload = p;
         private void HandleBossTelemetry(BossTelemetrySnapshot snap) => _bossSnap = snap;
-        private void HandleDialogue(DialogueLine line) { _activeDialogue = line; _dialogueRemaining = line != null ? line.DisplaySeconds : 0f; }
+        private void HandleDialogue(DialogueLine line)
+        {
+            _activeDialogue = line;
+            _dialogueRemaining = line != null ? line.DisplaySeconds : 0f;
+            _activeDialogueFrame = Time.frameCount;
+            if (line == null)
+            {
+                HasActiveDialoguePortrait = false;
+                return;
+            }
+
+            HasActiveDialoguePortrait = EnsurePortraitProvider().TryResolvePortrait(
+                line.SpeakerId, line.Emotion, out Sprite portrait, out _) && portrait != null;
+        }
+
+        private void HandleCharacterSwitched(int _, CharacterBaseSO newCharacter)
+        {
+            // Dismiss stale Camp partner dialogue bubble when switching characters in CampCasual,
+            // while preserving any newly emitted CharacterSwitch line published on this same frame.
+            if (_combatClusterVisible || _activeDialogue == null) return;
+            if (_activeDialogueFrame >= Time.frameCount) return;
+            _activeDialogue = null;
+            _dialogueRemaining = 0f;
+            HasActiveDialoguePortrait = false;
+        }
         private void HandleBanner(string text) { _bannerText = text; _bannerRemaining = 2.8f; }
         private void HandleHandoffExecuted(HandoffResult result, int _)
         {

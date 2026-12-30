@@ -5,12 +5,16 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using ContextIsles.Domain.Combat;
+using ContextIsles.Domain.Dialogue;
+using ContextIsles.Domain.Progression;
 using ContextIsles.Runtime.CameraRig;
 using ContextIsles.Runtime.Characters;
 using ContextIsles.Runtime.Combat;
 using ContextIsles.Runtime.UI;
 using ContextIsles.Runtime.World;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
 
 namespace ContextIsles.Runtime.Diagnostics
@@ -44,6 +48,9 @@ namespace ContextIsles.Runtime.Diagnostics
         private CombatHudController _combatHud;
         private ExpeditionHudOverlay _expeditionHud;
         private CombatAudioCuePlayer _audioPlayer;
+        private CombatEventBus _eventBus;
+        private Keyboard _virtualKeyboard;
+        private InputSettings.BackgroundBehavior _origBgBehavior;
 
         private M310RgbaClipRecorder _activeRecorder;
         private bool _realtimePumpActive;
@@ -54,6 +61,17 @@ namespace ContextIsles.Runtime.Diagnostics
         private int _clipTotalDamage;
         private bool _clipEverPaused;
         private bool _clipEverModDraft;
+        private bool _clipCampNpcInteractActive;
+        private bool _clipCampChatViaVirtualF;
+        private string _clipCampChatSpeakerId = string.Empty;
+        private string _clipCampChatText = string.Empty;
+        private bool _clipTideAnchorInteractActive;
+        private bool _clipTideLaunchedViaVirtualF;
+        private bool _clipMeadowWaveCleared;
+        private bool _clipModDraftSelected;
+        private bool _clipEverHitDuringLookback;
+        private bool _anyM310cAssertionFailed;
+        private DialogueLine _lastDialogueLine;
         private readonly List<string> _frameAudioEvents = new List<string>(8);
         private readonly StringBuilder _csvBuilder = new StringBuilder(16384);
 
@@ -90,6 +108,9 @@ namespace ContextIsles.Runtime.Diagnostics
             Application.runInBackground = true;
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = 60;
+            _origBgBehavior = InputSystem.settings.backgroundBehavior;
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            EnsureVirtualKeyboard();
             Directory.CreateDirectory(_outputDir);
             StartCoroutine(RunPipeline());
         }
@@ -98,6 +119,13 @@ namespace ContextIsles.Runtime.Diagnostics
         {
             UnsubscribeSceneEvents();
             Time.captureDeltaTime = 0f;
+            if (_virtualKeyboard != null && _virtualKeyboard.added)
+            {
+                InputSystem.QueueStateEvent(_virtualKeyboard, new KeyboardState());
+                InputSystem.RemoveDevice(_virtualKeyboard);
+                _virtualKeyboard = null;
+            }
+            InputSystem.settings.backgroundBehavior = _origBgBehavior;
             if (_activeRecorder != null)
             {
                 _activeRecorder.Dispose();
@@ -112,6 +140,7 @@ namespace ContextIsles.Runtime.Diagnostics
 
             bool runAll = _clipSelection == "all";
             bool runM310b = _clipSelection == "m310b";
+            bool runM310c = _clipSelection == "m310c";
             bool run60Hz = runAll || _clipSelection == "60hz";
             bool runHud = runAll || _clipSelection == "realtime" || _clipSelection == "hud";
             bool runClean = runAll || _clipSelection == "realtime" || _clipSelection == "clean";
@@ -123,6 +152,12 @@ namespace ContextIsles.Runtime.Diagnostics
             {
                 yield return SetPixelResolution(TargetWidth, TargetHeight);
                 yield return RunM310bVerificationCapture();
+            }
+
+            if (runM310c)
+            {
+                yield return SetPixelResolution(TargetWidth, TargetHeight);
+                yield return RunM310cVerificationCapture();
             }
 
             if (_mode == "baseline" && runAll)
@@ -180,6 +215,12 @@ namespace ContextIsles.Runtime.Diagnostics
             Time.captureDeltaTime = 0f;
             SetHudEnabled(true);
             RestoreOrbitCamera();
+            if (_anyM310cAssertionFailed)
+            {
+                Debug.LogError($"[ContextIsles M310Capture] FAILED one or more strict M3.10c real-input assertions! Mode='{_mode}' Clip='{_clipSelection}' Output='{_outputDir}'");
+                Application.Quit(4);
+                yield break;
+            }
             Debug.Log($"[ContextIsles M310Capture] Done! Mode='{_mode}' Clip='{_clipSelection}' Output='{_outputDir}'");
             Application.Quit(0);
         }
@@ -686,6 +727,487 @@ namespace ContextIsles.Runtime.Diagnostics
             yield return RecordRealtimeClip("m310b_expedition_realtime", RunM310bGenuineExpedition(), hudOn: true);
         }
 
+        // ==================== M3.10c Character Performance & 30s Vertical Slice (--m310-clip=m310c) ====================
+
+        private IEnumerator RunM310cVerificationCapture()
+        {
+            // ---- Part 1: Clean HUD-Off Multi-Angle Portrait & Duo Showcase Stills ----
+            // 1-5: Claude daytime Camp Reading -> 0.45s Staggered Look-Up -> Real Virtual [F] Chat (Front + Left 45° + Right 45°).
+            yield return LoadFreshMainIslandAsync("m310c_claude_day", startTide: false);
+            SetHudEnabled(false);
+            if (_switcher != null) _switcher.SwitchToIndex(0);
+            _mover.TeleportTo(new Vector3(0f, 8.08f, -37.0f), Vector3.forward);
+            yield return WaitReal(0.70f);
+
+            CampPartnerNpc campNpc = FindAnyObjectByType<CampPartnerNpc>();
+            CampPartnerPerformanceDirector director = campNpc != null ? campNpc.GetComponentInChildren<CampPartnerPerformanceDirector>(true) : null;
+            CharacterExpressionController npcExpr = campNpc != null ? campNpc.GetComponentInChildren<CharacterExpressionController>(true) : null;
+
+            if (campNpc != null)
+            {
+                // Still 1: Claude Reading beside observation desk (focused face + open handheld book).
+                FrameCharacterPortrait(campNpc.transform, dist: 1.66f, rightOffset: 0.34f, camHeightOffset: -0.14f, lookHeightOffset: -0.18f);
+                yield return WaitReal(0.25f);
+                yield return SaveStill("portrait_claude_day_reading.png");
+                Debug.Log($"[ContextIsles M310Capture] portrait_claude_day_reading: state={director?.CurrentState} hasBook={director?.HasBookProp} lookUp={director?.LookUpProgress:F2} bookLower={director?.BookLowerProgress:F2}");
+
+                // Still 2: Player approaches to 3.0m (<= 3.6m interact radius, safely behind 1.38m portrait cameras) -> Beat 1 head lifted before 0.45s book lower!
+                Vector3 approachPos = ComputeCampApproachPoint(campNpc.transform.position, 3.0f);
+                _mover.TeleportTo(approachPos, (campNpc.transform.position - approachPos).normalized);
+                float approachStart = Time.realtimeSinceStartup;
+                while (director != null && Time.realtimeSinceStartup - approachStart < 1.0f)
+                {
+                    if (director.LookUpProgress >= 0.88f) break;
+                    yield return null;
+                }
+                FrameCharacterPortrait(campNpc.transform, dist: 1.60f, rightOffset: 0.32f, camHeightOffset: -0.10f, lookHeightOffset: -0.14f);
+                yield return WaitReal(0.05f);
+                yield return SaveStill("portrait_claude_day_lookup.png");
+                Debug.Log($"[ContextIsles M310Capture] portrait_claude_day_lookup: state={director?.CurrentState} lookUp={director?.LookUpProgress:F2} bookLower={director?.BookLowerProgress:F2}");
+
+                // Wait for Beat 2 book-lower to settle, then trigger Camp chat strictly via real virtual Key.F!
+                yield return WaitReal(0.85f);
+                yield return TriggerCampChatViaVirtualF("m310c_stills_chat", campNpc, director, recordAudioCue: false);
+                yield return WaitReal(0.24f);
+                if (npcExpr != null && npcExpr.HasExpressionRig)
+                {
+                    float speechWait = Time.realtimeSinceStartup;
+                    while (npcExpr.CurrentMouthWeight < 0.14f && Time.realtimeSinceStartup - speechWait < 0.65f) yield return null;
+                }
+
+                // Still 3: Front warm smile-talk chat portrait.
+                FrameCharacterPortrait(campNpc.transform, dist: 1.38f, rightOffset: 0.22f, camHeightOffset: -0.04f, lookHeightOffset: -0.07f);
+                yield return WaitReal(0.08f);
+                yield return SaveStill("portrait_claude_day_chat.png");
+                Debug.Log($"[ContextIsles M310Capture] portrait_claude_day_chat: state={director?.CurrentState} smile={npcExpr?.CurrentSmileWeight:F2} mouth={npcExpr?.CurrentMouthWeight:F2}");
+
+                // Stills 3b & 3c: Left 45° and Right 45° waist-up verification of Claude's wrist support & white cuffs around the open book.
+                FrameCharacterPortraitAngle(campNpc.transform, dist: 1.38f, angleDeg: -45f, camHeightOffset: -0.22f, lookHeightOffset: -0.28f);
+                yield return WaitReal(0.10f);
+                yield return SaveStill("portrait_claude_book_left45.png");
+
+                FrameCharacterPortraitAngle(campNpc.transform, dist: 1.38f, angleDeg: 45f, camHeightOffset: -0.22f, lookHeightOffset: -0.28f);
+                yield return WaitReal(0.10f);
+                yield return SaveStill("portrait_claude_book_right45.png");
+            }
+
+            // Still 4: Claude under Compute Tide dusk/night lighting (turned SW-W so open teal aurora & Porch eaves frame her head, NO cherry tree behind crown, bust framing above drawn rapier).
+            yield return LoadFreshMainIslandAsync("m310c_claude_night", startTide: true);
+            SetHudEnabled(false);
+            if (_switcher != null) _switcher.SwitchToIndex(1);
+            _mover.TeleportTo(new Vector3(2.4f, 8.08f, -29.2f), new Vector3(-0.72f, 0f, -0.69f).normalized);
+            yield return WaitReal(0.55f);
+            FrameCharacterPortrait(_mover.transform, dist: 1.14f, rightOffset: 0.18f, camHeightOffset: 0.08f, lookHeightOffset: 0.00f);
+            yield return WaitReal(0.20f);
+            yield return SaveStill("portrait_claude_tide_night.png");
+
+            // Stills 5 & 6: DeepSeek daytime Camp Greeting (100% preserved approved framing) & tight face close-up.
+            yield return LoadFreshMainIslandAsync("m310c_deepseek_day", startTide: false);
+            SetHudEnabled(false);
+            if (_switcher != null) _switcher.SwitchToIndex(1);
+            yield return WaitReal(0.25f);
+            campNpc = FindAnyObjectByType<CampPartnerNpc>();
+            director = campNpc != null ? campNpc.GetComponentInChildren<CampPartnerPerformanceDirector>(true) : null;
+            npcExpr = campNpc != null ? campNpc.GetComponentInChildren<CharacterExpressionController>(true) : null;
+
+            if (campNpc != null)
+            {
+                Vector3 approachPos = ComputeCampApproachPoint(campNpc.transform.position, 3.3f);
+                _mover.TeleportTo(approachPos, (campNpc.transform.position - approachPos).normalized);
+                yield return WaitReal(0.65f);
+
+                FrameCharacterPortrait(campNpc.transform, dist: 2.18f, rightOffset: -0.78f, camHeightOffset: -0.30f, lookHeightOffset: -0.42f);
+                yield return WaitReal(0.15f);
+                yield return SaveStill("portrait_deepseek_day_greeting.png");
+                Debug.Log($"[ContextIsles M310Capture] portrait_deepseek_day_greeting: state={director?.CurrentState} wave={director?.IsWaveActive} tailFlared={npcExpr?.IsWhaleTailFlared}");
+
+                FrameCharacterPortrait(campNpc.transform, dist: 1.05f, rightOffset: 0.12f, camHeightOffset: -0.02f, lookHeightOffset: -0.03f);
+                yield return WaitReal(0.15f);
+                yield return SaveStill("portrait_deepseek_day_closeup.png");
+            }
+
+            // Still 7 & 8: Clean 3rd-person approach (>5.5m, Claude Reading, east of CampfireTerminal) + Offset Camp Duo Showcase at (2.64, 8.08, -28.52).
+            yield return LoadFreshMainIslandAsync("m310c_normal_cam", startTide: false);
+            SetHudEnabled(false);
+            if (_switcher != null) _switcher.SwitchToIndex(0);
+            campNpc = FindAnyObjectByType<CampPartnerNpc>();
+            Vector3 normalStart = new Vector3(2.90f, 8.08f, -33.20f);
+            Vector3 lookDir = campNpc != null ? (campNpc.transform.position - normalStart) : new Vector3(0.11f, 0f, 0.99f);
+            lookDir.y = 0f;
+            float orbitYaw = Mathf.Atan2(lookDir.x, lookDir.z) * Mathf.Rad2Deg;
+            yield return MoveAndCapture("camp_approach_normal_cam.png", normalStart, lookDir.normalized, orbitYaw, 9f, 4.6f, 0.65f);
+
+            Vector3 duoSpot = new Vector3(2.64f, 8.08f, -28.52f);
+            Vector3 duoLook = campNpc != null ? (campNpc.transform.position - duoSpot) : new Vector3(0.58f, 0f, 0.81f);
+            duoLook.y = 0f;
+            yield return MoveAndCapture("camp_duo_showcase.png", duoSpot, duoLook.normalized, 18f, 7.5f, 2.75f, 0.85f);
+
+            // ---- Part 2: Dual Continuous Vertical Slice Videos (HUD-on + Clean HUD-off, 100% Real Virtual Key.F / Digit1) ----
+            yield return LoadFreshMainIslandAsync("m310c_slice_hud", startTide: false);
+            yield return PrepareM310cVerticalSliceStart(hudOn: true);
+            yield return RecordRealtimeClip("m310c_30s_vertical_slice_realtime", RunM310cVerticalSliceBody(hudOn: true), hudOn: true);
+
+            yield return LoadFreshMainIslandAsync("m310c_slice_clean", startTide: false);
+            yield return PrepareM310cVerticalSliceStart(hudOn: false);
+            yield return RecordRealtimeClip("m310c_30s_vertical_slice_clean", RunM310cVerticalSliceBody(hudOn: false), hudOn: false);
+        }
+
+        private IEnumerator PrepareM310cVerticalSliceStart(bool hudOn)
+        {
+            SetHudEnabled(hudOn);
+            _cameraRig.ScreenShakeEnabled = hudOn;
+            if (_switcher != null) _switcher.SwitchToIndex(0);
+
+            CampPartnerNpc campNpc = FindAnyObjectByType<CampPartnerNpc>();
+            Vector3 startPos = new Vector3(0f, 8.08f, -37.0f);
+            Vector3 toNpc = campNpc != null ? (campNpc.transform.position - startPos) : new Vector3(0.35f, 0f, 0.94f);
+            toNpc.y = 0f;
+            float startYaw = Mathf.Atan2(toNpc.x, toNpc.z) * Mathf.Rad2Deg;
+
+            _mover.TeleportTo(startPos, toNpc.normalized);
+            _cameraRig.enabled = true;
+            _cameraRig.SetExternalOrbit(true, startYaw, 11f, 4.9f);
+            yield return WaitReal(0.45f);
+        }
+
+        private IEnumerator RunM310cVerticalSliceBody(bool hudOn)
+        {
+            SetHudEnabled(hudOn);
+            CampPartnerNpc campNpc = FindAnyObjectByType<CampPartnerNpc>();
+            CampPartnerPerformanceDirector director = campNpc != null ? campNpc.GetComponentInChildren<CampPartnerPerformanceDirector>(true) : null;
+            Vector3 npcPos = campNpc != null ? campNpc.transform.position : new Vector3(3.55f, 8.05f, -27.25f);
+            Vector3 toNpc = npcPos - _mover.transform.position;
+            toNpc.y = 0f;
+            float startYaw = Mathf.Atan2(toNpc.x, toNpc.z) * Mathf.Rad2Deg;
+
+            // 0.0-6.5s: Sunlit Camp -> step smoothly east around CampfireTerminal to offset duo vantage (2.64, 8.08, -28.52)
+            // with smooth player-orbit/zoom -> savor 0.45s look-up/book-lower -> real virtual Key.F greeting!
+            yield return WaitReal(0.65f);
+            yield return WalkTowardWithOrbit(new Vector3(2.75f, 8.08f, -32.8f), 1.4f, 0.65f, startYaw, 14f, 11f, 9.5f, 4.9f, 3.8f);
+            Vector3 duoVantage = new Vector3(2.64f, 8.08f, -28.52f);
+            yield return WalkTowardWithOrbit(duoVantage, 1.8f, 0.35f, 14f, 18f, 9.5f, 7.5f, 3.8f, 2.75f);
+            _mover.SetExternalInputOverride(false);
+            yield return WaitReal(1.20f); // Savor Beat 1 look-up (0-0.35s) followed by Beat 2 book-lower (0.45-1.0s).
+
+            yield return TriggerCampChatViaVirtualF(hudOn ? "slice_hud_chat" : "slice_clean_chat", campNpc, director, recordAudioCue: true);
+            yield return WaitReal(2.05f);
+
+            // 6.5-14.5s: Walk to blue TideAnchor -> real virtual Key.F launch -> pass desk/telescope & Observatory Porch -> mid-ramp downhill jump -> Meadow!
+            IslandWorldInteractable tideAnchor = FindInteractableByKind(WorldInteractableKind.TideAnchor);
+            Vector3 anchorPos = tideAnchor != null ? tideAnchor.transform.position : new Vector3(-4.5f, 8.0f, -30.0f);
+            yield return WalkTowardWithOrbit(anchorPos, 2.8f, 1.9f, 18f, -48f, 7.5f, 14f, 2.75f, 4.9f);
+            _mover.SetExternalInputOverride(false);
+            yield return WaitReal(0.25f);
+
+            yield return TriggerTideLaunchViaVirtualF(hudOn ? "slice_hud_tide" : "slice_clean_tide");
+            _encounter.SetAutoReviveOnZeroHp(true);
+            yield return WaitReal(0.40f);
+
+            yield return WalkTowardWithOrbit(new Vector3(2.8f, 8.08f, -28.0f), 2.2f, 0.95f, -48f, 74f, 14f, 13f, 4.9f, 4.8f);
+            yield return WalkTowardWithOrbit(new Vector3(9.0f, 8.08f, -24.5f), 2.2f, 0.85f, 74f, -8f, 13f, 13f, 4.8f, 4.8f);
+
+            yield return WalkDownRampWithMidJump(
+                destination: new Vector3(9.0f, 0.08f, -6.8f),
+                maxSeconds: 4.5f,
+                arriveRadius: 0.95f,
+                jumpTriggerZ: -18.5f,
+                yaw0: -8f, yaw1: -18f, pitch0: 13f, pitch1: 14f, dist0: 4.8f, dist1: 5.0f);
+
+            yield return WalkTowardWithOrbit(new Vector3(6.4f, 0.08f, -5.2f), 1.4f, 0.8f, -18f, -56f, 14f, 16f, 5.0f, 5.3f);
+            _mover.SetExternalInputOverride(false);
+
+            // 14.5-23.5s: Full Meadow 4-Slime wave clear (DeepSeek hydro -> ChargeOrb [E] -> Golden Handoff [R] -> Claude rapier finisher!).
+            yield return WaitReal(0.18f);
+            if (!_expedition.IsModDraftOpen && CountAliveMeadowSlimes() > 0) { _encounter.TriggerNormalAttack(); yield return WaitReal(0.44f); }
+            if (!_expedition.IsModDraftOpen && CountAliveMeadowSlimes() > 0) { _encounter.TriggerNormalAttack(); yield return WaitReal(0.44f); }
+            if (!_expedition.IsModDraftOpen && CountAliveMeadowSlimes() > 0)
+            {
+                _encounter.ExecuteSkillE(EffortTier.Low);
+                yield return WaitUntilChargeOrbGoldenWindow(0.70f, 3.2f);
+                yield return null;
+                if (!_expedition.IsModDraftOpen && CountAliveMeadowSlimes() > 0) _encounter.ExecuteHandoffR();
+                yield return WaitReal(0.46f);
+            }
+
+            // Finish all remaining Meadow Slimes cleanly with Claude rapier strikes until wave clears and Mod Draft opens.
+            float combatDeadline = Time.realtimeSinceStartup + 14.0f;
+            float currentYaw = -56f;
+            while (CountAliveMeadowSlimes() > 0 && !_expedition.IsModDraftOpen && Time.realtimeSinceStartup < combatDeadline)
+            {
+                IslandEnemyAgent nearest = FindNearestAliveSlime();
+                if (nearest == null) break;
+                Vector3 toTarget = nearest.Position - _mover.transform.position;
+                toTarget.y = 0f;
+                float dist = toTarget.magnitude;
+                if (dist > 4.4f)
+                {
+                    float nextYaw = Mathf.Atan2(toTarget.x, toTarget.z) * Mathf.Rad2Deg;
+                    Vector3 standPos = nearest.Position - toTarget.normalized * 2.6f;
+                    standPos.y = 0.08f;
+                    yield return WalkTowardWithOrbit(standPos, 0.85f, 0.8f, currentYaw, nextYaw, 16f, 15f, 5.3f, 5.3f);
+                    currentYaw = nextYaw;
+                    _mover.SetExternalInputOverride(false);
+                }
+                else
+                {
+                    _encounter.TriggerNormalAttack();
+                    yield return WaitReal(0.42f);
+                }
+            }
+
+            // Wait up to 0.6s for any final pending swing to register death & open Mod Draft.
+            float settleDeadline = Time.realtimeSinceStartup + 0.6f;
+            while (!_expedition.IsModDraftOpen && Time.realtimeSinceStartup < settleDeadline) yield return null;
+
+            _clipMeadowWaveCleared = CountAliveMeadowSlimes() == 0;
+            if (!_clipMeadowWaveCleared)
+            {
+                _anyM310cAssertionFailed = true;
+                Debug.LogError($"[ContextIsles M310Capture] Meadow wave failed to clear cleanly! remainingSlimes={CountAliveMeadowSlimes()}");
+            }
+
+            // 23.5-29.5s: Resolve Mod Draft via real virtual Key.Digit1 (visible 1.05s in HUD-on; instant & invisible in HUD-off) -> quiet enemy-free 180° Observatory lookback!
+            if (_expedition.IsModDraftOpen)
+            {
+                if (hudOn) yield return WaitReal(1.05f);
+                yield return PressVirtualKey(Key.Digit1);
+                RecordHarnessAudioCue("Cue_GoldenWindow", 0.30f);
+                yield return null;
+                _clipModDraftSelected = !_expedition.IsModDraftOpen && _expedition.RunState.Mods.ActiveMods.Count > 0;
+                if (!_clipModDraftSelected)
+                {
+                    _anyM310cAssertionFailed = true;
+                    Debug.LogError($"[ContextIsles M310Capture] Virtual Key.Digit1 failed to select Prompt Mod! isOpen={_expedition.IsModDraftOpen}, mods={_expedition.RunState.Mods.ActiveMods.Count}");
+                }
+            }
+            else
+            {
+                _anyM310cAssertionFailed = true;
+                Debug.LogError("[ContextIsles M310Capture] Expected real Mod Draft modal after clearing all 4 Meadow Slimes, but IsModDraftOpen was false!");
+            }
+
+            // Wait for floating damage numbers to vanish completely before peaceful lookback.
+            yield return WaitReal(hudOn ? 1.05f : 0.35f);
+
+            int hpAtLookbackStart = _encounter.PlayerHp;
+            _clipEverHitDuringLookback = false;
+            yield return WalkTowardWithOrbit(new Vector3(1.8f, 0.08f, 0.5f), 1.6f, 0.85f, currentYaw, 20f, 15f, 10f, 5.3f, 5.8f);
+            _mover.SetExternalInputOverride(false);
+            if (_encounter.PlayerHp < hpAtLookbackStart) _clipEverHitDuringLookback = true;
+            yield return WaitReal(0.55f);
+            if (_encounter.PlayerHp < hpAtLookbackStart) _clipEverHitDuringLookback = true;
+            yield return PanOrbitSmooth(2.3f, 20f, 162f, 10f, -2.5f, 5.8f, 6.0f);
+            if (_encounter.PlayerHp < hpAtLookbackStart) _clipEverHitDuringLookback = true;
+            yield return WaitReal(1.85f);
+            if (_encounter.PlayerHp < hpAtLookbackStart) _clipEverHitDuringLookback = true;
+
+            if (_clipEverHitDuringLookback)
+            {
+                _anyM310cAssertionFailed = true;
+                Debug.LogError($"[ContextIsles M310Capture] Player took unexpected damage during peaceful Observatory lookback! startHp={hpAtLookbackStart}, endHp={_encounter.PlayerHp}");
+            }
+        }
+
+        private IEnumerator TriggerCampChatViaVirtualF(
+            string label,
+            CampPartnerNpc campNpc,
+            CampPartnerPerformanceDirector director,
+            bool recordAudioCue)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                if (_expedition.NearbyInteractable != null && _expedition.NearbyInteractable.Kind == WorldInteractableKind.CampPartnerNpc) break;
+                yield return null;
+            }
+
+            bool active = _expedition.NearbyInteractable != null && _expedition.NearbyInteractable.Kind == WorldInteractableKind.CampPartnerNpc;
+            _clipCampNpcInteractActive = active;
+            if (!active)
+            {
+                _anyM310cAssertionFailed = true;
+                Debug.LogError($"[ContextIsles M310Capture] [{label}] CampPartnerNpc interactable NOT active before virtual Key.F! nearby={_expedition.NearbyInteractable?.Kind}");
+                yield break;
+            }
+
+            _lastDialogueLine = null;
+            yield return PressVirtualKey(Key.F);
+            for (int i = 0; i < 3 && _lastDialogueLine == null; i++) yield return null;
+
+            bool firedClaude = _lastDialogueLine != null
+                && string.Equals(_lastDialogueLine.SpeakerId, CharacterIds.Claude, StringComparison.Ordinal);
+            _clipCampChatViaVirtualF = firedClaude;
+            _clipCampChatSpeakerId = _lastDialogueLine != null ? _lastDialogueLine.SpeakerId : string.Empty;
+            _clipCampChatText = _lastDialogueLine != null ? _lastDialogueLine.Text : string.Empty;
+
+            if (!firedClaude || (director != null && director.CurrentState != CampPerformanceState.Chatting))
+            {
+                _anyM310cAssertionFailed = true;
+                Debug.LogError($"[ContextIsles M310Capture] [{label}] Virtual Key.F failed to trigger real Claude Camp dialogue! fired={firedClaude}, speaker='{_clipCampChatSpeakerId}', text='{_clipCampChatText}', state={director?.CurrentState}");
+                yield break;
+            }
+
+            if (recordAudioCue) RecordHarnessAudioCue("Cue_WaterCastWhoosh", 0.22f);
+            Debug.Log($"[ContextIsles M310Capture] [{label}] Real virtual Key.F Camp chat verified: speaker='{_clipCampChatSpeakerId}', text='{_clipCampChatText}', state={director?.CurrentState}");
+        }
+
+        private IEnumerator TriggerTideLaunchViaVirtualF(string label)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                if (_expedition.NearbyInteractable != null && _expedition.NearbyInteractable.Kind == WorldInteractableKind.TideAnchor) break;
+                yield return null;
+            }
+
+            bool active = _expedition.NearbyInteractable != null && _expedition.NearbyInteractable.Kind == WorldInteractableKind.TideAnchor;
+            _clipTideAnchorInteractActive = active;
+            if (!active)
+            {
+                _anyM310cAssertionFailed = true;
+                Debug.LogError($"[ContextIsles M310Capture] [{label}] TideAnchor interactable NOT active before virtual Key.F! nearby={_expedition.NearbyInteractable?.Kind}");
+                yield break;
+            }
+
+            yield return PressVirtualKey(Key.F);
+            for (int i = 0; i < 4 && _expedition.RunState.Phase != ExpeditionPhase.TideActive; i++) yield return null;
+
+            _clipTideLaunchedViaVirtualF = _expedition.RunState.Phase == ExpeditionPhase.TideActive;
+            if (!_clipTideLaunchedViaVirtualF)
+            {
+                _anyM310cAssertionFailed = true;
+                Debug.LogError($"[ContextIsles M310Capture] [{label}] Virtual Key.F failed to transition DailyCamp -> TideActive! phase={_expedition.RunState.Phase}");
+                yield break;
+            }
+
+            RecordHarnessAudioCue("Cue_OrbCast", 0.34f);
+            Debug.Log($"[ContextIsles M310Capture] [{label}] Real virtual Key.F TideAnchor launch verified: phase={_expedition.RunState.Phase}");
+        }
+
+        private void EnsureVirtualKeyboard()
+        {
+            if (_virtualKeyboard == null || !_virtualKeyboard.added)
+            {
+                _virtualKeyboard = InputSystem.AddDevice<Keyboard>("M310CaptureVirtualKeyboard");
+            }
+        }
+
+        private IEnumerator PressVirtualKey(Key key)
+        {
+            EnsureVirtualKeyboard();
+            _virtualKeyboard.MakeCurrent();
+            InputSystem.QueueStateEvent(_virtualKeyboard, new KeyboardState(key));
+            yield return null;
+            InputSystem.QueueStateEvent(_virtualKeyboard, new KeyboardState());
+            yield return null;
+        }
+
+        private void RecordHarnessAudioCue(string clipName, float volume)
+        {
+            if (string.IsNullOrEmpty(clipName)) return;
+            if (_captureAudioForRecorder && _activeRecorder != null && _activeRecorder.IsRecording)
+            {
+                _activeRecorder.RecordAudioEvent(clipName, volume);
+            }
+        }
+
+        private void FrameCharacterPortraitAngle(
+            Transform charRoot,
+            float dist,
+            float angleDeg,
+            float camHeightOffset,
+            float lookHeightOffset)
+        {
+            Vector3 headPos = GetAvatarHeadPosition(charRoot);
+            Vector3 fwd = charRoot.forward;
+            fwd.y = 0f;
+            if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.forward;
+            fwd.Normalize();
+            Vector3 dir = Quaternion.AngleAxis(angleDeg, Vector3.up) * fwd;
+
+            Vector3 camPos = headPos + dir * dist + Vector3.up * camHeightOffset;
+            Vector3 lookAt = headPos + Vector3.up * lookHeightOffset;
+            SetFixedCamera(camPos, lookAt);
+        }
+
+        private void FrameCharacterPortrait(
+            Transform charRoot,
+            float dist,
+            float rightOffset,
+            float camHeightOffset,
+            float lookHeightOffset)
+        {
+            Vector3 headPos = GetAvatarHeadPosition(charRoot);
+            Vector3 fwd = charRoot.forward;
+            fwd.y = 0f;
+            if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.forward;
+            fwd.Normalize();
+            Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
+
+            Vector3 camPos = headPos + fwd * dist + right * rightOffset + Vector3.up * camHeightOffset;
+            Vector3 lookAt = headPos + Vector3.up * lookHeightOffset;
+            SetFixedCamera(camPos, lookAt);
+        }
+
+        private static Vector3 GetAvatarHeadPosition(Transform charRoot)
+        {
+            if (charRoot != null)
+            {
+                Animator[] animators = charRoot.GetComponentsInChildren<Animator>(false);
+                for (int i = 0; i < animators.Length; i++)
+                {
+                    if (animators[i] != null && animators[i].isHuman)
+                    {
+                        Transform head = animators[i].GetBoneTransform(HumanBodyBones.Head);
+                        if (head != null) return head.position + Vector3.up * 0.06f;
+                    }
+                }
+
+                return charRoot.position + Vector3.up * 1.38f;
+            }
+
+            return Vector3.up * 1.38f;
+        }
+
+        private static Vector3 ComputeCampApproachPoint(Vector3 npcPos, float distanceMeters)
+        {
+            Vector3 towardSpawn = new Vector3(0f, 8.08f, -37.0f) - npcPos;
+            towardSpawn.y = 0f;
+            Vector3 dir = towardSpawn.sqrMagnitude > 1e-4f ? towardSpawn.normalized : Vector3.back;
+            Vector3 point = npcPos + dir * distanceMeters;
+            point.y = 8.08f;
+            return point;
+        }
+
+        private int CountAliveMeadowSlimes()
+        {
+            if (_expedition == null) return 0;
+            int alive = 0;
+            IReadOnlyList<IslandEnemyAgent> list = _expedition.ActiveEnemies;
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i] != null && list[i].IsAlive && list[i].Kind == IslandEnemyKind.Slime404) alive++;
+            }
+
+            return alive;
+        }
+
+        private IslandEnemyAgent FindNearestAliveSlime()
+        {
+            if (_expedition == null || _mover == null) return null;
+            IslandEnemyAgent nearest = null;
+            float bestDist = float.MaxValue;
+            Vector3 p = _mover.transform.position;
+            IReadOnlyList<IslandEnemyAgent> list = _expedition.ActiveEnemies;
+            for (int i = 0; i < list.Count; i++)
+            {
+                IslandEnemyAgent e = list[i];
+                if (e == null || !e.IsAlive || e.Kind != IslandEnemyKind.Slime404) continue;
+                float d = FlatDist(p, e.Position);
+                if (d < bestDist) { bestDist = d; nearest = e; }
+            }
+
+            return nearest;
+        }
+
         private IEnumerator RunM310bGenuineExpedition()
         {
             // Segment 1 (~2.2s): Walk from default Camp spawn to blue TideAnchor (-4.5, 8, -30) and trigger genuine [F].
@@ -1005,6 +1527,15 @@ namespace ContextIsles.Runtime.Diagnostics
             _clipTotalDamage = 0;
             _clipEverPaused = false;
             _clipEverModDraft = false;
+            _clipCampNpcInteractActive = false;
+            _clipCampChatViaVirtualF = false;
+            _clipCampChatSpeakerId = string.Empty;
+            _clipCampChatText = string.Empty;
+            _clipTideAnchorInteractActive = false;
+            _clipTideLaunchedViaVirtualF = false;
+            _clipMeadowWaveCleared = false;
+            _clipModDraftSelected = false;
+            _clipEverHitDuringLookback = false;
             _realtimeFrameCounter = 0;
 
             var recorder = new M310RgbaClipRecorder(_outputDir, clipName, captureEveryNFrames: 1, explicitFps: 0);
@@ -1046,31 +1577,47 @@ namespace ContextIsles.Runtime.Diagnostics
 
         private void WriteClipVerificationJson(string clipName, bool hudOn, M310RgbaClipRecorder recorder)
         {
-            var sb = new StringBuilder(256);
+            var sb = new StringBuilder(512);
             sb.Append("{\n");
-            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"clipName\": \"{0}\",\n", clipName);
+            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"clipName\": \"{0}\",\n", EscapeJson(clipName));
             sb.AppendFormat(CultureInfo.InvariantCulture, "  \"hudOn\": {0},\n", hudOn ? "true" : "false");
             sb.AppendFormat(CultureInfo.InvariantCulture, "  \"frames\": {0},\n", recorder.RecordedFrames);
             sb.AppendFormat(CultureInfo.InvariantCulture, "  \"fps\": {0},\n", recorder.FinalFps);
             sb.AppendFormat(CultureInfo.InvariantCulture, "  \"totalDamageDealt\": {0},\n", _clipTotalDamage);
             sb.AppendFormat(CultureInfo.InvariantCulture, "  \"audioEventCount\": {0},\n", recorder.AudioEventCount);
             sb.AppendFormat(CultureInfo.InvariantCulture, "  \"everPaused\": {0},\n", _clipEverPaused ? "true" : "false");
-            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"everModDraftOpen\": {0}\n", _clipEverModDraft ? "true" : "false");
+            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"everModDraftOpen\": {0},\n", _clipEverModDraft ? "true" : "false");
+            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"campNpcInteractableActive\": {0},\n", _clipCampNpcInteractActive ? "true" : "false");
+            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"campChatFiredViaVirtualF\": {0},\n", _clipCampChatViaVirtualF ? "true" : "false");
+            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"campChatSpeakerId\": \"{0}\",\n", EscapeJson(_clipCampChatSpeakerId));
+            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"campChatText\": \"{0}\",\n", EscapeJson(_clipCampChatText));
+            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"tideAnchorInteractableActive\": {0},\n", _clipTideAnchorInteractActive ? "true" : "false");
+            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"tideLaunchedViaVirtualF\": {0},\n", _clipTideLaunchedViaVirtualF ? "true" : "false");
+            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"meadowWaveCleared\": {0},\n", _clipMeadowWaveCleared ? "true" : "false");
+            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"modDraftSelected\": {0},\n", _clipModDraftSelected ? "true" : "false");
+            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"everHitDuringLookback\": {0}\n", _clipEverHitDuringLookback ? "true" : "false");
             sb.Append("}\n");
             File.WriteAllText(Path.Combine(_outputDir, clipName + ".verification.json"), sb.ToString(), new UTF8Encoding(false));
         }
+
+        private static string EscapeJson(string s)
+            => string.IsNullOrEmpty(s) ? string.Empty : s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n").Replace("\r", string.Empty);
 
         private void SubscribeSceneEvents()
         {
             if (_audioPlayer != null) _audioPlayer.CuePlayed += HandleAudioCuePlayed;
             if (_encounter != null) _encounter.DamageDealt += HandleDamageDealt;
+            if (_eventBus != null) _eventBus.DialogueLineRequested += HandleDialogueLineRecorded;
         }
 
         private void UnsubscribeSceneEvents()
         {
             if (_audioPlayer != null) _audioPlayer.CuePlayed -= HandleAudioCuePlayed;
             if (_encounter != null) _encounter.DamageDealt -= HandleDamageDealt;
+            if (_eventBus != null) _eventBus.DialogueLineRequested -= HandleDialogueLineRecorded;
         }
+
+        private void HandleDialogueLineRecorded(DialogueLine line) => _lastDialogueLine = line;
 
         private void HandleAudioCuePlayed(string clipName, float volume)
         {
@@ -1176,6 +1723,7 @@ namespace ContextIsles.Runtime.Diagnostics
             _combatHud = FindAnyObjectByType<CombatHudController>();
             _expeditionHud = FindAnyObjectByType<ExpeditionHudOverlay>();
             _audioPlayer = FindAnyObjectByType<CombatAudioCuePlayer>();
+            _eventBus = FindAnyObjectByType<CombatEventBus>();
         }
 
         private IEnumerator CalibrateBackingScale()

@@ -35,20 +35,38 @@ namespace ContextIsles.Domain.Dialogue
         public bool BridgeRepaired;
     }
 
+    public enum CharacterEmotion
+    {
+        Neutral = 0,
+        Happy = 1,
+        Focused = 2,
+        Surprised = 3,
+        Relaxed = 4,
+        Proud = 5,
+        Teasing = 6
+    }
+
     public sealed class DialogueLine
     {
-        public DialogueLine(string speakerId, string speakerName, string text, float displaySeconds = 3.2f)
+        public DialogueLine(
+            string speakerId,
+            string speakerName,
+            string text,
+            float displaySeconds = 3.2f,
+            CharacterEmotion emotion = CharacterEmotion.Neutral)
         {
             SpeakerId = speakerId ?? string.Empty;
             SpeakerName = speakerName ?? string.Empty;
             Text = text ?? string.Empty;
             DisplaySeconds = displaySeconds;
+            Emotion = emotion;
         }
 
         public string SpeakerId { get; }
         public string SpeakerName { get; }
         public string Text { get; }
         public float DisplaySeconds { get; }
+        public CharacterEmotion Emotion { get; }
     }
 
     /// <summary>
@@ -76,14 +94,14 @@ namespace ContextIsles.Domain.Dialogue
             public readonly double Probability;
             public readonly float DisplaySeconds;
             public readonly bool MatchActiveSpeaker;
-            public readonly (string SpeakerId, string SpeakerName, string Template)[] Templates;
+            public readonly (string SpeakerId, string SpeakerName, string Template, CharacterEmotion Emotion)[] Templates;
 
             public TriggerRule(
                 double cooldownSeconds,
                 double probability,
                 float displaySeconds,
                 bool matchActiveSpeaker,
-                (string, string, string)[] templates)
+                (string, string, string, CharacterEmotion)[] templates)
             {
                 CooldownSeconds = cooldownSeconds;
                 Probability = probability;
@@ -99,81 +117,83 @@ namespace ContextIsles.Domain.Dialogue
                 DialogueTrigger.GoldenHandoff,
                 new TriggerRule(8.0d, 1.0d, 3.2f, false, new[]
                 {
-                    (CharacterIds.Claude, "Claude 大小姐", "思维链铺得刚好——我来帮你收尾重构！"),
-                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "漂亮！这波上下文接力直接命中黄金窗！"),
-                    (CharacterIds.Claude, "Claude 大小姐", "零冗余截断。下次蓄力再敢慢半拍我就先动手了哦。")
+                    (CharacterIds.Claude, "Claude 大小姐", "思维链铺得刚好——我来帮你收尾重构！", CharacterEmotion.Proud),
+                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "漂亮！这波上下文接力直接命中黄金窗！", CharacterEmotion.Happy),
+                    (CharacterIds.Claude, "Claude 大小姐", "零冗余截断。下次蓄力再敢慢半拍我就先动手了哦。", CharacterEmotion.Teasing)
                 })
             },
             {
                 DialogueTrigger.BossBreak,
                 new TriggerRule(10.0d, 1.0d, 3.4f, false, new[]
                 {
-                    (CharacterIds.Claude, "Claude 大小姐", "它的金光链路断掉了，五秒破防窗口——全功率倾泻！"),
-                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "破防啦！Token 够的话快按 Q，或者让我砸一颗大鲸涡！")
+                    (CharacterIds.Claude, "Claude 大小姐", "它的金光链路断掉了，五秒破防窗口——全功率倾泻！", CharacterEmotion.Focused),
+                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "破防啦！Token 够的话快按 Q，或者让我砸一颗大鲸涡！", CharacterEmotion.Happy)
                 })
             },
             {
                 DialogueTrigger.PerfectDodge,
                 new TriggerRule(9.0d, 0.75d, 2.6f, true, new[]
                 {
-                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "好险好险，差点被砸扁！顺手捞回 25 Token~"),
-                    (CharacterIds.Claude, "Claude 大小姐", "多余的攻击轨迹，看穿了。")
+                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "好险好险，差点被砸扁！顺手捞回 25 Token~", CharacterEmotion.Surprised),
+                    (CharacterIds.Claude, "Claude 大小姐", "多余的攻击轨迹，看穿了。", CharacterEmotion.Proud)
                 })
             },
             {
                 DialogueTrigger.LowToken,
                 new TriggerRule(12.0d, 0.85d, 2.8f, true, new[]
                 {
-                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "呜哇，Token 池见底啦！换 Claude 上来连斩回蓝吧！"),
-                    (CharacterIds.Claude, "Claude 大小姐", "预算告急了？交给我，三刀之内补回上下文。")
+                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "呜哇，Token 池见底啦！换 Claude 上来连斩回蓝吧！", CharacterEmotion.Surprised),
+                    (CharacterIds.Claude, "Claude 大小姐", "预算告急了？交给我，三刀之内补回上下文。", CharacterEmotion.Focused)
                 })
             },
             {
                 DialogueTrigger.CharacterSwitch,
                 new TriggerRule(11.0d, 0.55d, 2.4f, true, new[]
                 {
-                    (CharacterIds.Claude, "Claude 大小姐", "前线交给我，你在后排安心推演。"),
-                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "我来接班！大鲸鱼准备进场~")
+                    (CharacterIds.Claude, "Claude 大小姐", "前线交给我，你在后排安心推演。", CharacterEmotion.Focused),
+                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "我来接班！大鲸鱼准备进场~", CharacterEmotion.Happy)
                 })
             },
             {
                 DialogueTrigger.BossDefeated,
                 new TriggerRule(0.0d, 1.0d, 5.5f, false, new[]
                 {
-                    (CharacterIds.Claude, "Claude 大小姐", "OOM 构造体已回收。本次最高单段 {max_damage}，黄金接力 {golden_count} 次，还算优雅。"),
-                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "耶！{clear_seconds} 秒拿下！最高一发打了 {max_damage}，这波配合满分！")
+                    (CharacterIds.Claude, "Claude 大小姐", "OOM 构造体已回收。本次最高单段 {max_damage}，黄金接力 {golden_count} 次，还算优雅。", CharacterEmotion.Proud),
+                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "耶！{clear_seconds} 秒拿下！最高一发打了 {max_damage}，这波配合满分！", CharacterEmotion.Happy)
                 })
             },
             {
                 DialogueTrigger.CampReturnVictory,
                 new TriggerRule(0.0d, 1.0d, 4.8f, true, new[]
                 {
-                    (CharacterIds.Claude, "Claude 大小姐", "漂亮的一局——带回了 {crystals} 枚算力结晶，最高一击 {max_damage}。断桥修好了，下局直接走捷径吧。"),
-                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "大丰收！带回 {crystals} 枚算力结晶，黄金接力 {golden_count} 次！营地变得越来越像我们的家啦~")
+                    (CharacterIds.Claude, "Claude 大小姐", "漂亮的一局——带回了 {crystals} 枚算力结晶，最高一击 {max_damage}。断桥修好了，下局直接走捷径吧。", CharacterEmotion.Proud),
+                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "大丰收！带回 {crystals} 枚算力结晶，黄金接力 {golden_count} 次！营地变得越来越像我们的家啦~", CharacterEmotion.Happy)
                 })
             },
             {
                 DialogueTrigger.CampReturnDefeat,
                 new TriggerRule(0.0d, 1.0d, 4.5f, true, new[]
                 {
-                    (CharacterIds.Claude, "Claude 大小姐", "别灰心，保住了 {crystals} 枚算力结晶。下局多留意金光倒计时，按 R 打断会轻松很多。"),
-                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "呜呜差一点点！好在捞回了 {crystals} 枚结晶，喘口气我们再开一局算力潮汐！")
+                    (CharacterIds.Claude, "Claude 大小姐", "别灰心，保住了 {crystals} 枚算力结晶。下局多留意金光倒计时，按 R 打断会轻松很多。", CharacterEmotion.Relaxed),
+                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "呜呜差一点点！好在捞回了 {crystals} 枚结晶，喘口气我们再开一局算力潮汐！", CharacterEmotion.Surprised)
                 })
             },
             {
                 DialogueTrigger.CampIdleChat,
                 new TriggerRule(0.0d, 1.0d, 4.2f, true, new[]
                 {
-                    (CharacterIds.Claude, "Claude 大小姐", "随时准备出征。去潮汐锚点按 F 开启算力潮汐，或者在岛上滑翔逛逛也不错。"),
-                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "风好舒服呀~ 摸摸潮汐锚点就能开启 10 分钟肉鸽出征，我来给你铺大水核！")
+                    (CharacterIds.Claude, "Claude 大小姐", "这一页我读第三遍了。你总算来了。", CharacterEmotion.Happy),
+                    (CharacterIds.Claude, "Claude 大小姐", "风停在廊檐下刚好适合翻页——等你休整好，我们再向潮汐深处去。", CharacterEmotion.Relaxed),
+                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "风好舒服呀~ 刚才一直在这儿等你，等下潮汐开启我来给你铺大水核！", CharacterEmotion.Happy),
+                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "云影掠过栈台的样子真好看，要不要顺风去岛上逛一圈再出发呀？", CharacterEmotion.Relaxed)
                 })
             },
             {
                 DialogueTrigger.BridgeShortcutBanter,
                 new TriggerRule(15.0d, 1.0d, 4.6f, true, new[]
                 {
-                    (CharacterIds.Claude, "Claude 大小姐", "走断桥捷径直奔栈顶效率不错——想稳赢或冲高伤，记得绕路拿插件并用 [E→R] 破开 Boss 过载外壳。"),
-                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "修好的光桥真顺脚~ 这次要不要直接在栈顶试试我的 E 水核接 R 黄金截断呀？")
+                    (CharacterIds.Claude, "Claude 大小姐", "走断桥捷径直奔栈顶效率不错——想稳赢或冲高伤，记得绕路拿插件并用 [E→R] 破开 Boss 过载外壳。", CharacterEmotion.Focused),
+                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "修好的光桥真顺脚~ 这次要不要直接在栈顶试试我的 E 水核接 R 黄金截断呀？", CharacterEmotion.Happy)
                 })
             }
         };
@@ -229,10 +249,10 @@ namespace ContextIsles.Domain.Dialogue
                 .Replace("{clear_seconds}", context.ClearSeconds.ToString("F1", CultureInfo.InvariantCulture))
                 .Replace("{top_mod}", topModLabel);
 
-            return new DialogueLine(entry.SpeakerId, entry.SpeakerName, text, rule.DisplaySeconds);
+            return new DialogueLine(entry.SpeakerId, entry.SpeakerName, text, rule.DisplaySeconds, entry.Emotion);
         }
 
-        private static (string SpeakerId, string SpeakerName, string Template) SelectContextualTemplate(
+        private static (string SpeakerId, string SpeakerName, string Template, CharacterEmotion Emotion) SelectContextualTemplate(
             DialogueTrigger trigger,
             TriggerRule rule,
             in DialogueContext context,
@@ -252,7 +272,7 @@ namespace ContextIsles.Domain.Dialogue
                     string tpl = isDeepSeek
                         ? "诶嘿？居然一次上下文接力都没按就带回 {crystals} 枚结晶！下局试试我的 E 水核再按 R 切 Claude，爽度翻倍~"
                         : "只靠平 A 硬磨就带回了 {crystals} 枚结晶（最高 {max_damage}）……下局遇金光试一次 E→R 截断破防，效率会完全不同。";
-                    return (speakerId, speakerName, tpl);
+                    return (speakerId, speakerName, tpl, CharacterEmotion.Teasing);
                 }
 
                 if (context.GoldenHandoffCount > 0 || context.GoldInterruptCount > 0)
@@ -260,13 +280,13 @@ namespace ContextIsles.Domain.Dialogue
                     string tpl = isDeepSeek
                         ? "大丰收！带回 {crystals} 枚结晶，打断金光 {interrupt_count} 次、黄金接力 {golden_count} 次，核心发挥是 {top_mod}！"
                         : "优雅的一局——带回 {crystals} 枚结晶，打断金光 {interrupt_count} 次、黄金接力 {golden_count} 次，最高单段 {max_damage}（核心：{top_mod}）。";
-                    return (speakerId, speakerName, tpl);
+                    return (speakerId, speakerName, tpl, isDeepSeek ? CharacterEmotion.Happy : CharacterEmotion.Proud);
                 }
 
                 string stdTpl = isDeepSeek
                     ? "干得漂亮！带回 {crystals} 枚算力结晶，完成了 {handoff_count} 次上下文接力，下局冲一次黄金窗吧！"
                     : "顺利收尾——带回 {crystals} 枚结晶、完成 {handoff_count} 次接力（核心：{top_mod}），最高一击 {max_damage}。";
-                return (speakerId, speakerName, stdTpl);
+                return (speakerId, speakerName, stdTpl, isDeepSeek ? CharacterEmotion.Happy : CharacterEmotion.Proud);
             }
 
             if (trigger == DialogueTrigger.BridgeShortcutBanter
@@ -276,13 +296,13 @@ namespace ContextIsles.Domain.Dialogue
                 string tpl = isDeepSeek
                     ? "走断桥捷径直奔栈顶啦~ 不过上局全程靠平 A 过关，这次遇金光记得按 E→R 打一次过载破防呀！"
                     : "上局你可是零接力纯平 A 过关的。走捷径可以，但这次栈顶 Boss 的过载外壳，请用 E→R 截断来破开。";
-                return (speakerId, speakerName, tpl);
+                return (speakerId, speakerName, tpl, CharacterEmotion.Teasing);
             }
 
             return SelectTemplate(rule, context.ActiveCharacterId, cursor);
         }
 
-        private static (string SpeakerId, string SpeakerName, string Template) SelectTemplate(
+        private static (string SpeakerId, string SpeakerName, string Template, CharacterEmotion Emotion) SelectTemplate(
             TriggerRule rule,
             string activeCharacterId,
             int cursor)

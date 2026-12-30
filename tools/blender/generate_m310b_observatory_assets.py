@@ -887,8 +887,163 @@ def build_anime_cloud_bank():
     export_single_mesh("AnimeCloudBank.fbx", bm, smooth=True)
 
 
+def build_observatory_handheld_book():
+    """
+    M3.10c compact semi-open handheld journal (~0.24m wide x 0.17m spine height, plus draping gold ribbon)
+    with clean origin at spine-bottom center (0,0,0) for forearm cradling on 22-bone Claude V3.
+    3 material slots: [0] BookLeatherCover, [1] BookCreamPages, [2] BookGoldRibbon.
+    """
+    clear_scene()
+    bm = bmesh.new()
+
+    def tag_faces(verts, mat_idx):
+        vset = set(verts)
+        for f in bm.faces:
+            if all(v in vset for v in f.verts):
+                f.material_index = mat_idx
+
+    # Slot 0: Warm leather spine & angled semi-open covers (~128 deg open V-cradle, width ~0.24m, spine height 0.17m)
+    open_tilt = math.radians(24.0)
+    spine_h = 0.170
+    half_cover_w = 0.122
+    cover_t = 0.008
+
+    spine_v = add_box(bm, (0.0, 0.0, 0.005), (0.024, spine_h, 0.011), bevel_width=0.002)
+    tag_faces(spine_v, 0)
+
+    # Left & right leather cover boards tilted upward symmetrically from spine (rot around Blender Y = spine axis)
+    for sx in (-1.0, 1.0):
+        cx = sx * (0.010 + math.cos(open_tilt) * half_cover_w * 0.5)
+        cz = 0.005 + math.sin(open_tilt) * half_cover_w * 0.5
+        board_v = add_box(
+            bm,
+            (cx, 0.0, cz),
+            (half_cover_w, spine_h, cover_t),
+            rot_euler=(0.0, -sx * open_tilt, 0.0),
+            bevel_width=0.002,
+        )
+        tag_faces(board_v, 0)
+        # Subtle corner clasp bosses on outer cover corners (Slot 2 gold trim)
+        for sy in (-0.072, 0.072):
+            clasp_x = sx * (0.010 + math.cos(open_tilt) * (half_cover_w - 0.012))
+            clasp_z = 0.003 + math.sin(open_tilt) * (half_cover_w - 0.012)
+            clasp_v = add_box(
+                bm,
+                (clasp_x, sy, clasp_z),
+                (0.018, 0.018, 0.011),
+                rot_euler=(0.0, -sx * open_tilt, 0.0),
+                bevel_width=0.002,
+            )
+            tag_faces(clasp_v, 2)
+
+    # Slot 1: Semi-open arched cream page blocks nestled cleanly inside covers
+    page_profile_x = [
+        (-0.114, 0.056),
+        (-0.088, 0.058),
+        (-0.056, 0.048),
+        (-0.024, 0.028),
+        (-0.008, 0.017),
+        (0.000, 0.013),
+        (0.008, 0.017),
+        (0.024, 0.028),
+        (0.056, 0.048),
+        (0.088, 0.058),
+        (0.114, 0.056),
+    ]
+    page_bot_z = [
+        0.049, 0.039, 0.026, 0.014, 0.009, 0.008, 0.009, 0.014, 0.026, 0.039, 0.049
+    ]
+    half_page_h = 0.079
+    front_top = [bm.verts.new((px, -half_page_h, pz)) for px, pz in page_profile_x]
+    back_top = [bm.verts.new((px, half_page_h, pz)) for px, pz in page_profile_x]
+    front_bot = [bm.verts.new((px, -half_page_h, bz)) for (px, _), bz in zip(page_profile_x, page_bot_z)]
+    back_bot = [bm.verts.new((px, half_page_h, bz)) for (px, _), bz in zip(page_profile_x, page_bot_z)]
+    page_faces = []
+    n = len(page_profile_x)
+    for i in range(n - 1):
+        page_faces.append(bm.faces.new((front_top[i], front_top[i + 1], back_top[i + 1], back_top[i])))
+        page_faces.append(bm.faces.new((front_bot[i], front_top[i], front_top[i + 1], front_bot[i + 1])))
+        page_faces.append(bm.faces.new((back_top[i], back_bot[i], back_bot[i + 1], back_top[i + 1])))
+        page_faces.append(bm.faces.new((front_bot[i + 1], front_bot[i], back_bot[i], back_bot[i + 1])))
+    page_faces.append(bm.faces.new((front_bot[0], back_bot[0], back_top[0], front_top[0])))
+    page_faces.append(bm.faces.new((front_top[-1], back_top[-1], back_bot[-1], front_bot[-1])))
+    for f in page_faces:
+        f.material_index = 1
+
+    # Slot 2: Gold ribbon bookmark emerging from spine center & draping gently past the bottom edge (Blender +Y -> Unity -Z)
+    ribbon_pts = [
+        (0.000, -0.020, 0.015),
+        (0.004, 0.045, 0.016),
+        (0.010, 0.084, 0.013),
+        (0.016, 0.112, 0.003),
+        (0.019, 0.132, -0.008),
+    ]
+    rw = 0.0065
+    rt = 0.0022
+    rib_rings = []
+    for rx, ry, rz in ribbon_pts:
+        rib_rings.append((
+            bm.verts.new((rx - rw, ry, rz + rt)),
+            bm.verts.new((rx + rw, ry, rz + rt)),
+            bm.verts.new((rx + rw, ry, rz - rt)),
+            bm.verts.new((rx - rw, ry, rz - rt)),
+        ))
+    rib_faces = []
+    for i in range(len(rib_rings) - 1):
+        a, b = rib_rings[i], rib_rings[i + 1]
+        for j in range(4):
+            jn = (j + 1) % 4
+            rib_faces.append(bm.faces.new((a[j], a[jn], b[jn], b[j])))
+    rib_faces.append(bm.faces.new(list(reversed(rib_rings[0]))))
+    rib_faces.append(bm.faces.new(rib_rings[-1]))
+    for f in rib_faces:
+        f.material_index = 2
+
+    obj = add_mesh_object("Observatory_HandheldBook", bm, smooth=False)
+    for mat_name, rgba in (
+        ("BookLeatherCover", (0.42, 0.20, 0.14, 1.0)),
+        ("BookCreamPages", (0.96, 0.92, 0.83, 1.0)),
+        ("BookGoldRibbon", (0.94, 0.76, 0.30, 1.0)),
+    ):
+        mat = bpy.data.materials.new(name=mat_name)
+        mat.use_nodes = True
+        bsdf = mat.node_tree.nodes.get("Principled BSDF")
+        if bsdf:
+            bsdf.inputs["Base Color"].default_value = rgba
+        obj.data.materials.append(mat)
+
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    path = os.path.join(OUT_DIR, "Observatory_HandheldBook.fbx")
+    bpy.ops.export_scene.fbx(
+        filepath=path,
+        use_selection=True,
+        apply_unit_scale=True,
+        apply_scale_options="FBX_SCALE_ALL",
+        bake_space_transform=True,
+        axis_forward="-Z",
+        axis_up="Y",
+        mesh_smooth_type="FACE",
+        use_mesh_modifiers=True,
+        add_leaf_bones=False,
+    )
+    ux, uy, uz = compute_unity_bounds(obj)
+    print(
+        f"[M3.10c Blender] {'Observatory_HandheldBook.fbx':34s} | verts={len(obj.data.vertices):4d} polys={len(obj.data.polygons):4d} | "
+        f"Unity X:[{ux[0]:+.2f}..{ux[1]:+.2f}] ({ux[1]-ux[0]:.2f}m) "
+        f"Y:[{uy[0]:+.2f}..{uy[1]:+.2f}] ({uy[1]-uy[0]:.2f}m) "
+        f"Z:[{uz[0]:+.2f}..{uz[1]:+.2f}] ({uz[1]-uz[0]:.2f}m)"
+    )
+
+
 def main():
-    print(f"[M3.10b Blender] Generating Whale-Tide Observatory MIT assets -> {OUT_DIR}")
+    import sys
+    if "--only-handheld-book" in sys.argv:
+        build_observatory_handheld_book()
+        return
+
+    print(f"[M3.10b/c Blender] Generating Whale-Tide Observatory MIT assets -> {OUT_DIR}")
     build_cliff_underbelly_asymmetric()
     build_cliff_skirt_edge_ledge()
     build_cliff_rock_buttress()
@@ -902,7 +1057,8 @@ def main():
     build_observatory_tower_base()
     build_observatory_broken_ring()
     build_anime_cloud_bank()
-    print("[M3.10b Blender] ALL 13 M3.10b Observatory FBX meshes exported successfully!")
+    build_observatory_handheld_book()
+    print("[M3.10b/c Blender] ALL 14 M3.10b/c Observatory FBX meshes exported successfully!")
 
 
 if __name__ == "__main__":

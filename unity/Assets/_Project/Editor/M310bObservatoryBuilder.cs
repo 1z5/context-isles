@@ -316,15 +316,16 @@ namespace ContextIsles.Editor
             porchLight.intensity = 4.2f;
             porchLight.range = 10.5f;
 
-            // 2. Cohesive Camp Observatory foreground vignette beside Porch West flank (Lectern + Journal Desk + Telescope):
-            // Grouped cleanly together with open sky/Porch behind where CampPartnerNpc stands in M3.10c, and clear of Camp->Gate walk lane.
+            // 2. Cohesive Camp Observatory foreground vignette beside Porch West flank (Lectern + Telescope + Journal Desk):
+            // Telescope sits on the scenic West cliff overlook so CampPartnerNpc at (3.55, 8.05, -27.25) has 100% open blue sky
+            // + Observatory Porch eaves behind her head from every approach/portrait angle, with zero overlap & open walk lanes.
             M39StylizedAssetBinder.CreateM310bProp(root.transform, "Observatory_Telescope.fbx", "ObservatoryTelescope",
-                new Vector3(5.05f, 8.0f, -24.4f), Quaternion.Euler(0f, 18f, 0f), Vector3.one * 1.15f, mats.BrassGold);
+                new Vector3(1.55f, 8.0f, -23.90f), Quaternion.Euler(0f, 22f, 0f), Vector3.one * 1.08f, mats.BrassGold);
 
             var desk = new GameObject("ObservatoryJournalStation");
             desk.transform.SetParent(root.transform, false);
-            desk.transform.localPosition = new Vector3(3.2f, 8.0f, -25.2f);
-            desk.transform.localRotation = Quaternion.Euler(0f, 162f, 0f);
+            desk.transform.localPosition = new Vector3(2.65f, 8.0f, -25.35f);
+            desk.transform.localRotation = Quaternion.Euler(0f, 164f, 0f);
             M39StylizedAssetBinder.CreateM310bProp(desk.transform, "Observatory_JournalDesk.fbx", "JournalDesk",
                 Vector3.zero, Quaternion.identity, Vector3.one, mats.PorchTimber);
             M39StylizedAssetBinder.CreateM310bProp(desk.transform, "Observatory_OpenBook.fbx", "OpenStarJournal",
@@ -338,11 +339,11 @@ namespace ContextIsles.Editor
             InstantiateQuaternius(desk.transform, M39StylizedAssetBinder.QuaterniusPropsDir, "Book_Stack_1.fbx", "DeskBookStack",
                 new Vector3(-0.64f, 0.84f, -0.18f), Quaternion.Euler(0f, 18f, 0f), Vector3.one, mats);
             InstantiateQuaternius(desk.transform, M39StylizedAssetBinder.QuaterniusPropsDir, "Chair_1.fbx", "DeskChair",
-                new Vector3(-0.22f, 0.0f, 0.82f), Quaternion.Euler(0f, 160f, 0f), Vector3.one, mats);
+                new Vector3(0.22f, 0.0f, 0.68f), Quaternion.Euler(0f, 168f, 0f), Vector3.one, mats);
 
-            // 3. Observatory Lectern tucked right beside the Desk West side (forming one unified work corner) + Courtyard Furnishings.
+            // 3. Observatory Lectern tucked cleanly on the Desk West flank (unified work corner) + Courtyard Furnishings.
             InstantiateQuaternius(root.transform, M39StylizedAssetBinder.QuaterniusPropsDir, "BookStand.fbx", "ObservatoryLectern",
-                new Vector3(1.55f, 8.0f, -25.0f), Quaternion.Euler(0f, 148f, 0f), Vector3.one, mats);
+                new Vector3(0.75f, 8.0f, -25.25f), Quaternion.Euler(0f, 148f, 0f), Vector3.one, mats);
             InstantiateQuaternius(root.transform, M39StylizedAssetBinder.QuaterniusPropsDir, "Bench.fbx", "CampCourtyardBench",
                 new Vector3(-4.2f, 8.0f, -36.8f), Quaternion.Euler(0f, 36f, 0f), Vector3.one * 0.92f, mats);
 

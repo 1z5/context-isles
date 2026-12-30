@@ -21,6 +21,7 @@ namespace ContextIsles.Editor
         public const string PublicPrefabsDir = "Assets/_Project/Prefabs/PublicFallbacks";
         public const string DeepSeekFallbackPrefabPath = PublicPrefabsDir + "/PublicFallback_DeepSeek.prefab";
         public const string ClaudeFallbackPrefabPath = PublicPrefabsDir + "/PublicFallback_Claude.prefab";
+        public const string HandheldBookPrefabPath = PublicPrefabsDir + "/Observatory_HandheldBook.prefab";
 
         [MenuItem("ContextIsles/M3.9/Rebuild All Stylized Assets & Scenes")]
         public static void RebuildAllM39AssetsAndScenes()
@@ -144,7 +145,8 @@ namespace ContextIsles.Editor
                 enemyToonShader: Shader.Find("ContextIsles/StylizedEnemyToon"),
                 hydroStreamShader: Shader.Find("ContextIsles/HydroStreamVfx"),
                 skillVfxShader: Shader.Find("ContextIsles/StylizedSkillVfx"),
-                cloudBankShader: Shader.Find("ContextIsles/StylizedCloudBank"));
+                cloudBankShader: Shader.Find("ContextIsles/StylizedCloudBank"),
+                observatoryHandheldBookPrefab: EnsureHandheldBookPrefab());
 
             EditorUtility.SetDirty(lib);
             StylizedVisualLibrarySO.Active = lib;
@@ -201,7 +203,52 @@ namespace ContextIsles.Editor
             }
         }
 
-        private static Material EnsureUrpLitMat(string name, Color color)
+        public static GameObject EnsureHandheldBookPrefab()
+        {
+            EnsureFolder("Assets/_Project/Prefabs");
+            EnsureFolder(PublicPrefabsDir);
+
+            string fbxPath = $"{M310bModelsDir}/Observatory_HandheldBook.fbx";
+            Mesh mesh = LoadMeshAtPath(fbxPath);
+            if (mesh == null) return null;
+
+            Material leatherMat = EnsureUrpLitMat("M310c_BookLeather", new Color(0.42f, 0.20f, 0.14f, 1f), smoothness: 0.28f);
+            Material pagesMat = EnsureUrpLitMat("M310c_BookPages", new Color(0.96f, 0.92f, 0.83f, 1f), smoothness: 0.12f);
+            Material goldMat = EnsureUrpLitMat("M310c_BookGoldRibbon", new Color(0.94f, 0.76f, 0.30f, 1f), smoothness: 0.58f, metallic: 0.45f);
+            Material[] fallbackOrder = { leatherMat, pagesMat, goldMat };
+
+            GameObject fbxRoot = AssetDatabase.LoadAssetAtPath<GameObject>(fbxPath);
+            MeshRenderer fbxRenderer = fbxRoot != null ? fbxRoot.GetComponentInChildren<MeshRenderer>(true) : null;
+            Material[] srcMats = fbxRenderer != null ? fbxRenderer.sharedMaterials : null;
+
+            var temp = new GameObject("Observatory_HandheldBook");
+            try
+            {
+                temp.AddComponent<MeshFilter>().sharedMesh = mesh;
+                MeshRenderer mr = temp.AddComponent<MeshRenderer>();
+                int subMeshCount = Mathf.Max(1, mesh.subMeshCount);
+                Material[] assigned = new Material[subMeshCount];
+                for (int i = 0; i < subMeshCount; i++)
+                {
+                    string slotName = srcMats != null && i < srcMats.Length && srcMats[i] != null ? srcMats[i].name : string.Empty;
+                    if (slotName.IndexOf("Page", StringComparison.OrdinalIgnoreCase) >= 0) assigned[i] = pagesMat;
+                    else if (slotName.IndexOf("Gold", StringComparison.OrdinalIgnoreCase) >= 0
+                        || slotName.IndexOf("Ribbon", StringComparison.OrdinalIgnoreCase) >= 0) assigned[i] = goldMat;
+                    else if (slotName.IndexOf("Leather", StringComparison.OrdinalIgnoreCase) >= 0
+                        || slotName.IndexOf("Cover", StringComparison.OrdinalIgnoreCase) >= 0) assigned[i] = leatherMat;
+                    else assigned[i] = fallbackOrder[Mathf.Min(i, fallbackOrder.Length - 1)];
+                }
+
+                mr.sharedMaterials = assigned;
+                return PrefabUtility.SaveAsPrefabAsset(temp, HandheldBookPrefabPath);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(temp);
+            }
+        }
+
+        private static Material EnsureUrpLitMat(string name, Color color, float smoothness = 0.25f, float metallic = 0f)
         {
             string path = $"{M0SceneSetupTool.MaterialsDir}/{name}.mat";
             Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -218,7 +265,8 @@ namespace ContextIsles.Editor
 
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
             else mat.color = color;
-            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.25f);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", smoothness);
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", metallic);
             EditorUtility.SetDirty(mat);
             return mat;
         }

@@ -28,3 +28,4 @@ MonoBehaviour:
   _hydroStreamShader: {fileID: 4800000, guid: 0ccdaa29750d94ed8b6dd587b91aed0c, type: 3}
   _skillVfxShader: {fileID: 4800000, guid: 4eca5ef20ba9645209d234e6148d6720, type: 3}
   _cloudBankShader: {fileID: 4800000, guid: 6c1773447a2bf4e2cabec05277ebf9f5, type: 3}
+  ObservatoryHandheldBookPrefab: {fileID: 5996703839875168569, guid: 5f105fb8b97ba48f6a169b0eb171e0aa, type: 3}

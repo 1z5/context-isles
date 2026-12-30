@@ -22,7 +22,9 @@ namespace ContextIsles.Editor
         public const string ClaudeOfficialLilToonVariantPath = LocalCommunityFbxSetupTool.ClaudeOfficialLilToonVariantPath;
 
         [MenuItem("ContextIsles/M3/Migrate Local VRMs to lilToon")]
-        public static void MigrateLocalVrmsToLilToon()
+        public static void MigrateLocalVrmsToLilToon() => MigrateLocalVrmToLilToonBatch();
+
+        public static void MigrateLocalVrmToLilToonBatch()
         {
             EnsureFolder(VariantsRootDir);
             EnsureFolder(VariantsRootDir + "/Materials");
@@ -173,7 +175,10 @@ namespace ContextIsles.Editor
             string lower = safeName.ToLowerInvariant();
 
             int alphaMode = src.HasProperty("_AlphaMode") ? Mathf.RoundToInt(src.GetFloat("_AlphaMode")) : 0;
-            bool isFaceOrEye = ContainsAny(lower, "face", "skin", "eye", "iris", "highlight", "brow", "eyelash", "lash", "mouth", "teeth", "tongue", "blush", "cheek", "tear");
+            bool isFaceOrEye = ContainsAny(lower, "face", "head", "skin", "eye", "iris", "highlight", "brow", "eyelash", "lash", "mouth", "teeth", "tongue", "blush", "cheek", "tear");
+            bool isHeadOrFace = ContainsAny(lower, "head", "face");
+            bool isMouthInterior = ContainsAny(lower, "mouth", "teeth", "tongue");
+            bool isHair = !isFaceOrEye && ContainsAny(lower, "hair");
             bool isTransparent = alphaMode == 2 || (!forceFaceSafeSingleAtlas && ContainsAny(lower, "highlight", "glass", "transparent", "tear", "eyeline"));
             bool isCutout = !isTransparent && (alphaMode == 1 || (!forceFaceSafeSingleAtlas && ContainsAny(lower, "eyelash", "lash", "brow", "hair", "lace", "ribbon", "alpha")));
             bool treatAsFaceSafe = isFaceOrEye || (forceFaceSafeSingleAtlas && !isTransparent && !isCutout);
@@ -229,8 +234,8 @@ namespace ContextIsles.Editor
                 // in glTF emissiveTexture with baseColorFactor=[0,0,0,1]. Promote it to lilToon albedo so HDR
                 // Bloom does not blow out the character and cel-shading / rim lighting work cleanly.
                 mainTex = emissionTex;
-                // Slightly temper single-atlas albedo so pale anime skin never clips white under HDR sunlit Camp lighting.
-                mainCol = new Color(0.91f, 0.89f, 0.87f, 1f);
+                // Warm-balanced single-atlas albedo readable in both sunlit Camp daytime and Compute Tide night.
+                mainCol = new Color(0.94f, 0.92f, 0.90f, 1f);
                 emissionTex = null;
                 emissionCol = Color.black;
                 promotedEmissionToAlbedo = true;
@@ -244,26 +249,47 @@ namespace ContextIsles.Editor
                 Debug.Log($"[ContextIsles M3] Promoted emissiveColor {mainCol} -> _Color on '{safeName}'.");
             }
 
+            bool isClaudeMouthShadow = forceFaceSafeSingleAtlas && isMouthInterior && mainTex == null;
+            if (isClaudeMouthShadow)
+            {
+                // Soft warm rose-coral anime interior so open talking mouth never reads as a black hole.
+                mainCol = new Color(0.62f, 0.28f, 0.30f, 1f);
+            }
+
             SetTex(dst, "_MainTex", mainTex);
             SetColor(dst, "_Color", mainCol);
             SetFloat(dst, "_Cutoff", Mathf.Clamp(cutoff, 0.1f, 0.9f));
             SetFloat(dst, "_Cull", forceFaceSafeSingleAtlas ? cull : (isFaceOrEye ? 2f : cull));
 
-            // Crisp anime cel-shading ramp (softer on face/skin & single-atlas models, crisper on hair & outfit).
+            // Crisp anime cel-shading ramp tuned per material role (M3.10c day + Compute Tide night balance).
             SetFloat(dst, "_UseShadow", 1f);
             if (forceFaceSafeSingleAtlas && !isTransparent)
             {
-                SetColor(dst, "_ShadowColor", new Color(0.76f, 0.67f, 0.72f, 1f));
-                SetFloat(dst, "_ShadowBorder", 0.48f);
-                SetFloat(dst, "_ShadowBlur", 0.16f);
-                SetFloat(dst, "_ShadowReceive", 0.55f);
+                SetColor(dst, "_ShadowColor", isClaudeMouthShadow ? new Color(0.46f, 0.18f, 0.22f, 1f) : new Color(0.84f, 0.74f, 0.76f, 1f));
+                SetFloat(dst, "_ShadowBorder", 0.44f);
+                SetFloat(dst, "_ShadowBlur", 0.22f);
+                SetFloat(dst, "_ShadowReceive", 0.30f);
+            }
+            else if (isHeadOrFace)
+            {
+                SetColor(dst, "_ShadowColor", new Color(0.95f, 0.82f, 0.84f, 1f));
+                SetFloat(dst, "_ShadowBorder", 0.44f);
+                SetFloat(dst, "_ShadowBlur", 0.26f);
+                SetFloat(dst, "_ShadowReceive", 0.22f);
+            }
+            else if (isFaceOrEye)
+            {
+                SetColor(dst, "_ShadowColor", Color.Lerp(shadeCol, new Color(0.95f, 0.84f, 0.84f, 1f), 0.45f));
+                SetFloat(dst, "_ShadowBorder", 0.44f);
+                SetFloat(dst, "_ShadowBlur", 0.24f);
+                SetFloat(dst, "_ShadowReceive", 0.30f);
             }
             else
             {
-                SetColor(dst, "_ShadowColor", isFaceOrEye ? Color.Lerp(shadeCol, new Color(0.95f, 0.84f, 0.84f, 1f), 0.45f) : shadeCol);
-                SetFloat(dst, "_ShadowBorder", isFaceOrEye ? 0.44f : 0.50f);
-                SetFloat(dst, "_ShadowBlur", isFaceOrEye ? 0.24f : 0.11f);
-                SetFloat(dst, "_ShadowReceive", isFaceOrEye ? 0.35f : 0.85f);
+                SetColor(dst, "_ShadowColor", shadeCol);
+                SetFloat(dst, "_ShadowBorder", 0.50f);
+                SetFloat(dst, "_ShadowBlur", 0.12f);
+                SetFloat(dst, "_ShadowReceive", 0.80f);
             }
             if (shadeTex != null && shadeTex != mainTex) SetTex(dst, "_ShadowColorTex", shadeTex);
 
@@ -287,47 +313,89 @@ namespace ContextIsles.Editor
                 SetColor(dst, "_EmissionColor", Color.black);
             }
 
-            // Soft anime sky rim light (subtle on hair & clothing for crisp silhouette against sky/aurora).
+            // Soft anime sky rim light (restrained on faces & tamed on DeepSeek cyan hair so eyes stay focal).
             if (!isTransparent)
             {
-                SetFloat(dst, "_UseRim", 1f);
-                if (forceFaceSafeSingleAtlas)
+                if (isClaudeMouthShadow || (!forceFaceSafeSingleAtlas && isMouthInterior))
                 {
-                    SetColor(dst, "_RimColor", new Color(1.0f, 0.90f, 0.82f, 0.26f));
+                    SetFloat(dst, "_UseRim", 0f);
                 }
                 else
                 {
-                    SetColor(dst, "_RimColor", isFaceOrEye ? new Color(1.0f, 0.95f, 0.92f, 0.35f) : new Color(0.84f, 0.93f, 1.0f, 0.72f));
+                    SetFloat(dst, "_UseRim", 1f);
+                    if (forceFaceSafeSingleAtlas)
+                    {
+                        SetColor(dst, "_RimColor", new Color(1.0f, 0.92f, 0.84f, 0.24f));
+                    }
+                    else if (isHeadOrFace)
+                    {
+                        SetColor(dst, "_RimColor", new Color(1.0f, 0.95f, 0.93f, 0.18f));
+                    }
+                    else if (isFaceOrEye)
+                    {
+                        SetColor(dst, "_RimColor", new Color(1.0f, 0.95f, 0.92f, 0.22f));
+                    }
+                    else if (isHair)
+                    {
+                        SetColor(dst, "_RimColor", new Color(0.84f, 0.93f, 1.0f, 0.28f));
+                    }
+                    else
+                    {
+                        SetColor(dst, "_RimColor", new Color(0.84f, 0.93f, 1.0f, 0.42f));
+                    }
+                    SetFloat(dst, "_RimBorder", 0.48f);
+                    SetFloat(dst, "_RimBlur", 0.52f);
+                    SetFloat(dst, "_RimFresnelPower", 3.4f);
+                    SetFloat(dst, "_RimEnableLighting", 0.65f);
                 }
-                SetFloat(dst, "_RimBorder", 0.48f);
-                SetFloat(dst, "_RimBlur", 0.52f);
-                SetFloat(dst, "_RimFresnelPower", 3.4f);
-                SetFloat(dst, "_RimEnableLighting", 0.65f);
             }
 
-            // Clean color-tinted anime outline (strictly off on face/eyes/transparent/single-atlas opaque).
+            // Clean color-tinted anime outline (strictly off on face/head/eyes/transparent/single-atlas opaque).
             if (useOutline)
             {
                 Color outlineCol = new Color(mainCol.r * 0.28f, mainCol.g * 0.24f, mainCol.b * 0.34f, 1f);
                 SetColor(dst, "_OutlineColor", outlineCol);
-                SetFloat(dst, "_OutlineWidth", 0.045f);
+                SetFloat(dst, "_OutlineWidth", isHair ? 0.032f : 0.040f);
                 SetFloat(dst, "_OutlineTexHSVG", 0f);
                 SetFloat(dst, "_OutlineLitColor", 0.35f);
                 SetFloat(dst, "_OutlineEnableLighting", 0.65f);
             }
 
-            // Light floor so characters never turn pitch black in shadow.
+            // Balanced light floor & subtle saturation taming for crisp sunlit Camp + non-glowing Tide night.
             if (forceFaceSafeSingleAtlas)
             {
-                SetFloat(dst, "_LightMinLimit", 0.24f);
-                SetFloat(dst, "_LightMaxLimit", 0.94f);
-                SetFloat(dst, "_AsUnlit", 0.05f);
+                SetFloat(dst, "_LightMinLimit", isClaudeMouthShadow ? 0.55f : 0.58f);
+                SetFloat(dst, "_LightMaxLimit", isClaudeMouthShadow ? 1.00f : 1.06f);
+                SetFloat(dst, "_AsUnlit", isClaudeMouthShadow ? 0.45f : 0.28f);
+                SetVector(dst, "_MainTexHSVG", isClaudeMouthShadow ? new Vector4(0f, 1f, 1f, 1f) : new Vector4(0f, 0.88f, 1f, 1f));
+            }
+            else if (isHeadOrFace)
+            {
+                SetFloat(dst, "_LightMinLimit", 0.55f);
+                SetFloat(dst, "_LightMaxLimit", 1.08f);
+                SetFloat(dst, "_AsUnlit", 0.22f);
+                SetVector(dst, "_MainTexHSVG", new Vector4(0f, 1f, 1f, 1f));
+            }
+            else if (isFaceOrEye)
+            {
+                SetFloat(dst, "_LightMinLimit", 0.52f);
+                SetFloat(dst, "_LightMaxLimit", 1.08f);
+                SetFloat(dst, "_AsUnlit", 0.20f);
+                SetVector(dst, "_MainTexHSVG", new Vector4(0f, 1f, 1f, 1f));
+            }
+            else if (isHair)
+            {
+                SetFloat(dst, "_LightMinLimit", 0.45f);
+                SetFloat(dst, "_LightMaxLimit", 1.04f);
+                SetFloat(dst, "_AsUnlit", 0.18f);
+                SetVector(dst, "_MainTexHSVG", new Vector4(0f, 0.80f, 1f, 1f));
             }
             else
             {
-                SetFloat(dst, "_LightMinLimit", 0.22f);
-                SetFloat(dst, "_LightMaxLimit", 1.25f);
-                SetFloat(dst, "_AsUnlit", isFaceOrEye ? 0.14f : 0.04f);
+                SetFloat(dst, "_LightMinLimit", 0.42f);
+                SetFloat(dst, "_LightMaxLimit", 1.08f);
+                SetFloat(dst, "_AsUnlit", 0.14f);
+                SetVector(dst, "_MainTexHSVG", new Vector4(0f, 0.88f, 1f, 1f));
             }
 
             EditorUtility.SetDirty(dst);
@@ -343,6 +411,7 @@ namespace ContextIsles.Editor
         private static void SetTex(Material m, string prop, Texture tex) { if (tex != null && m.HasProperty(prop)) m.SetTexture(prop, tex); }
         private static void SetColor(Material m, string prop, Color c) { if (m.HasProperty(prop)) m.SetColor(prop, c); }
         private static void SetFloat(Material m, string prop, float v) { if (m.HasProperty(prop)) m.SetFloat(prop, v); }
+        private static void SetVector(Material m, string prop, Vector4 v) { if (m.HasProperty(prop)) m.SetVector(prop, v); }
 
         private static bool ContainsAny(string text, params string[] keys)
         {
