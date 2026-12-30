@@ -1,0 +1,29 @@
+Quaternius CC0 Curated Third-Party Assets for ContextIsles (M3.10b)
+===================================================================
+
+Author: Quaternius (https://quaternius.com)
+License: CC0 1.0 Universal (CC0 1.0) Public Domain Dedication
+License URL: https://creativecommons.org/publicdomain/zero/1.0/
+
+Included Curated Subsets (unmodified binary FBX & PNG files verified against
+official ZIP CRC32 checksums and embedded `License_Standard.txt`):
+
+1. Stylized Nature MegaKit — Standard v1.0 (CC0 1.0 Universal)
+   - Official Pack Page: https://quaternius.com/packs/stylizednaturemegakit.html
+   - Official Distribution Archive:
+     https://store.godotengine.org/asset/quaternius/stylized-nature-megakit/
+     (Release: Standard-1.0, last_updated: 2026-06-09, archive: Stylized_Nature_MegaKitStandard.zip)
+   - Verbatim archive license file: ./Nature/LICENSE.txt
+
+2. Fantasy Props MegaKit — Standard v1.0 (CC0 1.0 Universal)
+   - Official Pack Page: https://quaternius.com/packs/fantasypropsmegakit.html
+   - Official Distribution Archive:
+     https://store.godotengine.org/asset/quaternius/fantasy-props-megakit/
+     (Release: Standard-1.0, last_updated: 2026-06-09, archive: Fantasy_Props_MegaKitStandard.zip)
+   - Verbatim archive license file: ./Props/LICENSE.txt
+
+Compliance Summary (AGENTS.md §5):
+- Public Open-Source Repository: ALLOWED (CC0 1.0 Public Domain)
+- Free Playable Builds: ALLOWED (CC0 1.0 Public Domain)
+- Commercial Builds: ALLOWED (CC0 1.0 Public Domain)
+- Attribution: Not legally required by CC0 1.0; credited to @Quaternius with appreciation.

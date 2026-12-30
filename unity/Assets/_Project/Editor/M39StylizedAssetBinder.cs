@@ -14,6 +14,9 @@ namespace ContextIsles.Editor
     public static class M39StylizedAssetBinder
     {
         public const string ModelsDir = "Assets/AssetsFree/Models/M39";
+        public const string M310bModelsDir = "Assets/AssetsFree/Models/M310b";
+        public const string QuaterniusNatureDir = "Assets/AssetsFree/ThirdParty/Quaternius/Nature";
+        public const string QuaterniusPropsDir = "Assets/AssetsFree/ThirdParty/Quaternius/Props";
         public const string VisualLibraryAssetPath = "Assets/_Project/Data/M39StylizedVisualLibrary.asset";
         public const string PublicPrefabsDir = "Assets/_Project/Prefabs/PublicFallbacks";
         public const string DeepSeekFallbackPrefabPath = PublicPrefabsDir + "/PublicFallback_DeepSeek.prefab";
@@ -31,10 +34,13 @@ namespace ContextIsles.Editor
             Debug.Log("[ContextIsles M3.9] Rebuilt stylized visual library, public fallback figurines, and all 4 scenes.");
         }
 
-        public static Mesh LoadMesh(string fbxFileName)
+        public static Mesh LoadMesh(string fbxFileName) => LoadMeshAtPath($"{ModelsDir}/{fbxFileName}");
+
+        public static Mesh LoadM310bMesh(string fbxFileName) => LoadMeshAtPath($"{M310bModelsDir}/{fbxFileName}");
+
+        public static Mesh LoadMeshAtPath(string assetPath)
         {
-            string path = $"{ModelsDir}/{fbxFileName}";
-            UnityEngine.Object[] all = AssetDatabase.LoadAllAssetsAtPath(path);
+            UnityEngine.Object[] all = AssetDatabase.LoadAllAssetsAtPath(assetPath);
             if (all == null || all.Length == 0) return null;
             for (int i = 0; i < all.Length; i++)
             {
@@ -42,6 +48,21 @@ namespace ContextIsles.Editor
             }
 
             return null;
+        }
+
+        public static GameObject CreateM310bProp(
+            Transform parent,
+            string fbxFileName,
+            string goName,
+            Vector3 localPos,
+            Quaternion localRot,
+            Vector3 localScale,
+            Material mat,
+            PrimitiveType fallbackType = PrimitiveType.Cube,
+            Vector3? fallbackScale = null)
+        {
+            return CreateMeshPropFromPath(
+                parent, $"{M310bModelsDir}/{fbxFileName}", goName, localPos, localRot, localScale, mat, fallbackType, fallbackScale);
         }
 
         public static GameObject CreateStylizedProp(
@@ -55,7 +76,22 @@ namespace ContextIsles.Editor
             PrimitiveType fallbackType = PrimitiveType.Cube,
             Vector3? fallbackScale = null)
         {
-            Mesh mesh = LoadMesh(fbxFileName);
+            return CreateMeshPropFromPath(
+                parent, $"{ModelsDir}/{fbxFileName}", goName, localPos, localRot, localScale, mat, fallbackType, fallbackScale);
+        }
+
+        private static GameObject CreateMeshPropFromPath(
+            Transform parent,
+            string assetPath,
+            string goName,
+            Vector3 localPos,
+            Quaternion localRot,
+            Vector3 localScale,
+            Material mat,
+            PrimitiveType fallbackType,
+            Vector3? fallbackScale)
+        {
+            Mesh mesh = LoadMeshAtPath(assetPath);
             if (mesh != null)
             {
                 var go = new GameObject(goName);
@@ -107,7 +143,8 @@ namespace ContextIsles.Editor
                 claudeRapierBladeMesh: LoadMesh("Claude_Rapier_Blade.fbx"),
                 enemyToonShader: Shader.Find("ContextIsles/StylizedEnemyToon"),
                 hydroStreamShader: Shader.Find("ContextIsles/HydroStreamVfx"),
-                skillVfxShader: Shader.Find("ContextIsles/StylizedSkillVfx"));
+                skillVfxShader: Shader.Find("ContextIsles/StylizedSkillVfx"),
+                cloudBankShader: Shader.Find("ContextIsles/StylizedCloudBank"));
 
             EditorUtility.SetDirty(lib);
             StylizedVisualLibrarySO.Active = lib;

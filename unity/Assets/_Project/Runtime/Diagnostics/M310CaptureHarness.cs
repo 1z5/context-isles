@@ -111,6 +111,7 @@ namespace ContextIsles.Runtime.Diagnostics
             StartCoroutine(RealtimeRecordPump());
 
             bool runAll = _clipSelection == "all";
+            bool runM310b = _clipSelection == "m310b";
             bool run60Hz = runAll || _clipSelection == "60hz";
             bool runHud = runAll || _clipSelection == "realtime" || _clipSelection == "hud";
             bool runClean = runAll || _clipSelection == "realtime" || _clipSelection == "clean";
@@ -118,12 +119,18 @@ namespace ContextIsles.Runtime.Diagnostics
             bool runHud1440 = runAll || _clipSelection == "60hz" || _clipSelection == "hud1440";
             bool runHud1920 = runAll || _clipSelection == "60hz" || _clipSelection == "hud1920";
 
+            if (runM310b)
+            {
+                yield return SetPixelResolution(TargetWidth, TargetHeight);
+                yield return RunM310bVerificationCapture();
+            }
+
             if (_mode == "baseline" && runAll)
             {
                 yield return SetPixelResolution(TargetWidth, TargetHeight);
-                yield return LoadFreshMainIslandAsync("baseline_world");
+                yield return LoadFreshMainIslandAsync("baseline_world", startTide: false);
                 yield return CaptureWorldBaselineStills();
-                yield return LoadFreshMainIslandAsync("baseline_walk");
+                yield return LoadFreshMainIslandAsync("baseline_walk", startTide: false);
                 yield return RecordRealtimeClip("m39_camp_to_meadow_baseline", RunCampToMeadowWalk(), hudOn: true);
             }
 
@@ -643,6 +650,114 @@ namespace ContextIsles.Runtime.Diagnostics
             Debug.Log($"[ContextIsles M310Capture] HUD still '{fileName}' actual={Screen.width}x{Screen.height}, bannerHeight={measuredH:F1}, banner='{bannerTxt}'");
         }
 
+        // ==================== M3.10b Observatory Verification Suite (--m310-clip=m310b) ====================
+
+        private IEnumerator RunM310bVerificationCapture()
+        {
+            // 1. 4 locked HUD-off daytime comparison stills matching M3.9 baseline coordinates/FOV/exposure exactly.
+            yield return LoadFreshMainIslandAsync("m310b_stills", startTide: false);
+            SetHudEnabled(false);
+            if (_switcher != null) _switcher.SwitchToIndex(0);
+
+            yield return MoveAndCapture("world_01_camp_observatory.png", new Vector3(-1.4f, 8.08f, -35.6f), new Vector3(1.6f, 0f, 1.4f), 34f, 11f, 6.2f, 0.45f);
+            yield return MoveAndCapture("world_02_camp_gate_out.png", new Vector3(9.0f, 8.08f, -25.8f), Vector3.forward, -14f, 11f, 3.8f, 0.35f);
+            yield return MoveAndCapture("world_03_ramp_mid.png", new Vector3(9.0f, 4.08f, -15.0f), new Vector3(-0.35f, 0f, 1f), -18f, 14f, 5.0f, 0.35f);
+            yield return MoveAndCapture("world_04_meadow_lookback.png", new Vector3(2.0f, 0.08f, -1.5f), new Vector3(0.35f, 0f, -1f), 158f, 8f, 5.6f, 0.35f);
+
+            // 2. 15-20s single-take continuous normal-player-camera walk + lookback + Meadow combat + Golden Handoff (NO teleports!).
+            yield return LoadFreshMainIslandAsync("m310b_walk", startTide: false);
+            SetHudEnabled(true);
+            if (_switcher != null) _switcher.SwitchToIndex(0);
+            _mover.TeleportTo(new Vector3(2.2f, 8.08f, -32.2f), new Vector3(1.0f, 0f, 1.0f));
+            _cameraRig.enabled = true;
+            _cameraRig.SetExternalOrbit(true, 36f, 12f, 5.4f);
+            yield return WaitReal(0.25f);
+
+            yield return RecordRealtimeClip("m310b_walk_and_combat_realtime", RunM310bContinuousWalkAndCombat(), hudOn: true);
+        }
+
+        private IEnumerator RunM310bContinuousWalkAndCombat()
+        {
+            // Segment 1 (~1.2s): Camp beside Observatory Porch, gentle pan toward Camp Gate.
+            yield return PanOrbitSmooth(1.2f, 36f, 58f, 12f, 12f, 5.4f, 5.0f);
+
+            // Segment 2 (~2.2s): Walk continuously from Camp through MeadowTrailheadGate onto ramp head (no teleport).
+            yield return WalkTowardWithOrbit(new Vector3(9.0f, 8.08f, -24.5f), 2.8f, 0.85f, 58f, -10f, 12f, 13f, 5.0f, 4.6f);
+
+            // Segment 3 (~3.4s): Walk continuously down Ramp_CampToMeadow into sunlit Meadow clearing.
+            yield return WalkTowardWithOrbit(new Vector3(9.0f, 0.08f, -6.8f), 4.0f, 0.9f, -10f, -18f, 13f, 14f, 4.6f, 5.2f);
+            yield return WalkTowardWithOrbit(new Vector3(6.2f, 0.08f, -4.8f), 1.4f, 0.7f, -18f, -34f, 14f, 13f, 5.2f, 5.4f);
+            _mover.SetExternalInputOverride(false);
+
+            // Segment 4 (~3.0s): Smoothly pan camera to look back up at the Observatory Porch, cliff buttresses & ramp.
+            yield return PanOrbitSmooth(1.5f, -34f, 155f, 13f, 9f, 5.4f, 5.6f);
+            yield return WaitReal(1.5f);
+
+            // Segment 5 (~1.1s): Smoothly pan back toward Meadow battle center & activate Compute Tide cleanly in place.
+            yield return PanOrbitSmooth(1.1f, 155f, -58f, 9f, 17f, 5.6f, 5.8f);
+            _expedition.StartComputeTide("exp_m310b_live");
+            _encounter.SetAutoReviveOnZeroHp(true);
+            yield return WaitReal(0.25f);
+
+            // Segment 6 (~6.0s): Live Meadow Slime404 combat: DeepSeek ranged strike -> Low E ChargeOrb -> Golden R Handoff -> Claude follow-up.
+            _encounter.TriggerNormalAttack();
+            yield return WaitReal(0.45f);
+            _encounter.ExecuteSkillE(EffortTier.Low);
+            yield return WaitUntilChargeOrbGoldenWindow(0.70f, 3.2f);
+            yield return null;
+            _encounter.ExecuteHandoffR();
+            yield return WaitReal(0.42f);
+            if (!_expedition.IsModDraftOpen)
+            {
+                _encounter.TriggerNormalAttack();
+                yield return WaitReal(0.40f);
+            }
+            if (!_expedition.IsModDraftOpen)
+            {
+                _encounter.TriggerNormalAttack();
+                yield return WaitReal(0.85f);
+            }
+        }
+
+        private IEnumerator PanOrbitSmooth(float duration, float yaw0, float yaw1, float pitch0, float pitch1, float dist0, float dist1)
+        {
+            float t = 0f;
+            float safeDur = Mathf.Max(0.05f, duration);
+            while (t < safeDur)
+            {
+                float u = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / safeDur));
+                _cameraRig.SetExternalOrbit(true, Mathf.LerpAngle(yaw0, yaw1, u), Mathf.Lerp(pitch0, pitch1, u), Mathf.Lerp(dist0, dist1, u));
+                yield return null;
+                t += Time.unscaledDeltaTime;
+            }
+            _cameraRig.SetExternalOrbit(true, yaw1, pitch1, dist1);
+        }
+
+        private IEnumerator WalkTowardWithOrbit(
+            Vector3 destination, float maxSeconds, float arriveRadius,
+            float yaw0, float yaw1, float pitch0, float pitch1, float dist0, float dist1)
+        {
+            float elapsed = 0f;
+            float safeDur = Mathf.Max(0.1f, maxSeconds);
+            while (elapsed < maxSeconds)
+            {
+                float u = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / safeDur));
+                _cameraRig.SetExternalOrbit(true, Mathf.LerpAngle(yaw0, yaw1, u), Mathf.Lerp(pitch0, pitch1, u), Mathf.Lerp(dist0, dist1, u));
+
+                Vector3 to = destination - _mover.transform.position;
+                to.y = 0f;
+                if (to.magnitude <= arriveRadius) break;
+                Vector3 dir = to.normalized;
+                Transform camTr = _mainCam != null ? _mainCam.transform : _cameraRig.transform;
+                Vector3 f = camTr.forward; f.y = 0f; f = f.sqrMagnitude > 1e-4f ? f.normalized : Vector3.forward;
+                Vector3 r = camTr.right; r.y = 0f; r = r.sqrMagnitude > 1e-4f ? r.normalized : Vector3.right;
+                _mover.SetExternalInputOverride(true, new Vector2(Vector3.Dot(dir, r), Vector3.Dot(dir, f)), false, false);
+                yield return null;
+                elapsed += Time.unscaledDeltaTime;
+            }
+            _mover.SetExternalInputOverride(false);
+        }
+
         private void QueueDeferredStill(string fileName)
         {
             if (_activeRecorder != null && _activeRecorder.IsRecording)
@@ -692,7 +807,7 @@ namespace ContextIsles.Runtime.Diagnostics
 
         // ==================== Scene Isolation & Precondition Helpers ====================
 
-        private IEnumerator LoadFreshMainIslandAsync(string clipTag)
+        private IEnumerator LoadFreshMainIslandAsync(string clipTag, bool startTide = true)
         {
             UnsubscribeSceneEvents();
             Time.captureDeltaTime = 0f;
@@ -713,7 +828,7 @@ namespace ContextIsles.Runtime.Diagnostics
             string tempSave = Path.Combine(Application.temporaryCachePath, $"m310_capture_{clipTag}_{Guid.NewGuid():N}.json");
             if (File.Exists(tempSave)) File.Delete(tempSave);
             _expedition.OverrideSavePathForTest(tempSave);
-            _expedition.StartComputeTide($"exp_m310_{clipTag}");
+            if (startTide) _expedition.StartComputeTide($"exp_m310_{clipTag}");
             _encounter.SetAutoReviveOnZeroHp(true);
             _encounter.SetInputPausedForUi(false);
 

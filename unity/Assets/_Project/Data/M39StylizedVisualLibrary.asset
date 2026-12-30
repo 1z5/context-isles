@@ -27,3 +27,4 @@ MonoBehaviour:
   _enemyToonShader: {fileID: 4800000, guid: 3f36077b5df4a4f5d80590c9f798866f, type: 3}
   _hydroStreamShader: {fileID: 4800000, guid: 0ccdaa29750d94ed8b6dd587b91aed0c, type: 3}
   _skillVfxShader: {fileID: 4800000, guid: 4eca5ef20ba9645209d234e6148d6720, type: 3}
+  _cloudBankShader: {fileID: 4800000, guid: 6c1773447a2bf4e2cabec05277ebf9f5, type: 3}

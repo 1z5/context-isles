@@ -47,9 +47,9 @@ namespace ContextIsles.Editor
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.60f, 0.80f, 1.00f, 1f);
-            RenderSettings.ambientEquatorColor = new Color(0.76f, 0.82f, 0.88f, 1f);
-            RenderSettings.ambientGroundColor = new Color(0.36f, 0.44f, 0.48f, 1f);
+            RenderSettings.ambientSkyColor = new Color(0.66f, 0.84f, 1.00f, 1f);
+            RenderSettings.ambientEquatorColor = new Color(0.82f, 0.86f, 0.90f, 1f);
+            RenderSettings.ambientGroundColor = new Color(0.44f, 0.50f, 0.54f, 1f);
 
             GameObject lightGo = new GameObject("Directional Light");
             Light sun = lightGo.AddComponent<Light>();

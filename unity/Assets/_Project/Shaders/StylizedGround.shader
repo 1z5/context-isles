@@ -2,13 +2,13 @@ Shader "ContextIsles/StylizedGround"
 {
     Properties
     {
-        _TopColorA ("Top Color Light", Color) = (0.44, 0.78, 0.40, 1)
-        _TopColorB ("Top Color Rich", Color) = (0.28, 0.62, 0.34, 1)
-        _CliffColorA ("Cliff Rock Light", Color) = (0.50, 0.48, 0.46, 1)
-        _CliffColorB ("Cliff Rock Dark", Color) = (0.32, 0.31, 0.34, 1)
-        _ShadowTint ("Anime Shadow Tint", Color) = (0.56, 0.64, 0.82, 1)
-        _RimColor ("Sky Rim Color", Color) = (0.75, 0.90, 1.0, 1)
-        _RimStrength ("Rim Strength", Range(0, 1)) = 0.22
+        _TopColorA ("Top Color Light", Color) = (0.50, 0.82, 0.38, 1)
+        _TopColorB ("Top Color Rich", Color) = (0.28, 0.64, 0.33, 1)
+        _CliffColorA ("Cliff Rock Light", Color) = (0.72, 0.69, 0.63, 1)
+        _CliffColorB ("Cliff Rock Dark", Color) = (0.44, 0.48, 0.58, 1)
+        _ShadowTint ("Anime Shadow Tint", Color) = (0.62, 0.72, 0.88, 1)
+        _RimColor ("Sky Rim Color", Color) = (0.84, 0.94, 1.0, 1)
+        _RimStrength ("Rim Strength", Range(0, 1)) = 0.24
         _PatternScale ("Macro Noise Scale", Float) = 0.16
         _TileStrength ("Stone Tile Grid Strength", Range(0, 1)) = 0.0
         _TileScale ("Stone Tile Scale", Float) = 0.45
@@ -123,7 +123,7 @@ Shader "ContextIsles/StylizedGround"
 
                 if (_TileStrength > 0.01)
                 {
-                    // Staggered running-bond courtyard flagstones with subtle stone grain & mossy mortar crevices.
+                    // Staggered sunlit courtyard & observatory flagstones with warm stone variation & mossy crevices.
                     float2 uv = wp * _TileScale;
                     float row = floor(uv.y);
                     uv.x += frac(row * 0.5);
@@ -131,65 +131,81 @@ Shader "ContextIsles/StylizedGround"
                     float2 f = frac(uv);
                     float2 edge = abs(f - 0.5);
                     float lineDist = max(edge.x, edge.y);
-                    float bevel = smoothstep(0.42, 0.47, lineDist);
+                    float bevel = smoothstep(0.41, 0.468, lineDist);
                     float mortar = smoothstep(0.468, 0.495, lineDist);
 
                     float stoneRnd = Hash21(cell);
-                    float stoneTint = (stoneRnd - 0.5) * 0.15;
-                    float warmShift = (Hash21(cell + float2(7.1, 3.9)) - 0.5) * 0.05;
-                    float grain = (fine - 0.5) * 0.08;
-                    topAlbedo = saturate(topAlbedo + float3(stoneTint + warmShift, stoneTint, stoneTint - warmShift * 0.7) + grain);
-                    // Highlight slight bevel edge, darken mortar seams, and hint tiny moss flecks in aged crevices.
-                    topAlbedo = lerp(topAlbedo, topAlbedo * 1.06, bevel * (1.0 - mortar) * 0.45 * _TileStrength);
-                    float mossMask = smoothstep(0.58, 0.80, macro) * mortar;
-                    float3 mortarCol = lerp(topAlbedo * 0.62, float3(0.28, 0.46, 0.30), mossMask * 0.55);
+                    float stoneTint = (stoneRnd - 0.5) * 0.14;
+                    float warmShift = (Hash21(cell + float2(7.1, 3.9)) - 0.42) * 0.07;
+                    float grain = (fine - 0.5) * 0.07;
+                    topAlbedo = saturate(topAlbedo + float3(stoneTint + warmShift, stoneTint + warmShift * 0.35, stoneTint - warmShift * 0.6) + grain);
+                    // Sunlit carved stone bevel & soft warm weathered seams with subtle moss pockets.
+                    topAlbedo = lerp(topAlbedo, topAlbedo * float3(1.09, 1.07, 1.03), bevel * (1.0 - mortar) * 0.52 * _TileStrength);
+                    float mossMask = smoothstep(0.56, 0.80, macro) * mortar;
+                    float3 mortarCol = lerp(topAlbedo * 0.68, float3(0.32, 0.52, 0.34), mossMask * 0.55);
                     topAlbedo = lerp(topAlbedo, mortarCol, mortar * _TileStrength);
                 }
                 else
                 {
-                    // Painterly grass brush strokes + tiny sunlit clover/wildflower flecks (breaks up flat green planes).
-                    float2 windUv = float2(wp.x * 1.65 + sin(wp.y * 0.55) * 0.6, wp.y * 0.48);
-                    float blades = Noise2D(windUv * 2.4);
-                    float warmSunPatch = smoothstep(0.55, 0.88, macro);
-                    topAlbedo = lerp(topAlbedo, topAlbedo * float3(1.12, 1.07, 0.84), warmSunPatch * 0.45);
-                    topAlbedo *= lerp(0.87, 1.09, smoothstep(0.28, 0.78, blades));
+                    // Painterly Mondstadt-style sunlit meadow brushstrokes + warm golden sunlight dapples.
+                    float2 windUv = float2(wp.x * 1.55 + sin(wp.y * 0.52) * 0.65, wp.y * 0.46);
+                    float blades = Noise2D(windUv * 2.5);
+                    float warmSunPatch = smoothstep(0.48, 0.86, macro);
+                    topAlbedo = lerp(topAlbedo, topAlbedo * float3(1.16, 1.11, 0.82), warmSunPatch * 0.52);
+                    topAlbedo *= lerp(0.89, 1.11, smoothstep(0.25, 0.78, blades));
 
-                    // Subtle scattered cream/golden meadow flower specks.
-                    float2 flowerCell = floor(wp * 1.35);
+                    // Delicate clustered meadow clover/wildflower flecks (replaces oversized polka dots).
+                    float2 flowerCell = floor(wp * 2.25);
                     float fRnd = Hash21(flowerCell);
-                    if (fRnd > 0.89)
+                    float clusterGate = smoothstep(0.48, 0.76, macro);
+                    if (fRnd > 0.90 && clusterGate > 0.25)
                     {
-                        float2 fOff = float2(Hash21(flowerCell + 3.1), Hash21(flowerCell + 9.7)) * 0.55 + 0.22;
-                        float d = length(frac(wp * 1.35) - fOff);
-                        float dotMask = smoothstep(0.16, 0.05, d);
-                        float3 speckCol = fRnd > 0.95 ? float3(1.0, 0.92, 0.58) : float3(0.98, 0.96, 0.92);
-                        topAlbedo = lerp(topAlbedo, speckCol, dotMask * 0.72);
+                        float2 fOff = float2(Hash21(flowerCell + 3.1), Hash21(flowerCell + 9.7)) * 0.56 + 0.22;
+                        float d = length(frac(wp * 2.25) - fOff);
+                        float dotMask = smoothstep(0.11, 0.035, d) * clusterGate;
+                        float3 speckCol = fRnd > 0.96 ? float3(1.0, 0.92, 0.56) : float3(0.99, 0.97, 0.90);
+                        topAlbedo = lerp(topAlbedo, speckCol, dotMask * 0.58);
                     }
                 }
 
-                // Stratified anime cliff-rock with mossy overhang lip below plateau rims.
-                float strata = Noise2D(float2((IN.positionWS.x + IN.positionWS.z) * 0.22, IN.positionWS.y * 1.35));
-                float rockCrag = Noise2D(float2(IN.positionWS.x - IN.positionWS.z, IN.positionWS.y * 0.75) * 0.42);
-                float3 cliffAlbedo = lerp(_CliffColorB.rgb, _CliffColorA.rgb, saturate(strata * 0.65 + rockCrag * 0.35));
+                // Stratified warm-ivory / cool blue-grey anime limestone cliffs (preserves saturated foliage tints cleanly).
+                float strataWave = sin(IN.positionWS.y * 1.95 + macro * 3.4) * 0.5 + 0.5;
+                float strataNoise = Noise2D(float2((IN.positionWS.x + IN.positionWS.z) * 0.24, IN.positionWS.y * 1.30));
+                float rockCrag = Noise2D(float2(IN.positionWS.x - IN.positionWS.z, IN.positionWS.y * 0.72) * 0.44);
+                float strataBand = smoothstep(0.24, 0.78, strataWave * 0.55 + strataNoise * 0.45);
+                float cliffSat = max(_CliffColorA.r, max(_CliffColorA.g, _CliffColorA.b))
+                    - min(_CliffColorA.r, min(_CliffColorA.g, _CliffColorA.b));
+                float rockMask = 1.0 - smoothstep(0.16, 0.30, cliffSat);
+                float3 warmIvoryCliff = lerp(
+                    _CliffColorA.rgb,
+                    max(_CliffColorA.rgb * float3(1.24, 1.20, 1.10), float3(0.64, 0.61, 0.55)),
+                    0.44 * rockMask);
+                float3 coolSlateCliff = lerp(_CliffColorB.rgb, _CliffColorB.rgb * float3(0.94, 1.00, 1.14), 0.45 * rockMask);
+                float3 cliffAlbedo = lerp(coolSlateCliff, warmIvoryCliff, saturate(strataBand * 0.72 + rockCrag * 0.28));
+
                 float isTop = smoothstep(_SlopeThreshold - 0.10, _SlopeThreshold + 0.08, normalWS.y);
-                float lipBand = smoothstep(0.28, 0.62, normalWS.y) * (1.0 - isTop);
-                cliffAlbedo = lerp(cliffAlbedo, topAlbedo * 0.78, lipBand * 0.45);
+                float lipBand = smoothstep(0.24, 0.64, normalWS.y) * (1.0 - isTop);
+                cliffAlbedo = lerp(cliffAlbedo, topAlbedo * 0.84, lipBand * 0.52);
                 float3 albedo = lerp(cliffAlbedo, topAlbedo, isTop);
 
-                // Crisp two-tone anime lighting + URP real-time shadows + cool-blue Genshin shadow tint.
+                // Crisp two-tone anime lighting + URP real-time shadows + fresh periwinkle shadow tint.
                 float4 shadowCoord = TransformWorldToShadowCoord(IN.positionWS);
                 Light mainLight = GetMainLight(shadowCoord);
                 float ndotl = dot(normalWS, mainLight.direction);
                 float litRamp = smoothstep(-0.04, 0.16, ndotl) * mainLight.shadowAttenuation;
 
-                float3 ambient = SampleSH(normalWS) * 0.52;
-                float3 shadowCol = albedo * (_ShadowTint.rgb * 0.74 + ambient * 0.42);
-                float3 litCol = albedo * (mainLight.color * 0.90 + ambient * 0.30);
+                float3 ambient = SampleSH(normalWS) * 0.56;
+                float3 shadowCol = albedo * (_ShadowTint.rgb * 0.78 + ambient * 0.44);
+                float3 litCol = albedo * (mainLight.color * 0.94 + ambient * 0.32);
                 float3 color = lerp(shadowCol, litCol, litRamp);
+
+                // Luminous upward sky-sea bounce light on floating island undersides (eliminates murky dark bases!).
+                float underBounce = saturate(-normalWS.y * 0.85 + 0.12) * (1.0 - isTop) * rockMask;
+                color += albedo * float3(0.42, 0.62, 0.84) * (underBounce * 0.48);
 
                 // Subtle sky Fresnel rim to separate floating-island silhouettes cleanly against horizon mist.
                 float fresnel = pow(1.0 - saturate(dot(normalWS, viewDirWS)), 3.0);
-                color += _RimColor.rgb * fresnel * _RimStrength * saturate(normalWS.y * 0.5 + 0.5);
+                color += _RimColor.rgb * fresnel * _RimStrength * saturate(normalWS.y * 0.45 + 0.55);
 
                 color = MixFog(color, IN.fogCoord);
                 return half4(color, 1.0);

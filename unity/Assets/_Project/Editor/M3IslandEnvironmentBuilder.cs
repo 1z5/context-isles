@@ -51,29 +51,29 @@ namespace ContextIsles.Editor
                     m.SetFloat("_AuroraIntensity", 0.14f);
                 }),
                 CampStone = CreateOrUpdateGroundMat("M3_CampStone",
-                    new Color(0.84f, 0.79f, 0.70f, 1f), new Color(0.66f, 0.63f, 0.57f, 1f),
-                    new Color(0.48f, 0.47f, 0.50f, 1f), new Color(0.30f, 0.31f, 0.36f, 1f),
-                    tileStrength: 0.74f, tileScale: 0.52f, rimStrength: 0.22f),
+                    new Color(0.90f, 0.85f, 0.76f, 1f), new Color(0.76f, 0.72f, 0.64f, 1f),
+                    new Color(0.72f, 0.69f, 0.64f, 1f), new Color(0.46f, 0.50f, 0.58f, 1f),
+                    tileStrength: 0.74f, tileScale: 0.52f, rimStrength: 0.24f),
                 MeadowGrass = CreateOrUpdateGroundMat("M3_MeadowGrass",
-                    new Color(0.52f, 0.78f, 0.30f, 1f), new Color(0.21f, 0.50f, 0.28f, 1f),
-                    new Color(0.48f, 0.44f, 0.40f, 1f), new Color(0.29f, 0.28f, 0.32f, 1f),
-                    tileStrength: 0.0f, tileScale: 0.5f, rimStrength: 0.26f),
+                    new Color(0.48f, 0.80f, 0.30f, 1f), new Color(0.24f, 0.58f, 0.26f, 1f),
+                    new Color(0.70f, 0.66f, 0.60f, 1f), new Color(0.45f, 0.49f, 0.57f, 1f),
+                    tileStrength: 0.0f, tileScale: 0.5f, rimStrength: 0.28f),
                 DataRuins = CreateOrUpdateGroundMat("M3_DataRuins",
-                    new Color(0.56f, 0.60f, 0.68f, 1f), new Color(0.42f, 0.48f, 0.58f, 1f),
-                    new Color(0.38f, 0.40f, 0.46f, 1f), new Color(0.24f, 0.26f, 0.32f, 1f),
+                    new Color(0.64f, 0.67f, 0.74f, 1f), new Color(0.50f, 0.55f, 0.64f, 1f),
+                    new Color(0.56f, 0.58f, 0.64f, 1f), new Color(0.36f, 0.40f, 0.48f, 1f),
                     tileStrength: 0.55f, tileScale: 0.35f, rimStrength: 0.26f),
                 SummitAltar = CreateOrUpdateGroundMat("M3_SummitAltar",
-                    new Color(0.36f, 0.40f, 0.56f, 1f), new Color(0.24f, 0.28f, 0.42f, 1f),
-                    new Color(0.28f, 0.30f, 0.40f, 1f), new Color(0.16f, 0.18f, 0.28f, 1f),
+                    new Color(0.42f, 0.46f, 0.62f, 1f), new Color(0.30f, 0.34f, 0.48f, 1f),
+                    new Color(0.42f, 0.44f, 0.54f, 1f), new Color(0.26f, 0.30f, 0.40f, 1f),
                     tileStrength: 0.60f, tileScale: 0.32f, rimStrength: 0.32f),
                 CliffRock = CreateOrUpdateGroundMat("M3_CliffRock",
-                    new Color(0.52f, 0.50f, 0.48f, 1f), new Color(0.38f, 0.37f, 0.39f, 1f),
-                    new Color(0.46f, 0.45f, 0.46f, 1f), new Color(0.28f, 0.29f, 0.34f, 1f),
-                    tileStrength: 0.0f, tileScale: 0.5f, rimStrength: 0.16f),
+                    new Color(0.76f, 0.72f, 0.66f, 1f), new Color(0.62f, 0.60f, 0.58f, 1f),
+                    new Color(0.68f, 0.65f, 0.61f, 1f), new Color(0.44f, 0.49f, 0.58f, 1f),
+                    tileStrength: 0.0f, tileScale: 0.5f, rimStrength: 0.22f),
                 TrimStone = CreateOrUpdateGroundMat("M3_TrimStone",
-                    new Color(0.76f, 0.74f, 0.70f, 1f), new Color(0.64f, 0.63f, 0.62f, 1f),
-                    new Color(0.56f, 0.55f, 0.56f, 1f), new Color(0.40f, 0.40f, 0.44f, 1f),
-                    tileStrength: 0.25f, tileScale: 0.8f, rimStrength: 0.22f),
+                    new Color(0.86f, 0.83f, 0.77f, 1f), new Color(0.74f, 0.72f, 0.67f, 1f),
+                    new Color(0.66f, 0.65f, 0.64f, 1f), new Color(0.48f, 0.50f, 0.56f, 1f),
+                    tileStrength: 0.25f, tileScale: 0.8f, rimStrength: 0.24f),
                 TreeTrunk = CreateOrUpdateLitMat("M3_TreeTrunk", new Color(0.42f, 0.28f, 0.19f, 1f), Color.black),
                 FoliageEmerald = CreateOrUpdateGroundMat("M3_FoliageEmerald",
                     new Color(0.34f, 0.78f, 0.46f, 1f), new Color(0.18f, 0.58f, 0.38f, 1f),
@@ -187,12 +187,9 @@ namespace ContextIsles.Editor
                 new Vector3(0f, -18f, 12f), new Vector3(45f, 1f, 45f), pal.CloudSeaWater);
             sea.transform.rotation = Quaternion.identity;
 
-            // 2. Tapered rocky under-spires beneath all 5 floating plateaus.
-            BuildUnderSpire(deco.transform, "CampUnderSpire", new Vector3(0f, 7.0f, -34f), 22f, 20f, 11f, pal.CliffRock);
-            BuildUnderSpire(deco.transform, "MeadowUnderSpire", new Vector3(0f, -1.0f, -2f), 34f, 24f, 12f, pal.CliffRock);
-            BuildUnderSpire(deco.transform, "RuinsUnderSpire", new Vector3(-26f, 3.0f, 16f), 20f, 20f, 10f, pal.CliffRock);
-            BuildUnderSpire(deco.transform, "TowerUnderSpire", new Vector3(0f, 8.0f, 22f), 14f, 14f, 11f, pal.CliffRock);
-            BuildUnderSpire(deco.transform, "SummitUnderSpire", new Vector3(0f, 13.0f, 56f), 30f, 30f, 15f, pal.CliffRock);
+            // 2. M3.10b Whale-Tide Observatory world shell: asymmetric sunlit cliffs, ramp curbs/flagstones,
+            // Observatory Porch/telescope/journal props, Broken Observatory Ring landmark, cloud banks, Quaternius CC0 flora.
+            M310bObservatoryBuilder.BuildObservatoryWorld(deco.transform, pal);
 
             // 3. Distant floating decorative sky-islets framing the horizon cleanly.
             BuildSkyIslet(deco.transform, "SkyIslet_NW", new Vector3(-48f, 16f, 44f), 7f, pal);
@@ -202,16 +199,16 @@ namespace ContextIsles.Editor
             BuildSkyIslet(deco.transform, "SkyIslet_FarNorth", new Vector3(12f, 22f, 96f), 11f, pal);
             BuildSkyIslet(deco.transform, "SkyIslet_SouthWest", new Vector3(-30f, 13f, -54f), 5.5f, pal);
 
-            // 4. Camp Plateau Architecture: perimeter trim, lanterns, crystal spring pool, anime sakura & emerald trees.
+            // 4. Camp Plateau Architecture: perimeter trim, spring pool, hearth mosaic, rest pavilion, Tide Departure Arch.
             BuildCampArchitecture(deco.transform, pal);
 
-            // 5. Meadow Clearing: stepping stones, wildflowers, grass tufts, perimeter trees & rocks (keeping center open!).
+            // 5. Meadow Clearing environmental storytelling accent (all flora & stepping stones built by M310bObservatoryBuilder).
             BuildMeadowScenery(deco.transform, pal);
 
-            // 6. Data Ruins: ancient stone arch, fluted glowing pillars, floating rune crystals.
+            // 6. Data Ruins: ancient stone arch, floating rune monolith.
             BuildRuinsScenery(deco.transform, pal);
 
-            // 7. Tower & Summit: corner glowing obelisks, altar trim pillars, ambient sky motes.
+            // 7. Tower & Summit: corner glowing lanterns, Summit monoliths, high subtle sky motes.
             BuildTowerAndSummitScenery(deco.transform, pal);
             CreateAmbientSkyMotes(deco.transform);
         }
@@ -297,23 +294,12 @@ namespace ContextIsles.Editor
             CreateNoCollider(parent, PrimitiveType.Cylinder, "CampHearthGlowTrim", new Vector3(0f, 8.045f, -33f), new Vector3(4.3f, 0.02f, 4.3f), pal.HoloCyan);
             BuildCampRestPavilion(parent, new Vector3(6.8f, 8.0f, -40.8f), Quaternion.Euler(0f, -24f, 0f), pal);
 
-            // Layered stone flowerbeds & lush foliage planters framing the Camp courtyard (breaking up flat stone expanse).
-            BuildCampFlowerPlanter(parent, "CampPlanter_NE", new Vector3(7.2f, 8.0f, -35.2f), pal, sakuraAccent: true);
+            // Layered stone flowerbeds framing outer Camp courtyard (Observatory Porch, telescope & journal desk live at North edge).
             BuildCampFlowerPlanter(parent, "CampPlanter_SW", new Vector3(-6.8f, 8.0f, -41.4f), pal, sakuraAccent: false);
             BuildCampFlowerPlanter(parent, "CampPlanter_NW", new Vector3(-7.6f, 8.0f, -27.2f), pal, sakuraAccent: true);
-            BuildCampFlowerPlanter(parent, "CampPlanter_N", new Vector3(2.2f, 8.0f, -25.2f), pal, sakuraAccent: false);
 
             // M3.5 Distinct Landmark 1: Cyan Tide Departure Arch framing TideAnchor (-4.5, 8, -30).
             BuildLandmarkArch(parent, "TideDepartureArch", new Vector3(-4.5f, 8.0f, -30f), Quaternion.Euler(0f, 18f, 0f), 4.6f, 4.4f, pal.TrimStone, pal.HoloCyan);
-
-            // M3.5 Distinct Landmark 2: Warm Meadow Trailhead Lantern Gate framing Ramp_CampToMeadow top (9, 8, -23.5).
-            BuildLandmarkArch(parent, "MeadowTrailheadGate", new Vector3(9.0f, 8.0f, -23.5f), Quaternion.identity, 6.2f, 4.6f, pal.TreeTrunk, pal.LanternWarm);
-
-            // Anime Sakura & Emerald Trees around Camp perimeter (never blocking spawns/ramps!).
-            BuildAnimeTree(parent, new Vector3(-9.6f, 8.0f, -42.5f), 1.15f, pal.TreeTrunk, pal.FoliageSakura);
-            BuildAnimeTree(parent, new Vector3(9.6f, 8.0f, -42.0f), 1.25f, pal.TreeTrunk, pal.FoliageEmerald);
-            BuildAnimeTree(parent, new Vector3(10.2f, 8.0f, -31.0f), 0.95f, pal.TreeTrunk, pal.FoliageSakura);
-            BuildAnimeTree(parent, new Vector3(-10.2f, 8.0f, -29.0f), 1.05f, pal.TreeTrunk, pal.FoliageMint);
         }
 
         private static void BuildCampFlowerPlanter(Transform parent, string name, Vector3 groundPos, Palette pal, bool sakuraAccent)
@@ -351,62 +337,10 @@ namespace ContextIsles.Editor
 
         private static void BuildMeadowScenery(Transform parent, Palette pal)
         {
-            // Stepping stone trail from Camp ramp bottom (9,0,-7) through Meadow toward new Ramp_MeadowToRuins base (-16.5,0,-5.25).
-            Vector3[] stones =
-            {
-                new Vector3(8.5f, 0.03f, -6.2f), new Vector3(5.5f, 0.03f, -5.8f), new Vector3(2.2f, 0.03f, -5.4f),
-                new Vector3(-5.0f, 0.03f, -5.4f), new Vector3(-9.5f, 0.03f, -5.3f), new Vector3(-13.8f, 0.03f, -5.25f)
-            };
-            for (int i = 0; i < stones.Length; i++)
-            {
-                CreateNoCollider(parent, PrimitiveType.Cylinder, $"MeadowStepStone_{i}", stones[i], new Vector3(1.8f, 0.05f, 1.4f), pal.TrimStone);
-            }
-
-            // Perimeter trees & stylized rocks framing the Meadow Clearing (keeping center radius 8.5m unobstructed!).
-            BuildAnimeTree(parent, new Vector3(15.0f, 0f, -12.0f), 1.28f, pal.TreeTrunk, pal.FoliageEmerald);
-            BuildAnimeTree(parent, new Vector3(15.5f, 0f, 6.5f), 1.15f, pal.TreeTrunk, pal.FoliageMint);
-            BuildAnimeTree(parent, new Vector3(-15.5f, 0f, -11.5f), 1.22f, pal.TreeTrunk, pal.FoliageSakura);
-            BuildAnimeTree(parent, new Vector3(12.5f, 0f, 9.2f), 1.00f, pal.TreeTrunk, pal.FoliageEmerald);
-            BuildAnimeTree(parent, new Vector3(-9.8f, 0f, 8.8f), 1.08f, pal.TreeTrunk, pal.FoliageSakura);
-            BuildAnimeTree(parent, new Vector3(7.6f, 0f, -12.6f), 0.92f, pal.TreeTrunk, pal.FoliageMint);
-
-            // Weathered faceted anime boulders & sculpted ruin pillar breaking up horizon silhouette (non-colliding).
-            Vector3[] rocks =
-            {
-                new Vector3(-7.8f, 0.0f, 5.2f), new Vector3(8.6f, 0.0f, 4.4f), new Vector3(-10.5f, 0.0f, -9.2f),
-                new Vector3(11.4f, 0.0f, -3.2f), new Vector3(-3.2f, 0.0f, 8.2f), new Vector3(4.2f, 0.0f, 7.6f)
-            };
-            for (int i = 0; i < rocks.Length; i++)
-            {
-                Vector3 rs = new Vector3(1.1f + (i % 3) * 0.35f, 0.92f + (i % 2) * 0.32f, 1.0f + ((i + 1) % 3) * 0.30f);
-                M39StylizedAssetBinder.CreateStylizedProp(
-                    parent, "StylizedBoulder.fbx", $"MeadowBoulder_{i}", rocks[i], Quaternion.Euler(0f, i * 53f, 0f), rs, pal.CliffRock, PrimitiveType.Sphere, rs);
-            }
-
-            // Sculpted mossy stone ruin column on far-left meadow edge adding anime environmental storytelling.
-            M39StylizedAssetBinder.CreateStylizedProp(parent, "StylizedCoverPillar.fbx", "MeadowRuinColumn", new Vector3(-9.1f, 1.45f, 6.4f), Quaternion.Euler(0f, 18f, 5f), new Vector3(0.55f, 0.85f, 0.55f), pal.TrimStone);
-            M39StylizedAssetBinder.CreateStylizedProp(parent, "Boss_OOMConstruct_Ring.fbx", "MeadowRuinRune", new Vector3(-9.1f, 2.35f, 6.4f), Quaternion.Euler(0f, 18f, 5f), Vector3.one * 0.44f, pal.HoloCyan);
-
-            // Rich scattered non-colliding sculpted grass blade tufts & 5-petal wildflower clusters across Meadow.
-            Vector3[] tufts =
-            {
-                new Vector3(11.5f, 0.0f, -9.5f), new Vector3(13.2f, 0.0f, 2.5f), new Vector3(-12.2f, 0.0f, -6.5f),
-                new Vector3(-11.0f, 0.0f, 8.2f), new Vector3(6.5f, 0.0f, 8.8f), new Vector3(-4.5f, 0.0f, -12.2f),
-                new Vector3(-7.4f, 0.0f, -2.0f), new Vector3(7.8f, 0.0f, -1.5f), new Vector3(-6.2f, 0.0f, 4.6f),
-                new Vector3(6.8f, 0.0f, 4.8f), new Vector3(-1.8f, 0.0f, 7.2f), new Vector3(2.8f, 0.0f, 6.8f),
-                new Vector3(-9.2f, 0.0f, 2.4f), new Vector3(9.8f, 0.0f, -6.8f), new Vector3(-6.5f, 0.0f, -9.4f),
-                new Vector3(4.5f, 0.0f, -9.8f)
-            };
-            for (int i = 0; i < tufts.Length; i++)
-            {
-                float s = i < 6 ? 1.55f : 1.18f;
-                M39StylizedAssetBinder.CreateStylizedProp(
-                    parent, "StylizedGrassTuft.fbx", $"GrassTuftA_{i}", tufts[i], Quaternion.Euler(0f, i * 41f, 0f), Vector3.one * s, i % 2 == 0 ? pal.FoliageMint : pal.FoliageEmerald, PrimitiveType.Sphere, Vector3.one * 0.6f);
-                M39StylizedAssetBinder.CreateStylizedProp(
-                    parent, "StylizedGrassTuft.fbx", $"GrassTuftB_{i}", tufts[i] + new Vector3(0.35f, 0f, -0.25f), Quaternion.Euler(0f, i * 73f + 35f, 0f), Vector3.one * (s * 0.82f), i % 2 == 0 ? pal.FoliageEmerald : pal.FoliageMint, PrimitiveType.Sphere, Vector3.one * 0.5f);
-                M39StylizedAssetBinder.CreateStylizedProp(
-                    parent, "StylizedFlowerCluster.fbx", $"Wildflower_{i}", tufts[i] + new Vector3(0.18f, 0.0f, 0.14f), Quaternion.Euler(0f, i * 61f, 0f), Vector3.one * 1.15f, i % 3 == 0 ? pal.HoloGold : pal.FoliageSakura, PrimitiveType.Sphere, Vector3.one * 0.24f);
-            }
+            // Sculpted mossy stone ruin column on far-left Meadow edge adding environmental storytelling
+            // (all trees, bushes, rocks, wildflowers & path stones are placed by M310bObservatoryBuilder with strict ramp clearance).
+            M39StylizedAssetBinder.CreateStylizedProp(parent, "StylizedCoverPillar.fbx", "MeadowRuinColumn", new Vector3(-11.2f, 1.45f, 6.8f), Quaternion.Euler(0f, 18f, 5f), new Vector3(0.55f, 0.85f, 0.55f), pal.TrimStone);
+            M39StylizedAssetBinder.CreateStylizedProp(parent, "Boss_OOMConstruct_Ring.fbx", "MeadowRuinRune", new Vector3(-11.2f, 2.35f, 6.8f), Quaternion.Euler(0f, 18f, 5f), Vector3.one * 0.44f, pal.HoloCyan);
         }
 
         private static void BuildRuinsScenery(Transform parent, Palette pal)
@@ -429,12 +363,8 @@ namespace ContextIsles.Editor
             };
             for (int i = 0; i < towerCorners.Length; i++) BuildLanternPost(parent, towerCorners[i], pal);
 
-            // M3.5 Distinct Landmark 3: Tall Golden Tower Beacon Spire visible straight from Camp spawn.
-            CreateNoCollider(parent, PrimitiveType.Cube, "TowerBeaconBase", new Vector3(0f, 11.2f, 27.6f), new Vector3(2.6f, 4.4f, 2.6f), pal.SummitAltar);
-            CreateNoCollider(parent, PrimitiveType.Cube, "TowerBeaconShaft", new Vector3(0f, 17.5f, 27.6f), new Vector3(1.1f, 9.0f, 1.1f), pal.TrimStone);
-            GameObject beaconCore = CreateNoCollider(parent, PrimitiveType.Cube, "TowerBeaconCore", new Vector3(0f, 22.8f, 27.6f), new Vector3(1.3f, 1.8f, 1.3f), pal.HoloGold);
-            beaconCore.transform.localRotation = Quaternion.Euler(35f, 45f, 0f);
-            beaconCore.AddComponent<FloatingAccentMotion>().Configure(32f, 0.25f, 1.6f);
+            // Low stylized shrine arch behind TowerModShrine (keeps horizon clear for the Broken Observatory Ring landmark!).
+            BuildLandmarkArch(parent, "TowerShrinePortal", new Vector3(0f, 9.0f, 27.6f), Quaternion.identity, 5.2f, 3.8f, pal.TrimStone, pal.HoloGold);
 
             // Dramatic perimeter sculpted monoliths framing Summit Boss Altar (+14m, center 0, 56, 32x32).
             Vector3[] altarPillars =
@@ -459,8 +389,8 @@ namespace ContextIsles.Editor
             var root = new GameObject(name);
             root.transform.SetParent(parent, false);
             root.transform.localPosition = topCenter;
-            M39StylizedAssetBinder.CreateStylizedProp(
-                root.transform, "StylizedUnderSpire.fbx", "CraggySpireMesh", Vector3.zero, Quaternion.identity, new Vector3(w, depth, d), rockMat, PrimitiveType.Cube, new Vector3(w * 0.7f, depth * 0.6f, d * 0.7f));
+            M39StylizedAssetBinder.CreateM310bProp(
+                root.transform, "CliffUnderbelly_Asymmetric.fbx", "CraggySpireMesh", Vector3.zero, Quaternion.identity, new Vector3(w, depth * 0.72f, d), rockMat, PrimitiveType.Cube, new Vector3(w * 0.7f, depth * 0.5f, d * 0.7f));
         }
 
         private static void BuildSkyIslet(Transform parent, string name, Vector3 pos, float size, Palette pal)
@@ -497,25 +427,26 @@ namespace ContextIsles.Editor
         {
             var go = new GameObject("AmbientSkyMotes");
             go.transform.SetParent(parent, false);
-            go.transform.position = new Vector3(0f, 12f, 12f);
+            // Keep ambient motes high in the sky above islands so particles never drop pale quads near character feet.
+            go.transform.position = new Vector3(0f, 26f, 12f);
             ParticleSystem ps = go.AddComponent<ParticleSystem>();
             var main = ps.main;
             main.loop = true;
             main.startLifetime = 8f;
-            main.startSpeed = 0.45f;
-            main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.20f);
-            main.maxParticles = 140;
-            main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.75f, 0.95f, 1.0f, 0.75f), new Color(1.0f, 0.88f, 0.55f, 0.75f));
+            main.startSpeed = 0.35f;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.14f);
+            main.maxParticles = 90;
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.85f, 0.96f, 1.0f, 0.45f), new Color(1.0f, 0.92f, 0.68f, 0.45f));
 
             var emission = ps.emission;
-            emission.rateOverTime = 16f;
+            emission.rateOverTime = 10f;
 
             var shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Box;
-            shape.scale = new Vector3(90f, 26f, 115f);
+            shape.scale = new Vector3(90f, 12f, 115f);
 
             ParticleSystemRenderer psr = go.GetComponent<ParticleSystemRenderer>();
-            psr.sharedMaterial = CreateOrUpdateTransparentMat("M3_SkyMoteMat", new Color(1.1f, 0.98f, 0.78f, 0.75f));
+            psr.sharedMaterial = CreateOrUpdateTransparentMat("M3_SkyMoteMat", new Color(1.05f, 0.98f, 0.84f, 0.42f));
         }
 
         private static GameObject CreateSolid(Transform parent, PrimitiveType type, string name, Vector3 localPos, Vector3 scale, Material mat)
