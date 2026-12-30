@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using ContextIsles.Domain.Combat;
 using ContextIsles.Domain.Dialogue;
+using ContextIsles.Runtime.Characters;
 using ContextIsles.Runtime.Combat;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -45,6 +46,7 @@ namespace ContextIsles.Runtime.UI
         private Texture2D _whiteTex;
         private Font _cjkFont;
         private Camera _mainCamera;
+        private ThirdPersonMover _cachedPlayerMover;
         private GUIStyle _labelStyle;
         private GUIStyle _centerBoldStyle;
         private GUIStyle _bannerMeasureStyle;
@@ -580,6 +582,9 @@ namespace ContextIsles.Runtime.UI
             BossBreakKind breakKind = BossBreakKind.None;
             float breakRemaining = 0f;
             float goldRemaining = overrideEliteGold ? eliteGoldRemainingSec : 0f;
+            float targetDistanceMeters = 0f;
+
+            Transform playerTr = ResolvePlayerTransform();
 
             if (!overrideEliteGold)
             {
@@ -591,6 +596,10 @@ namespace ContextIsles.Runtime.UI
                     breakKind = _bossSnap.BreakKind;
                     if (targetInGold) goldRemaining = _bossSnap.StateRemainingSeconds;
                     if (targetBroken) breakRemaining = _bossSnap.StateRemainingSeconds;
+                    if (playerTr != null && _encounter != null && _encounter.Boss != null)
+                    {
+                        targetDistanceMeters = CombatTargetRegistry.FlatDistance(playerTr.position, _encounter.Boss.Position);
+                    }
                 }
                 else if (_encounter != null)
                 {
@@ -601,6 +610,10 @@ namespace ContextIsles.Runtime.UI
                         targetInGold = primary.IsInGoldTelegraph;
                         targetBroken = primary.IsBroken;
                         breakKind = primary.CurrentBreakKind;
+                        if (playerTr != null)
+                        {
+                            targetDistanceMeters = CombatTargetRegistry.FlatDistance(playerTr.position, primary.Position);
+                        }
                         if (targetInGold && primary.IsElite)
                         {
                             goldRemaining = GetTrackedEliteGoldRemainingSeconds(primary.EntityId);
@@ -610,6 +623,14 @@ namespace ContextIsles.Runtime.UI
                             _trackedEliteGoldId = -1;
                         }
                     }
+                }
+            }
+            else if (playerTr != null && _encounter != null)
+            {
+                ICombatTarget primary = _encounter.GetPrimaryTarget();
+                if (primary != null && primary.IsAlive)
+                {
+                    targetDistanceMeters = CombatTargetRegistry.FlatDistance(playerTr.position, primary.Position);
                 }
             }
 
@@ -633,6 +654,7 @@ namespace ContextIsles.Runtime.UI
                 TargetBreakKind = breakKind,
                 BreakRemainingSeconds = breakRemaining,
                 GoldRemainingSeconds = goldRemaining,
+                TargetDistanceMeters = targetDistanceMeters,
                 IsHoldingSkillE = _encounter != null && _encounter.IsHoldingSkillE,
                 PreviewHoldEffortTier = _encounter != null ? _encounter.PreviewHoldEffortTier : EffortTier.Low,
                 GoldenHandoffTotalTokenGain = tokenGain,
@@ -640,6 +662,13 @@ namespace ContextIsles.Runtime.UI
                 GoldenWindowMax = _encounter != null && _encounter.Mods != null ? _encounter.Mods.GoldenWindowMax : CombatBalanceDefaults.GoldenWindowMax,
                 CollapsibleFieldZoneTargets = zoneTargets
             };
+        }
+
+        private Transform ResolvePlayerTransform()
+        {
+            if (_encounter != null && _encounter.WeaponRig != null) return _encounter.WeaponRig.transform;
+            if (_cachedPlayerMover == null) _cachedPlayerMover = FindAnyObjectByType<ThirdPersonMover>();
+            return _cachedPlayerMover != null ? _cachedPlayerMover.transform : null;
         }
 
         private static string GetBossActionPrompt(in BossTelemetrySnapshot snap, in CombatPromptOutput resolved, bool compactModeForIsland)

@@ -406,7 +406,7 @@ namespace ContextIsles.Runtime.Diagnostics
             _cameraRig.ScreenShakeEnabled = hudOn;
             Vector3 bossPos = _encounter.Boss.transform.position;
 
-            // Beat A: DeepSeek 9.00m ranged 3-hit.
+            // Beat A: DeepSeek 9.00m ranged 3-hit (never call SaveStill inline during realtime recording — queue deferred still instead).
             ResetBossAtSummit();
             if (_switcher != null) _switcher.SwitchToIndex(0);
             _mover.TeleportTo(bossPos + new Vector3(0f, 0.08f, -9.00f), Vector3.forward);
@@ -414,7 +414,7 @@ namespace ContextIsles.Runtime.Diagnostics
             yield return WaitReal(0.25f);
             AssertCleanSummitStrikePreconditions(9.00f);
             _encounter.TriggerNormalAttack();
-            if (saveStills) { yield return WaitReal(0.135f); yield return SaveStill("combat_deepseek_9m_side.png"); yield return WaitReal(0.35f); }
+            if (saveStills) { yield return WaitReal(0.135f); QueueDeferredStill("combat_deepseek_9m_side.png"); yield return WaitReal(0.35f); }
             else { yield return WaitReal(0.48f); }
             _encounter.TriggerNormalAttack();
             yield return WaitReal(0.48f);
@@ -431,7 +431,7 @@ namespace ContextIsles.Runtime.Diagnostics
                 AssertCleanSummitStrikePreconditions(9.00f);
                 _encounter.TriggerNormalAttack();
                 yield return WaitReal(0.135f);
-                yield return SaveStill("combat_deepseek_9m_normal.png");
+                QueueDeferredStill("combat_deepseek_9m_normal.png");
                 yield return WaitReal(0.35f);
             }
 
@@ -443,7 +443,7 @@ namespace ContextIsles.Runtime.Diagnostics
             yield return WaitReal(0.25f);
             AssertCleanSummitStrikePreconditions(5.85f);
             _encounter.TriggerNormalAttack();
-            if (saveStills) { yield return WaitReal(0.125f); yield return SaveStill("combat_claude_585m_side.png"); yield return WaitReal(0.35f); }
+            if (saveStills) { yield return WaitReal(0.125f); QueueDeferredStill("combat_claude_585m_side.png"); yield return WaitReal(0.35f); }
             else { yield return WaitReal(0.48f); }
             _encounter.TriggerNormalAttack();
             yield return WaitReal(0.45f);
@@ -487,7 +487,14 @@ namespace ContextIsles.Runtime.Diagnostics
             yield return WaitReal(0.25f);
             _encounter.ExecuteSkillE(EffortTier.Medium);
             yield return WaitUntilChargeOrbGoldenWindow(0.74f, 3.8f);
-            if (saveStills) yield return SaveStill("combat_golden_orb_ready.png");
+            if (saveStills)
+            {
+                // Queue deferred still from this frame's RGBA buffer (zero WaitForEndOfFrame / PNG hitch),
+                // then advance exactly 1 Update frame so ExecuteHandoffR() fires during next frame's Update phase
+                // and shares the exact frame timestamp with the rendered swap & HP drop!
+                QueueDeferredStill("combat_golden_orb_ready.png");
+                yield return null;
+            }
             _encounter.ExecuteHandoffR();
             yield return WaitReal(0.35f);
             _encounter.TriggerNormalAttack();
@@ -634,6 +641,14 @@ namespace ContextIsles.Runtime.Diagnostics
             float measuredH = _combatHud != null ? _combatHud.LastMeasuredBannerHeight : 0f;
             string bannerTxt = _combatHud != null ? _combatHud.ActiveBannerText : string.Empty;
             Debug.Log($"[ContextIsles M310Capture] HUD still '{fileName}' actual={Screen.width}x{Screen.height}, bannerHeight={measuredH:F1}, banner='{bannerTxt}'");
+        }
+
+        private void QueueDeferredStill(string fileName)
+        {
+            if (_activeRecorder != null && _activeRecorder.IsRecording)
+            {
+                _activeRecorder.QueueStillForNextFrame(Path.Combine(_outputDir, fileName));
+            }
         }
 
         // ==================== Baseline World Stills & Walk ====================

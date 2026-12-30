@@ -713,6 +713,127 @@ namespace ContextIsles.Tests.PlayMode
             Assert.That(_combatHud.ActiveBannerText, Does.Not.Contain("⚠"));
         }
 
+        [UnityTest]
+        public IEnumerator CombatActionPromptResolver_LowTokenAndClaudeBurstOutOfRange_GiveTruthfulPrompts()
+        {
+            Time.captureDeltaTime = 1f / 60f;
+            yield return null;
+
+            // 1. 0 Token / low Token (< 15), no orb, normal state -> "普攻回 Token" (must NOT suggest [E] or [Q]).
+            CombatPromptOutput lowNormalDeep = CombatActionPromptResolver.Resolve(new CombatPromptInput
+            {
+                ActiveCharacterId = CharacterIds.DeepSeek,
+                EligiblePayload = null,
+                TokenCurrent = 0,
+                SkillETokenCost = 15,
+                BurstQTokenCost = 60,
+                BurstQReady = false
+            });
+            Assert.That(lowNormalDeep.BottomActionText, Does.Contain("普攻回 Token"));
+            Assert.That(lowNormalDeep.BottomActionText, Does.Not.Contain("[E]"));
+            Assert.That(lowNormalDeep.BottomActionText, Does.Not.Contain("[Q]"));
+            AssertNoTofu(lowNormalDeep);
+
+            CombatPromptOutput lowNormalClaude = CombatActionPromptResolver.Resolve(new CombatPromptInput
+            {
+                ActiveCharacterId = CharacterIds.Claude,
+                EligiblePayload = null,
+                TokenCurrent = 10,
+                SkillETokenCost = 15,
+                BurstQTokenCost = 60,
+                BurstQReady = false
+            });
+            Assert.That(lowNormalClaude.BottomActionText, Does.Contain("普攻回 Token"));
+            Assert.That(lowNormalClaude.BottomActionText, Does.Not.Contain("[E]"));
+            AssertNoTofu(lowNormalClaude);
+
+            // 2. 0 Token / low Token (< 15), no orb, Broken Boss -> top & bottom recommend "普攻回 Token" (NO [E], NO [Q]).
+            CombatPromptOutput lowBroken = CombatActionPromptResolver.Resolve(new CombatPromptInput
+            {
+                ActiveCharacterId = CharacterIds.DeepSeek,
+                EligiblePayload = null,
+                TokenCurrent = 5,
+                SkillETokenCost = 15,
+                BurstQTokenCost = 60,
+                BurstQReady = false,
+                TargetBroken = true,
+                TargetIsBoss = true,
+                TargetBreakKind = BossBreakKind.OverloadBreak,
+                BreakRemainingSeconds = 4.2f
+            });
+            Assert.That(lowBroken.TopActionText, Does.Contain("普攻回 Token"));
+            Assert.That(lowBroken.TopActionText, Does.Not.Contain("[E]"));
+            Assert.That(lowBroken.TopActionText, Does.Not.Contain("[Q]"));
+            Assert.That(lowBroken.BottomActionText, Does.Contain("普攻回 Token"));
+            Assert.That(lowBroken.BottomActionText, Does.Not.Contain("[E]"));
+            AssertNoTofu(lowBroken);
+
+            // 3. Broken Boss + Claude active + 60 Token + Q ready at 12m (> 9m ClaudeBurstMaxRange) -> "靠近再放 [Q]".
+            CombatPromptOutput claudeFarQ = CombatActionPromptResolver.Resolve(new CombatPromptInput
+            {
+                ActiveCharacterId = CharacterIds.Claude,
+                EligiblePayload = null,
+                TokenCurrent = 60,
+                SkillETokenCost = 15,
+                BurstQTokenCost = 60,
+                BurstQReady = true,
+                TargetBroken = true,
+                TargetIsBoss = true,
+                TargetBreakKind = BossBreakKind.OverloadBreak,
+                BreakRemainingSeconds = 4.0f,
+                TargetDistanceMeters = 12.0f
+            });
+            Assert.That(claudeFarQ.TopActionText, Does.Contain("靠近再放 [Q]"));
+            AssertNoTofu(claudeFarQ);
+
+            // 4. Same state at 6m (<= 9m ClaudeBurstMaxRange) -> recommends immediate [Q].
+            CombatPromptOutput claudeNearQ = CombatActionPromptResolver.Resolve(new CombatPromptInput
+            {
+                ActiveCharacterId = CharacterIds.Claude,
+                EligiblePayload = null,
+                TokenCurrent = 60,
+                SkillETokenCost = 15,
+                BurstQTokenCost = 60,
+                BurstQReady = true,
+                TargetBroken = true,
+                TargetIsBoss = true,
+                TargetBreakKind = BossBreakKind.OverloadBreak,
+                BreakRemainingSeconds = 4.0f,
+                TargetDistanceMeters = 6.0f
+            });
+            Assert.That(claudeNearQ.TopActionText, Does.Contain("[Q]"));
+            Assert.That(claudeNearQ.TopActionText, Does.Not.Contain("靠近"));
+            AssertNoTofu(claudeNearQ);
+
+            // 5. Live HUD integration: Claude at 12m vs 6m from Broken Boss with 60 Token, and 0 Token Broken Boss.
+            Assert.That(_combatHud, Is.Not.Null);
+            _switcher.SwitchToIndex(1); // Claude
+            _encounter.TokenPool.ResetToBaseline();
+            _encounter.TokenPool.GainFromNormalSwing(3); // 50 -> 60 Token
+            _boss.ForceTelegraphForTest(BossCombatState.Broken, 4.5f);
+
+            _mover.TeleportTo(_boss.transform.position + new Vector3(0f, 0.08f, -12.0f), Vector3.forward);
+            yield return null;
+            CombatPromptOutput liveFar = _combatHud.ResolveCurrentCombatPrompt();
+            Assert.That(liveFar.TopActionText, Does.Contain("靠近再放 [Q]"));
+
+            _mover.TeleportTo(_boss.transform.position + new Vector3(0f, 0.08f, -6.0f), Vector3.forward);
+            yield return null;
+            CombatPromptOutput liveNear = _combatHud.ResolveCurrentCombatPrompt();
+            Assert.That(liveNear.TopActionText, Does.Contain("[Q]"));
+            Assert.That(liveNear.TopActionText, Does.Not.Contain("靠近"));
+
+            // Drain Token below 15 (spend 50 from 60 -> 10 Token < 15) -> live HUD recommends "普攻回 Token", not [E] or [Q].
+            Assert.That(_encounter.TokenPool.TrySpend(50), Is.True);
+            yield return null;
+            CombatPromptOutput liveLow = _combatHud.ResolveCurrentCombatPrompt();
+            Assert.That(liveLow.TopActionText, Does.Contain("普攻回 Token"));
+            Assert.That(liveLow.TopActionText, Does.Not.Contain("[E]"));
+            Assert.That(liveLow.TopActionText, Does.Not.Contain("[Q]"));
+            Assert.That(liveLow.BottomActionText, Does.Contain("普攻回 Token"));
+            Assert.That(liveLow.BottomActionText, Does.Not.Contain("[E]"));
+        }
+
         private static void AssertNoTofu(in CombatPromptOutput output)
         {
             Assert.That(output.TopActionText, Does.Not.Contain("⚠"));

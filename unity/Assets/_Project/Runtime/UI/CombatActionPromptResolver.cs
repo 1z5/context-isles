@@ -1,5 +1,6 @@
 using System;
 using ContextIsles.Domain.Combat;
+using ContextIsles.Runtime.Combat;
 using UnityEngine;
 
 namespace ContextIsles.Runtime.UI
@@ -18,6 +19,7 @@ namespace ContextIsles.Runtime.UI
         public BossBreakKind TargetBreakKind;
         public float BreakRemainingSeconds;
         public float GoldRemainingSeconds;
+        public float TargetDistanceMeters;
         public bool IsHoldingSkillE;
         public EffortTier PreviewHoldEffortTier;
         public int GoldenHandoffTotalTokenGain;
@@ -46,6 +48,19 @@ namespace ContextIsles.Runtime.UI
         public const float DeepSeekGoldInterruptMinSeconds = 0.55f;
         public const float ClaudeGoldInterruptMinSeconds = 0.70f;
 
+        public static CombatPromptOutput Resolve(
+            in CombatPromptInput input,
+            float targetDistanceMeters,
+            int skillEMinCost = 15,
+            int burstQCost = CombatBalanceDefaults.BurstQTokenCost)
+        {
+            CombatPromptInput copy = input;
+            copy.TargetDistanceMeters = targetDistanceMeters;
+            copy.SkillETokenCost = skillEMinCost;
+            copy.BurstQTokenCost = burstQCost;
+            return Resolve(in copy);
+        }
+
         public static CombatPromptOutput Resolve(in CombatPromptInput input)
         {
             bool isDeepSeek = string.Equals(input.ActiveCharacterId, CharacterIds.DeepSeek, StringComparison.Ordinal);
@@ -55,6 +70,7 @@ namespace ContextIsles.Runtime.UI
 
             int orbCost = input.SkillETokenCost > 0 ? input.SkillETokenCost : CombatBalanceDefaults.DeepSeekLow.TokenCost;
             int burstCost = input.BurstQTokenCost > 0 ? input.BurstQTokenCost : CombatBalanceDefaults.BurstQTokenCost;
+            bool canAffordE = input.TokenCurrent >= orbCost;
 
             if (input.TargetInGoldTelegraph)
             {
@@ -74,7 +90,7 @@ namespace ContextIsles.Runtime.UI
                     return new CombatPromptOutput(prefix + action, bottom, highlightsInterruptR: true);
                 }
 
-                if (isDeepSeek && input.TokenCurrent >= orbCost && input.GoldRemainingSeconds >= DeepSeekGoldInterruptMinSeconds)
+                if (isDeepSeek && canAffordE && input.GoldRemainingSeconds >= DeepSeekGoldInterruptMinSeconds)
                 {
                     const string action = "[E] 铺水核 → [R] 打断金光";
                     string bottom = input.IsHoldingSkillE
@@ -83,7 +99,7 @@ namespace ContextIsles.Runtime.UI
                     return new CombatPromptOutput(prefix + action, bottom, highlightsInterruptR: false);
                 }
 
-                if (!isDeepSeek && input.TokenCurrent >= orbCost && input.GoldRemainingSeconds >= ClaudeGoldInterruptMinSeconds)
+                if (!isDeepSeek && canAffordE && input.GoldRemainingSeconds >= ClaudeGoldInterruptMinSeconds)
                 {
                     const string action = "[1] 切蓝鲸娘 → [E] 铺水核 → [R] 打断";
                     return new CombatPromptOutput(prefix + action, action, highlightsInterruptR: false);
@@ -93,7 +109,7 @@ namespace ContextIsles.Runtime.UI
                 return new CombatPromptOutput(prefix + evade, evade, highlightsInterruptR: false);
             }
 
-            string normalBottom = ResolveNormalBottomPrompt(input, isDeepSeek);
+            string normalBottom = ResolveNormalBottomPrompt(input, isDeepSeek, canAffordE);
 
             if (input.TargetBroken)
             {
@@ -102,14 +118,24 @@ namespace ContextIsles.Runtime.UI
                     ? (isOverload ? $"过载破防 {input.BreakRemainingSeconds:F1}s" : $"破防 {input.BreakRemainingSeconds:F1}s")
                     : (isOverload ? "过载破防" : "破防");
                 bool canCastQ = input.TokenCurrent >= burstCost && input.BurstQReady;
-                string breakAdvice = canCastQ ? "按 [Q] 爆发输出！" : "趁破防普攻 / [E] 追击";
+                string breakAdvice;
+                if (canCastQ)
+                {
+                    bool claudeQOutOfRange = !isDeepSeek && input.TargetDistanceMeters > CombatActionExecutor.ClaudeBurstMaxRange;
+                    breakAdvice = claudeQOutOfRange ? "靠近再放 [Q]" : "按 [Q] 爆发输出！";
+                }
+                else
+                {
+                    breakAdvice = canAffordE ? "趁破防普攻 / [E] 追击" : "趁破防普攻回 Token";
+                }
+
                 return new CombatPromptOutput($"★ {breakHeader} — {breakAdvice}", normalBottom, highlightsInterruptR: false);
             }
 
             return new CombatPromptOutput(string.Empty, normalBottom, highlightsInterruptR: false);
         }
 
-        private static string ResolveNormalBottomPrompt(in CombatPromptInput input, bool isDeepSeek)
+        private static string ResolveNormalBottomPrompt(in CombatPromptInput input, bool isDeepSeek, bool canAffordE)
         {
             ContextPayload payload = input.EligiblePayload;
             if (payload != null && payload.IsActive)
@@ -134,12 +160,22 @@ namespace ContextIsles.Runtime.UI
                         : $"断点标记 ({payload.RecordedHits}/{payload.MaxRecordedHits}) — 普攻叠层 或 按 [R] 接力";
                 }
 
+                if (input.CollapsibleFieldZoneTargets <= 0 && !canAffordE)
+                {
+                    return "DeepSeek 领域生效中（圈内无目标 · 普攻回 Token）";
+                }
+
                 return CombatHudController.FormatFieldZonePrompt(input.CollapsibleFieldZoneTargets);
             }
 
             if (input.IsHoldingSkillE)
             {
                 return $"长按 [E] 思考强度: [{input.PreviewHoldEffortTier}]（松手释放 / 闪避取消）";
+            }
+
+            if (!canAffordE)
+            {
+                return "普攻回 Token";
             }
 
             return isDeepSeek ? "按 [E] 铺水核" : "按 [E] 挂断点标记";

@@ -32,6 +32,22 @@ namespace ContextIsles.Runtime.Diagnostics
             }
         }
 
+        private readonly struct DeferredStillRecord
+        {
+            public readonly string PngPath;
+            public readonly int Width;
+            public readonly int Height;
+            public readonly byte[] RgbaBytes;
+
+            public DeferredStillRecord(string pngPath, int width, int height, byte[] rgbaBytes)
+            {
+                PngPath = pngPath;
+                Width = width;
+                Height = height;
+                RgbaBytes = rgbaBytes;
+            }
+        }
+
         private const int DefaultRealtimeOutputFps = 30;
 
         private readonly string _rgbaPath;
@@ -45,11 +61,13 @@ namespace ContextIsles.Runtime.Diagnostics
         private readonly ConcurrentQueue<byte[]> _queue = new ConcurrentQueue<byte[]>();
         private readonly List<double> _frameTimes = new List<double>(1024);
         private readonly List<AudioEventRecord> _audioEvents = new List<AudioEventRecord>(64);
+        private readonly List<DeferredStillRecord> _deferredStills = new List<DeferredStillRecord>(8);
         private readonly object _audioLock = new object();
         private readonly AutoResetEvent _signal = new AutoResetEvent(false);
 
         private Thread _writerThread;
         private volatile bool _stopRequested;
+        private string _queuedStillPath;
         private int _width;
         private int _height;
         private int _frames;
@@ -93,11 +111,23 @@ namespace ContextIsles.Runtime.Diagnostics
             _stopRequested = false;
             _frames = 0;
             FinalFps = 0;
+            _queuedStillPath = null;
             _frameTimes.Clear();
+            _deferredStills.Clear();
             lock (_audioLock) _audioEvents.Clear();
             _startUnscaledTime = Time.unscaledTimeAsDouble;
             _writerThread = new Thread(WriteLoop) { IsBackground = true, Name = "M310RgbaWriter" };
             _writerThread.Start();
+        }
+
+        /// <summary>
+        /// Queues a zero-hitch PNG still export from the next captured RGBA frame buffer.
+        /// PNG encoding is deferred until <see cref="StopAndFlush"/> so real-time A/V cadence never stalls.
+        /// </summary>
+        public void QueueStillForNextFrame(string pngPath)
+        {
+            if (!_active || string.IsNullOrEmpty(pngPath)) return;
+            _queuedStillPath = pngPath;
         }
 
         public void RecordAudioEvent(string clipName, float volume)
@@ -152,6 +182,11 @@ namespace ContextIsles.Runtime.Diagnostics
                 }
 
                 _queue.Enqueue(buffer);
+                if (!string.IsNullOrEmpty(_queuedStillPath))
+                {
+                    _deferredStills.Add(new DeferredStillRecord(_queuedStillPath, _width, _height, buffer));
+                    _queuedStillPath = null;
+                }
                 _frameTimes.Add(captureTimeSec);
                 _frames++;
                 _signal.Set();
@@ -180,6 +215,7 @@ namespace ContextIsles.Runtime.Diagnostics
                 : Math.Max(0.05, _endUnscaledTime - _startUnscaledTime);
 
             FinalFps = outputFps;
+            FlushDeferredStills();
             WriteFrameTimesJson();
             WriteAudioEventsJson();
 
@@ -197,6 +233,29 @@ namespace ContextIsles.Runtime.Diagnostics
             sb.Append("}\n");
             File.WriteAllText(_metaPath, sb.ToString(), new UTF8Encoding(false));
             Debug.Log($"[ContextIsles M310Capture] Saved clip '{_rgbaPath}' ({_frames} raw frames, {_width}x{_height}, elapsed={elapsed:F3}s, targetFps={outputFps}, audioCues={AudioEventCount})");
+        }
+
+        private void FlushDeferredStills()
+        {
+            for (int i = 0; i < _deferredStills.Count; i++)
+            {
+                DeferredStillRecord still = _deferredStills[i];
+                if (still.RgbaBytes == null || still.Width <= 0 || still.Height <= 0) continue;
+                Texture2D tex = new Texture2D(still.Width, still.Height, TextureFormat.RGBA32, false);
+                try
+                {
+                    tex.LoadRawTextureData(still.RgbaBytes);
+                    tex.Apply(updateMipmaps: false, makeNoLongerReadable: false);
+                    File.WriteAllBytes(still.PngPath, tex.EncodeToPNG());
+                    Debug.Log($"[ContextIsles M310Capture] Saved deferred still: {Path.GetFileName(still.PngPath)}");
+                }
+                finally
+                {
+                    UnityEngine.Object.Destroy(tex);
+                }
+            }
+
+            _deferredStills.Clear();
         }
 
         private void WriteFrameTimesJson()
