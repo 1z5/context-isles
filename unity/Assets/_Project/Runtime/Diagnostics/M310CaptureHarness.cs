@@ -654,7 +654,7 @@ namespace ContextIsles.Runtime.Diagnostics
 
         private IEnumerator RunM310bVerificationCapture()
         {
-            // 1. 4 locked HUD-off daytime comparison stills matching M3.9 baseline coordinates/FOV/exposure exactly.
+            // 1. 4 locked HUD-off daytime comparison stills + close-up ramp-foot earth transition still.
             yield return LoadFreshMainIslandAsync("m310b_stills", startTide: false);
             SetHudEnabled(false);
             if (_switcher != null) _switcher.SwitchToIndex(0);
@@ -664,42 +664,66 @@ namespace ContextIsles.Runtime.Diagnostics
             yield return MoveAndCapture("world_03_ramp_mid.png", new Vector3(9.0f, 4.08f, -15.0f), new Vector3(-0.35f, 0f, 1f), -18f, 14f, 5.0f, 0.35f);
             yield return MoveAndCapture("world_04_meadow_lookback.png", new Vector3(2.0f, 0.08f, -1.5f), new Vector3(0.35f, 0f, -1f), 158f, 8f, 5.6f, 0.35f);
 
-            // 2. 15-20s single-take continuous normal-player-camera walk + lookback + Meadow combat + Golden Handoff (NO teleports!).
-            yield return LoadFreshMainIslandAsync("m310b_walk", startTide: false);
+            // Close-up of Ramp_CampToMeadow foot -> feathered earth/gravel trail -> Meadow grass & flanking rock concealment.
+            _mover.TeleportTo(new Vector3(8.2f, 0.08f, -5.8f), new Vector3(-0.45f, 0f, 0.85f));
+            SetFixedCamera(new Vector3(3.8f, 2.75f, -2.2f), new Vector3(8.7f, 0.45f, -7.2f));
+            yield return WaitReal(0.35f);
+            yield return SaveStill("world_05_ramp_foot_closeup.png");
+            RestoreOrbitCamera();
+
+            // 2. Genuine Camp-Anchor [F] continuous real-time expedition (NO teleports!):
+            //    Default Camp spawn -> walk to blue TideAnchor -> genuine [F] trigger -> walk past desk/telescope
+            //    through Observatory Porch -> downhill ramp run WITH mid-ramp jump (z≈-18.5) -> landing -> Meadow combat
+            //    (DeepSeek hit -> E orb -> R handoff -> Claude follow-up) -> smooth lookback to Observatory Porch!
+            yield return LoadFreshMainIslandAsync("m310b_expedition", startTide: false);
             SetHudEnabled(true);
             if (_switcher != null) _switcher.SwitchToIndex(0);
-            _mover.TeleportTo(new Vector3(2.2f, 8.08f, -32.2f), new Vector3(1.0f, 0f, 1.0f));
+            _mover.TeleportTo(new Vector3(0f, 8.08f, -37.0f), new Vector3(-0.6f, 0f, 0.8f));
             _cameraRig.enabled = true;
-            _cameraRig.SetExternalOrbit(true, 36f, 12f, 5.4f);
+            _cameraRig.SetExternalOrbit(true, -28f, 14f, 5.0f);
             yield return WaitReal(0.25f);
 
-            yield return RecordRealtimeClip("m310b_walk_and_combat_realtime", RunM310bContinuousWalkAndCombat(), hudOn: true);
+            yield return RecordRealtimeClip("m310b_expedition_realtime", RunM310bGenuineExpedition(), hudOn: true);
         }
 
-        private IEnumerator RunM310bContinuousWalkAndCombat()
+        private IEnumerator RunM310bGenuineExpedition()
         {
-            // Segment 1 (~1.2s): Camp beside Observatory Porch, gentle pan toward Camp Gate.
-            yield return PanOrbitSmooth(1.2f, 36f, 58f, 12f, 12f, 5.4f, 5.0f);
+            // Segment 1 (~2.2s): Walk from default Camp spawn to blue TideAnchor (-4.5, 8, -30) and trigger genuine [F].
+            IslandWorldInteractable tideAnchor = FindInteractableByKind(WorldInteractableKind.TideAnchor);
+            Vector3 anchorTarget = tideAnchor != null ? tideAnchor.transform.position : new Vector3(-4.5f, 8.0f, -30.0f);
+            yield return WalkTowardWithOrbit(anchorTarget, 3.0f, 2.2f, -28f, -36f, 14f, 14f, 5.0f, 4.9f);
+            _mover.SetExternalInputOverride(false);
+            yield return WaitReal(0.30f);
 
-            // Segment 2 (~2.2s): Walk continuously from Camp through MeadowTrailheadGate onto ramp head (no teleport).
-            yield return WalkTowardWithOrbit(new Vector3(9.0f, 8.08f, -24.5f), 2.8f, 0.85f, 58f, -10f, 12f, 13f, 5.0f, 4.6f);
+            if (tideAnchor != null)
+            {
+                _expedition.TriggerInteractable(tideAnchor);
+            }
+            else
+            {
+                _expedition.StartComputeTide("exp_m310b_expedition");
+            }
+            _encounter.SetAutoReviveOnZeroHp(true);
+            yield return WaitReal(0.35f);
 
-            // Segment 3 (~3.4s): Walk continuously down Ramp_CampToMeadow into sunlit Meadow clearing.
-            yield return WalkTowardWithOrbit(new Vector3(9.0f, 0.08f, -6.8f), 4.0f, 0.9f, -10f, -18f, 13f, 14f, 4.6f, 5.2f);
-            yield return WalkTowardWithOrbit(new Vector3(6.2f, 0.08f, -4.8f), 1.4f, 0.7f, -18f, -34f, 14f, 13f, 5.2f, 5.4f);
+            // Segment 2 (~3.4s): Walk east past Observation Desk & Telescope through Observatory Porch onto ramp top.
+            yield return WalkTowardWithOrbit(new Vector3(2.2f, 8.08f, -28.0f), 2.2f, 0.9f, -36f, 74f, 14f, 13f, 4.9f, 4.8f);
+            yield return WalkTowardWithOrbit(new Vector3(9.0f, 8.08f, -24.5f), 2.4f, 0.85f, 74f, -8f, 13f, 13f, 4.8f, 4.8f);
+
+            // Segment 3 (~3.6s): Run downhill down Ramp_CampToMeadow with a genuine mid-ramp jump at z ≈ -18.5!
+            yield return WalkDownRampWithMidJump(
+                destination: new Vector3(9.0f, 0.08f, -6.8f),
+                maxSeconds: 4.5f,
+                arriveRadius: 0.95f,
+                jumpTriggerZ: -18.5f,
+                yaw0: -8f, yaw1: -18f, pitch0: 13f, pitch1: 14f, dist0: 4.8f, dist1: 5.0f);
+
+            // Step cleanly onto ramp-foot earth trail toward Meadow clearing.
+            yield return WalkTowardWithOrbit(new Vector3(6.8f, 0.08f, -5.0f), 1.4f, 0.8f, -18f, -46f, 14f, 16f, 5.0f, 5.2f);
             _mover.SetExternalInputOverride(false);
 
-            // Segment 4 (~3.0s): Smoothly pan camera to look back up at the Observatory Porch, cliff buttresses & ramp.
-            yield return PanOrbitSmooth(1.5f, -34f, 155f, 13f, 9f, 5.4f, 5.6f);
-            yield return WaitReal(1.5f);
-
-            // Segment 5 (~1.1s): Smoothly pan back toward Meadow battle center & activate Compute Tide cleanly in place.
-            yield return PanOrbitSmooth(1.1f, 155f, -58f, 9f, 17f, 5.6f, 5.8f);
-            _expedition.StartComputeTide("exp_m310b_live");
-            _encounter.SetAutoReviveOnZeroHp(true);
-            yield return WaitReal(0.25f);
-
-            // Segment 6 (~6.0s): Live Meadow Slime404 combat: DeepSeek ranged strike -> Low E ChargeOrb -> Golden R Handoff -> Claude follow-up.
+            // Segment 4 (~5.5s): Engage live Meadow Slime404s spawned from Camp: first strike -> Low E orb -> R Handoff -> Claude follow-up.
+            yield return WaitReal(0.20f);
             _encounter.TriggerNormalAttack();
             yield return WaitReal(0.45f);
             _encounter.ExecuteSkillE(EffortTier.Low);
@@ -715,8 +739,85 @@ namespace ContextIsles.Runtime.Diagnostics
             if (!_expedition.IsModDraftOpen)
             {
                 _encounter.TriggerNormalAttack();
-                yield return WaitReal(0.85f);
+                yield return WaitReal(0.50f);
             }
+
+            // Segment 5 (~2.5s): Smoothly pan camera back toward ramp foot & Observatory Porch to confirm way home.
+            yield return PanOrbitSmooth(1.1f, -46f, 155f, 16f, 10f, 5.2f, 5.2f);
+            yield return WaitReal(1.4f);
+        }
+
+        private IEnumerator WalkDownRampWithMidJump(
+            Vector3 destination,
+            float maxSeconds,
+            float arriveRadius,
+            float jumpTriggerZ,
+            float yaw0, float yaw1, float pitch0, float pitch1, float dist0, float dist1)
+        {
+            float elapsed = 0f;
+            float safeDur = Mathf.Max(0.1f, maxSeconds);
+            bool jumpQueued = false;
+            int jumpCount = 0;
+            bool jumpedFrameGliding = false;
+            float startJumpY = 0f;
+            float maxJumpHeight = 0f;
+
+            Action onJumped = () => jumpCount++;
+            _mover.Jumped += onJumped;
+            try
+            {
+                while (elapsed < maxSeconds)
+                {
+                    float u = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / safeDur));
+                    _cameraRig.SetExternalOrbit(true, Mathf.LerpAngle(yaw0, yaw1, u), Mathf.Lerp(pitch0, pitch1, u), Mathf.Lerp(dist0, dist1, u));
+
+                    Vector3 to = destination - _mover.transform.position;
+                    to.y = 0f;
+                    if (to.magnitude <= arriveRadius && _mover.IsGrounded) break;
+
+                    Vector3 dir = to.sqrMagnitude > 0.0001f ? to.normalized : Vector3.forward;
+                    Transform camTr = _mainCam != null ? _mainCam.transform : _cameraRig.transform;
+                    Vector3 f = camTr.forward; f.y = 0f; f = f.sqrMagnitude > 1e-4f ? f.normalized : Vector3.forward;
+                    Vector3 r = camTr.right; r.y = 0f; r = r.sqrMagnitude > 1e-4f ? r.normalized : Vector3.right;
+                    Vector2 moveVec = new Vector2(Vector3.Dot(dir, r), Vector3.Dot(dir, f));
+
+                    bool triggerJumpNow = !jumpQueued && _mover.transform.position.z >= jumpTriggerZ;
+                    if (triggerJumpNow)
+                    {
+                        jumpQueued = true;
+                        startJumpY = _mover.transform.position.y;
+                    }
+
+                    _mover.SetExternalInputOverride(true, moveVec, queueJump: triggerJumpNow, queueDodge: false);
+                    yield return null;
+
+                    if (triggerJumpNow) jumpedFrameGliding = _mover.IsGliding;
+                    if (jumpQueued)
+                    {
+                        maxJumpHeight = Mathf.Max(maxJumpHeight, _mover.transform.position.y - startJumpY);
+                    }
+
+                    elapsed += Time.unscaledDeltaTime;
+                }
+            }
+            finally
+            {
+                _mover.Jumped -= onJumped;
+                _mover.SetExternalInputOverride(false);
+            }
+
+            Debug.Log($"[ContextIsles M310Capture] Mid-ramp downhill jump: triggered={jumpQueued}, jumpCount={jumpCount}, firstFrameGliding={jumpedFrameGliding}, apexAboveStart={maxJumpHeight:F3}m");
+        }
+
+        private static IslandWorldInteractable FindInteractableByKind(WorldInteractableKind kind)
+        {
+            IslandWorldInteractable[] all = FindObjectsByType<IslandWorldInteractable>(FindObjectsInactive.Exclude);
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i] != null && all[i].Kind == kind) return all[i];
+            }
+
+            return null;
         }
 
         private IEnumerator PanOrbitSmooth(float duration, float yaw0, float yaw1, float pitch0, float pitch1, float dist0, float dist1)

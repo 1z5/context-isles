@@ -280,7 +280,8 @@ namespace ContextIsles.Editor
             CreateNoCollider(parent, PrimitiveType.Cube, "CampTrim_East", new Vector3(11.7f, 8.22f, -34f), new Vector3(0.6f, 0.45f, 22f), pal.TrimStone);
 
             BuildLanternPost(parent, new Vector3(-9.5f, 8.0f, -25.5f), pal);
-            BuildLanternPost(parent, new Vector3(5.2f, 8.0f, -25.5f), pal);
+            // Relocated from (5.2, 8.0, -25.5) to West spring pool edge so it never overlaps Telescope or CampPartnerNpc.
+            BuildLanternPost(parent, new Vector3(-10.2f, 8.0f, -35.8f), pal);
             BuildLanternPost(parent, new Vector3(-9.5f, 8.0f, -41.5f), pal);
             BuildLanternPost(parent, new Vector3(9.5f, 8.0f, -41.5f), pal);
 

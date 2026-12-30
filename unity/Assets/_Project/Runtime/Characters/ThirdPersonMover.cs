@@ -36,6 +36,12 @@ namespace ContextIsles.Runtime.Characters
         [SerializeField] private bool _enableKillPlaneReset = true;
         [SerializeField] private float _killPlaneY = -3.5f;
 
+        private const float CoyoteTimeSeconds = 0.08f;
+        private const float MinGlideAirborneSeconds = 0.10f;
+        private const float SlopeSnapProbeLift = 0.25f;
+        private const float SlopeSnapSkinMargin = 0.025f;
+
+        private readonly RaycastHit[] _groundProbeHits = new RaycastHit[8];
         private CharacterController _controller;
         private Vector3 _spawnPosition;
         private Quaternion _spawnRotation;
@@ -55,9 +61,14 @@ namespace ContextIsles.Runtime.Characters
         private float _speedBoostMultiplier = 1f;
         private float _speedBoostRemaining;
         private bool _isGliding;
+        private bool _wasGroundedLastFrame;
+        private bool _hasJumpedSinceGrounded;
+        private float _coyoteTimeRemaining;
+        private float _airborneSeconds;
         private bool _externalInputEnabled;
         private Vector2 _externalMoveInput;
         private bool _externalJumpQueued;
+        private bool _externalJumpHeld;
         private bool _externalDodgeQueued;
 
         public float NormalizedSpeed { get; private set; }
@@ -91,7 +102,13 @@ namespace ContextIsles.Runtime.Characters
                 _activeLungeRemaining = 0f;
                 _dodgeRemaining = 0f;
                 _verticalVelocity = Mathf.Min(0f, _verticalVelocity);
+                _isGliding = false;
+                _wasGroundedLastFrame = false;
+                _hasJumpedSinceGrounded = false;
+                _coyoteTimeRemaining = 0f;
+                _airborneSeconds = 0f;
                 _externalJumpQueued = false;
+                _externalJumpHeld = false;
                 _externalDodgeQueued = false;
                 NormalizedSpeed = 0f;
             }
@@ -161,11 +178,17 @@ namespace ContextIsles.Runtime.Characters
 
             _controller.enabled = false;
             transform.SetPositionAndRotation(worldPosition, rot);
+            _verticalVelocity = 0f;
             _currentHorizontalVelocity = Vector3.zero;
             _queuedLungeDisplacement = Vector3.zero;
             _activeLungeRemaining = 0f;
             _dodgeRemaining = 0f;
             _attackMovementPaused = false;
+            _isGliding = false;
+            _wasGroundedLastFrame = false;
+            _hasJumpedSinceGrounded = false;
+            _coyoteTimeRemaining = 0f;
+            _airborneSeconds = 0f;
             NormalizedSpeed = 0f;
             _controller.enabled = true;
             Physics.SyncTransforms();
@@ -184,10 +207,11 @@ namespace ContextIsles.Runtime.Characters
             return true;
         }
 
-        public void SetExternalInputOverride(bool enabled, Vector2 moveInput = default, bool queueJump = false, bool queueDodge = false)
+        public void SetExternalInputOverride(bool enabled, Vector2 moveInput = default, bool queueJump = false, bool queueDodge = false, bool holdJump = false)
         {
             _externalInputEnabled = enabled;
             _externalMoveInput = moveInput.sqrMagnitude > 1f ? moveInput.normalized : moveInput;
+            _externalJumpHeld = enabled && holdJump;
             if (queueJump)
             {
                 _externalJumpQueued = true;
@@ -329,32 +353,70 @@ namespace ContextIsles.Runtime.Characters
                 _queuedLungeDisplacement = Vector3.zero;
             }
 
-            if (_controller.isGrounded && _verticalVelocity < 0f)
+            bool isGroundedNow = _controller.isGrounded;
+            if (isGroundedNow && _verticalVelocity <= 0.1f)
             {
                 _verticalVelocity = -2f;
                 _isGliding = false;
+                _hasJumpedSinceGrounded = false;
+                _coyoteTimeRemaining = CoyoteTimeSeconds;
+                _airborneSeconds = 0f;
+            }
+            else if (!isGroundedNow)
+            {
+                _coyoteTimeRemaining = Mathf.Max(0f, _coyoteTimeRemaining - dt);
+                _airborneSeconds += dt;
             }
 
+            // Evaluate ground/coyote jump strictly before glide so downhill slope jumps never misclassify as glide.
+            bool canGroundJump = isGroundedNow || (_coyoteTimeRemaining > 0f && !_hasJumpedSinceGrounded);
             bool jumpPressed = _externalInputEnabled ? ConsumeExternalJump() : ReadJumpPressed();
-            if (_controller.isGrounded && jumpPressed)
+            bool jumpedThisFrame = false;
+            if (canGroundJump && jumpPressed)
             {
                 _verticalVelocity = _jumpVelocity;
                 _isGliding = false;
+                _coyoteTimeRemaining = 0f;
+                _hasJumpedSinceGrounded = true;
+                _airborneSeconds = 0f;
+                jumpedThisFrame = true;
                 Jumped?.Invoke();
             }
 
             _verticalVelocity += _gravity * dt;
 
-            // Floating-island glider: holding Space while falling gently caps descent for smooth traversal.
-            bool holdGlide = !_externalInputEnabled && !_controller.isGrounded && _verticalVelocity < -0.5f && ReadJumpHeld();
-            _isGliding = holdGlide && _dodgeRemaining <= 0f;
+            // Floating-island glider: holding Space while genuinely falling caps descent for smooth traversal.
+            bool jumpHeld = _externalInputEnabled ? _externalJumpHeld : ReadJumpHeld();
+            bool canEngageGlide = !isGroundedNow
+                && !jumpedThisFrame
+                && !canGroundJump
+                && _verticalVelocity < -0.5f
+                && _airborneSeconds >= MinGlideAirborneSeconds
+                && _dodgeRemaining <= 0f;
+            _isGliding = canEngageGlide && jumpHeld;
             if (_isGliding && _verticalVelocity < _glideMaxFallSpeed)
             {
                 _verticalVelocity = _glideMaxFallSpeed;
             }
 
-            Vector3 displacement = horizontalDisplacement + Vector3.up * (_verticalVelocity * dt);
+            float verticalMove = _verticalVelocity * dt;
+            bool eligibleForDownhillStick = (isGroundedNow || (_wasGroundedLastFrame && !_hasJumpedSinceGrounded))
+                && !jumpedThisFrame
+                && !_hasJumpedSinceGrounded
+                && _verticalVelocity <= 0f
+                && _dodgeRemaining <= 0f
+                && !_isGliding;
+            if (eligibleForDownhillStick && TryComputeDownhillSlopeStick(horizontalDisplacement, out float stickMoveY))
+            {
+                if (verticalMove > stickMoveY)
+                {
+                    verticalMove = stickMoveY;
+                }
+            }
+
+            Vector3 displacement = horizontalDisplacement + Vector3.up * verticalMove;
             _controller.Move(displacement);
+            _wasGroundedLastFrame = _controller.isGrounded;
 
             float speedForAnim = _dodgeRemaining > 0f ? _moveSpeed : _currentHorizontalVelocity.magnitude;
             NormalizedSpeed = _moveSpeed > 0.001f ? Mathf.Clamp01(speedForAnim / _moveSpeed) : 0f;
@@ -378,9 +440,94 @@ namespace ContextIsles.Runtime.Characters
             _attackMovementPaused = false;
             _queuedLungeDisplacement = Vector3.zero;
             _activeLungeRemaining = 0f;
+            _isGliding = false;
+            _wasGroundedLastFrame = false;
+            _hasJumpedSinceGrounded = false;
+            _coyoteTimeRemaining = 0f;
+            _airborneSeconds = 0f;
             NormalizedSpeed = 0f;
             _controller.enabled = true;
             Physics.SyncTransforms();
+        }
+
+        private bool TryComputeDownhillSlopeStick(Vector3 horizontalDisplacement, out float stickMoveY)
+        {
+            stickMoveY = 0f;
+            if (_controller == null || horizontalDisplacement.sqrMagnitude < 1e-8f)
+            {
+                return false;
+            }
+
+            float castRadius = Mathf.Max(0.05f, _controller.radius * 0.85f);
+            float maxSnapDistance = Mathf.Max(_controller.stepOffset, 0.35f) + 0.15f;
+            Vector3 worldCenter = transform.TransformPoint(_controller.center);
+            float bottomOffset = Mathf.Max(0f, _controller.height * 0.5f - _controller.radius);
+            Vector3 bottomSphereCenter = worldCenter - Vector3.up * bottomOffset;
+            Vector3 probeOrigin = bottomSphereCenter + horizontalDisplacement + Vector3.up * SlopeSnapProbeLift;
+            float castDistance = SlopeSnapProbeLift + (_controller.radius - castRadius) + _controller.skinWidth + maxSnapDistance + 0.10f;
+
+            int hitCount = Physics.SphereCastNonAlloc(
+                probeOrigin,
+                castRadius,
+                Vector3.down,
+                _groundProbeHits,
+                castDistance,
+                ~0,
+                QueryTriggerInteraction.Ignore);
+            if (hitCount <= 0)
+            {
+                return false;
+            }
+
+            bool found = false;
+            float closestDist = float.PositiveInfinity;
+            RaycastHit bestHit = default;
+            for (int i = 0; i < hitCount; i++)
+            {
+                RaycastHit hit = _groundProbeHits[i];
+                if (hit.collider == null || hit.distance <= 0.0001f || hit.collider == _controller || hit.collider.transform.IsChildOf(transform))
+                {
+                    continue;
+                }
+
+                if (hit.distance < closestDist)
+                {
+                    closestDist = hit.distance;
+                    bestHit = hit;
+                    found = true;
+                }
+            }
+
+            if (!found || bestHit.normal.y <= 0.05f)
+            {
+                return false;
+            }
+
+            if (Vector3.Angle(bestHit.normal, Vector3.up) > _controller.slopeLimit + 1.5f)
+            {
+                return false;
+            }
+
+            float downhillDot = Vector3.Dot(horizontalDisplacement, bestHit.normal);
+            if (downhillDot <= 0.0001f)
+            {
+                return false;
+            }
+
+            float slopeDrop = downhillDot / bestHit.normal.y;
+            float planeYAtProbe = bestHit.point.y
+                - (bestHit.normal.x * (probeOrigin.x - bestHit.point.x) + bestHit.normal.z * (probeOrigin.z - bestHit.point.z))
+                / bestHit.normal.y;
+            float targetSphereCenterY = planeYAtProbe + (_controller.radius + _controller.skinWidth) / bestHit.normal.y;
+            float surfaceGap = Mathf.Max(0f, bottomSphereCenter.y - targetSphereCenterY);
+            float desiredDrop = Mathf.Max(slopeDrop, surfaceGap);
+            if (desiredDrop > maxSnapDistance)
+            {
+                return false;
+            }
+
+            stickMoveY = -(desiredDrop + SlopeSnapSkinMargin);
+            return true;
         }
 
         private void BeginDodge()
