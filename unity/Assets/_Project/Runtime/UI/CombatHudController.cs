@@ -4,6 +4,7 @@ using ContextIsles.Domain.Combat;
 using ContextIsles.Domain.Dialogue;
 using ContextIsles.Runtime.Characters;
 using ContextIsles.Runtime.Combat;
+using ContextIsles.Runtime.World;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -16,8 +17,8 @@ namespace ContextIsles.Runtime.UI
     /// </summary>
     public sealed class CombatHudController : MonoBehaviour
     {
-        private const float BannerBoxWidth = 800f;
-        private const float BannerTextWidth = 760f;
+        private const float BannerBoxWidth = 900f;
+        private const float BannerTextWidth = 860f;
         private const float BannerMinHeight = 38f;
         private const float BannerVerticalPadding = 14f;
 
@@ -26,6 +27,7 @@ namespace ContextIsles.Runtime.UI
         [SerializeField] private CharacterPortraitSetSO[] _publicPortraitSets = Array.Empty<CharacterPortraitSetSO>();
 
         private ICharacterPortraitProvider _portraitProvider;
+        private readonly CampDialogueBustOverlay _campOverlay = new CampDialogueBustOverlay();
 
         private sealed class FloatingDamage
         {
@@ -53,6 +55,7 @@ namespace ContextIsles.Runtime.UI
         private Font _cjkFont;
         private Camera _mainCamera;
         private ThirdPersonMover _cachedPlayerMover;
+        private CampPartnerNpc _cachedCampNpc;
         private GUIStyle _labelStyle;
         private GUIStyle _centerBoldStyle;
         private GUIStyle _bannerMeasureStyle;
@@ -72,6 +75,7 @@ namespace ContextIsles.Runtime.UI
             _showF8Badge = showF8Badge;
             _compactModeForIsland = compactModeForIsland;
             _combatClusterVisible = combatClusterVisible;
+            RefreshDialoguePortraitState();
         }
 
         public bool IsBossBarVisible => _bossBarVisible;
@@ -85,10 +89,30 @@ namespace ContextIsles.Runtime.UI
         public string ActiveCharacterId => _encounter != null ? _encounter.ActiveCharacterId : CharacterIds.DeepSeek;
         public DialogueLine ActiveDialogue => _dialogueRemaining > 0f ? _activeDialogue : null;
         public bool HasActiveDialogueBubble => _dialogueRemaining > 0f && _activeDialogue != null;
+        public bool IsCampDialogueActive => IsDailyCampMode && HasActiveDialogueBubble
+            && _activeDialogue.IsExplicitCampChat && (_encounter == null || !_encounter.IsInputPausedForUi);
         public bool HasActiveDialoguePortrait { get; private set; }
+        public bool EnableCampBustPortraitExperiment
+        {
+            get => _campOverlay.EnableCampBustPortraitExperiment;
+            set
+            {
+                _campOverlay.EnableCampBustPortraitExperiment = value;
+                RefreshDialoguePortraitState();
+            }
+        }
+        public bool IsCampBustPortraitVisible => _campOverlay.IsCampBustPortraitVisible;
+        public Rect LastCampBustDrawRect => _campOverlay.LastCampBustDrawRect;
+        public Rect LastCampBustScreenPixelRect => _campOverlay.LastCampBustScreenPixelRect;
         public ICharacterPortraitProvider PortraitProvider => EnsurePortraitProvider();
-        public void SetPortraitProviderForTest(ICharacterPortraitProvider provider) => _portraitProvider = provider;
+        public void SetPortraitProvider(ICharacterPortraitProvider provider)
+        {
+            _portraitProvider = provider;
+            RefreshDialoguePortraitState();
+        }
+        public void SetPortraitProviderForTest(ICharacterPortraitProvider provider) => SetPortraitProvider(provider);
         public void ClearFloatingDamageNumbers() => _damagePops.Clear();
+        private bool IsDailyCampMode => _compactModeForIsland && !_combatClusterVisible;
 
         public CombatPromptOutput ResolveCurrentCombatPrompt()
             => CombatActionPromptResolver.Resolve(BuildPromptInput(overrideEliteGold: false, eliteGoldRemainingSec: 0f));
@@ -195,6 +219,7 @@ namespace ContextIsles.Runtime.UI
 
         private void OnDestroy()
         {
+            _campOverlay.Dispose();
             if (_whiteTex != null) Destroy(_whiteTex);
             if (_cjkFont != null) Destroy(_cjkFont);
         }
@@ -208,7 +233,20 @@ namespace ContextIsles.Runtime.UI
                 _showFullKeybindHelp = !_showFullKeybindHelp;
             }
 
-            if (_dialogueRemaining > 0f) _dialogueRemaining = Mathf.Max(0f, _dialogueRemaining - dt);
+            if (_dialogueRemaining > 0f)
+            {
+                _dialogueRemaining = Mathf.Max(0f, _dialogueRemaining - dt);
+                if (_dialogueRemaining <= 0f)
+                {
+                    DismissActiveDialogue();
+                }
+                else if (IsCampDialogueActive
+                    && _campOverlay.ShouldDismissForPlayerMotion(
+                        ResolvePlayerTransform(), ResolvePlayerMover(), ResolveMainCamera(), ResolveCampNpcTransform(), dt))
+                {
+                    DismissActiveDialogue();
+                }
+            }
             if (_bannerRemaining > 0f) _bannerRemaining = Mathf.Max(0f, _bannerRemaining - dt);
             if (_goldenFlashRemaining > 0f) _goldenFlashRemaining = Mathf.Max(0f, _goldenFlashRemaining - dt);
 
@@ -482,11 +520,13 @@ namespace ContextIsles.Runtime.UI
 
         private void DrawBanner()
         {
-            if (_encounter.IsInputPausedForUi || _bannerRemaining <= 0f || string.IsNullOrEmpty(_bannerText)) return;
+            if (_encounter.IsInputPausedForUi || IsCampDialogueActive || _bannerRemaining <= 0f || string.IsNullOrEmpty(_bannerText)) return;
             float boxHeight = ComputeBannerBoxHeight(_bannerText);
             LastMeasuredBannerHeight = boxHeight;
-            DrawBox(new Rect(560f, 160f, BannerBoxWidth, boxHeight), new Color(0.08f, 0.11f, 0.18f, 0.88f));
-            GUI.Label(new Rect(580f, 164f, BannerTextWidth, boxHeight - 8f), _bannerText, _centerBoldStyle);
+            float boxX = (1920f - BannerBoxWidth) * 0.5f;
+            float textX = (1920f - BannerTextWidth) * 0.5f;
+            DrawBox(new Rect(boxX, 160f, BannerBoxWidth, boxHeight), new Color(0.08f, 0.11f, 0.18f, 0.88f));
+            GUI.Label(new Rect(textX, 164f, BannerTextWidth, boxHeight - 8f), _bannerText, _centerBoldStyle);
         }
 
         private void DrawDialogueBubble()
@@ -494,9 +534,25 @@ namespace ContextIsles.Runtime.UI
             if (_encounter.IsInputPausedForUi || _dialogueRemaining <= 0f || _activeDialogue == null)
             {
                 HasActiveDialoguePortrait = false;
+                _campOverlay.ClearVisibleState();
                 return;
             }
 
+            if (IsCampDialogueActive)
+            {
+                _campOverlay.DrawCampDialogue(_activeDialogue, EnsurePortraitProvider(), _whiteTex, _cjkFont);
+                HasActiveDialoguePortrait = _campOverlay.IsCampBustPortraitVisible;
+                return;
+            }
+
+            _campOverlay.ClearVisibleState();
+            if (IsDailyCampMode)
+            {
+                _campOverlay.DrawCompactCampSubtitle(_activeDialogue, _whiteTex, _cjkFont);
+                HasActiveDialoguePortrait = EnsurePortraitProvider().TryResolvePortrait(
+                    _activeDialogue.SpeakerId, _activeDialogue.Emotion, out Sprite campPortrait, out _) && campPortrait != null;
+                return;
+            }
             bool hasPortrait = EnsurePortraitProvider().TryResolvePortrait(
                 _activeDialogue.SpeakerId,
                 _activeDialogue.Emotion,
@@ -710,11 +766,60 @@ namespace ContextIsles.Runtime.UI
             };
         }
 
+        private ThirdPersonMover ResolvePlayerMover()
+        {
+            if (_cachedPlayerMover == null) _cachedPlayerMover = FindAnyObjectByType<ThirdPersonMover>();
+            return _cachedPlayerMover;
+        }
+
         private Transform ResolvePlayerTransform()
         {
             if (_encounter != null && _encounter.WeaponRig != null) return _encounter.WeaponRig.transform;
-            if (_cachedPlayerMover == null) _cachedPlayerMover = FindAnyObjectByType<ThirdPersonMover>();
-            return _cachedPlayerMover != null ? _cachedPlayerMover.transform : null;
+            ThirdPersonMover mover = ResolvePlayerMover();
+            return mover != null ? mover.transform : null;
+        }
+
+        private Transform ResolveCampNpcTransform()
+        {
+            if (_cachedCampNpc == null) _cachedCampNpc = FindAnyObjectByType<CampPartnerNpc>();
+            return _cachedCampNpc != null ? _cachedCampNpc.transform : null;
+        }
+
+        private Camera ResolveMainCamera()
+        {
+            if (_mainCamera == null) _mainCamera = Camera.main;
+            return _mainCamera;
+        }
+
+        private void DismissActiveDialogue()
+        {
+            _activeDialogue = null;
+            _dialogueRemaining = 0f;
+            HasActiveDialoguePortrait = false;
+            _campOverlay.ClearVisibleState();
+            _campOverlay.ResetDismissWatch();
+        }
+
+        private void RefreshDialoguePortraitState()
+        {
+            if (_dialogueRemaining <= 0f || _activeDialogue == null)
+            {
+                HasActiveDialoguePortrait = false;
+                _campOverlay.ClearVisibleState();
+                return;
+            }
+
+            if (IsCampDialogueActive)
+            {
+                float sw = Screen.width > 0 ? Screen.width : 1920f;
+                float sh = Screen.height > 0 ? Screen.height : 1080f;
+                HasActiveDialoguePortrait = _campOverlay.ResolveCampBustState(true, _activeDialogue, EnsurePortraitProvider(), sw, sh, out _);
+                return;
+            }
+
+            _campOverlay.ClearVisibleState();
+            HasActiveDialoguePortrait = EnsurePortraitProvider().TryResolvePortrait(
+                _activeDialogue.SpeakerId, _activeDialogue.Emotion, out Sprite portrait, out _) && portrait != null;
         }
 
         private static string GetBossActionPrompt(in BossTelemetrySnapshot snap, in CombatPromptOutput resolved, bool compactModeForIsland)
@@ -780,12 +885,14 @@ namespace ContextIsles.Runtime.UI
             _activeDialogueFrame = Time.frameCount;
             if (line == null)
             {
-                HasActiveDialoguePortrait = false;
+                DismissActiveDialogue();
                 return;
             }
 
-            HasActiveDialoguePortrait = EnsurePortraitProvider().TryResolvePortrait(
-                line.SpeakerId, line.Emotion, out Sprite portrait, out _) && portrait != null;
+            if (IsDailyCampMode && line.IsExplicitCampChat)
+                _campOverlay.BeginDismissWatch(ResolvePlayerTransform(), ResolvePlayerMover(), ResolveMainCamera(), ResolveCampNpcTransform());
+            else _campOverlay.ResetDismissWatch();
+            RefreshDialoguePortraitState();
         }
 
         private void HandleCharacterSwitched(int _, CharacterBaseSO newCharacter)
@@ -794,9 +901,7 @@ namespace ContextIsles.Runtime.UI
             // while preserving any newly emitted CharacterSwitch line published on this same frame.
             if (_combatClusterVisible || _activeDialogue == null) return;
             if (_activeDialogueFrame >= Time.frameCount) return;
-            _activeDialogue = null;
-            _dialogueRemaining = 0f;
-            HasActiveDialoguePortrait = false;
+            DismissActiveDialogue();
         }
         private void HandleBanner(string text) { _bannerText = text; _bannerRemaining = 2.8f; }
         private void HandleHandoffExecuted(HandoffResult result, int _)

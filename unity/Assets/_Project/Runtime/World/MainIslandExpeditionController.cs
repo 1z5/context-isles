@@ -36,6 +36,7 @@ namespace ContextIsles.Runtime.World
         [SerializeField] private CampPartnerNpc _campPartnerNpc;
         [SerializeField] private IslandAtmosphereController _atmosphere;
         [SerializeField] private IslandAudioDirector _audioDirector;
+        [SerializeField] private CombatAudioCuePlayer _audioCues;
 
         [Header("World Evolution Objects")]
         [SerializeField] private GameObject _brokenBridgeVisual;
@@ -53,12 +54,14 @@ namespace ContextIsles.Runtime.World
 
         private readonly ExpeditionRunState _runState = new ExpeditionRunState();
         private readonly MainIslandSaveCoordinator _save = new MainIslandSaveCoordinator();
+        private readonly LocalPresetDialogueProvider _campDialogueProvider = new LocalPresetDialogueProvider();
         private readonly List<IslandEnemyAgent> _meadowEnemies = new List<IslandEnemyAgent>(6);
         private readonly List<IslandEnemyAgent> _ruinsEnemies = new List<IslandEnemyAgent>(6);
         private readonly List<IslandEnemyAgent> _allActiveEnemies = new List<IslandEnemyAgent>(12);
         private readonly List<PromptModDefinition> _pendingModChoices = new List<PromptModDefinition>(3);
 
         private int _nextEnemyEntityId = 2000;
+        private int _runSkillCastCount;
         private bool _bossEngaged;
         private bool _isSettlementOpen;
         private bool _bridgeBanterPlayedThisRun;
@@ -176,6 +179,7 @@ namespace ContextIsles.Runtime.World
             }
 
             if (_summitBoss != null) _summitBoss.BossDefeated += HandleSummitBossDefeated;
+            if (_eventBus != null) _eventBus.SkillCastSucceeded += HandleSkillCastSucceeded;
         }
 
         private void Start()
@@ -202,6 +206,7 @@ namespace ContextIsles.Runtime.World
             }
 
             if (_summitBoss != null) _summitBoss.BossDefeated -= HandleSummitBossDefeated;
+            if (_eventBus != null) _eventBus.SkillCastSucceeded -= HandleSkillCastSucceeded;
         }
 
         public void StartComputeTide(string explicitExpeditionId = null)
@@ -213,6 +218,7 @@ namespace ContextIsles.Runtime.World
             _isSettlementOpen = false;
             _bossEngaged = false;
             _bridgeBanterPlayedThisRun = false;
+            _runSkillCastCount = 0;
 
             _runState.StartExpedition(explicitExpeditionId);
             if (_encounter != null)
@@ -244,6 +250,7 @@ namespace ContextIsles.Runtime.World
 
             ApplyAtmosphere(isTide: true);
             if (_combatHud != null) _combatHud.ConfigureVisibility(bossBarVisible: false, showF8Badge: false, compactModeForIsland: true, combatClusterVisible: true);
+            ResolveAudioCuePlayer()?.PlayTideLaunchCue();
             PublishBanner("算力潮汐已开启！清据点选 3 件插件，登上栈顶击败 OOM 构造体！");
         }
 
@@ -254,7 +261,9 @@ namespace ContextIsles.Runtime.World
             _runState.Mods.AddMod(picked.Id);
             _pendingModChoices.Clear();
             ResumeFromModal();
-            if (_audioDirector != null) _audioDirector.PlayModPick();
+            CombatAudioCuePlayer cues = ResolveAudioCuePlayer();
+            if (cues != null) cues.PlayModSelectCue();
+            else if (_audioDirector != null) _audioDirector.PlayModPick();
             PublishBanner($"已装配插件【{picked.DisplayName}】({picked.ArchetypeLabel})！");
             return true;
         }
@@ -276,7 +285,7 @@ namespace ContextIsles.Runtime.World
                     else if (_runState.Phase == ExpeditionPhase.TideActive) FinishExpedition(ExpeditionOutcome.Abandoned);
                     break;
                 case WorldInteractableKind.CampPartnerNpc:
-                    TriggerCampPartnerChat();
+                    TriggerManualCampPartnerChat();
                     break;
                 case WorldInteractableKind.TowerModShrine:
                     if (_runState.Phase == ExpeditionPhase.TideActive && _runState.RecordNodeCleared(ExpeditionNodeIds.TowerShrine, 20))
@@ -372,6 +381,7 @@ namespace ContextIsles.Runtime.World
             ClearSpawnedEnemies();
             _pendingModChoices.Clear();
             _bossEngaged = false;
+            _runSkillCastCount = 0;
             _runState.ReturnToCamp();
 
             if (_encounter != null)
@@ -404,7 +414,7 @@ namespace ContextIsles.Runtime.World
             if (_combatHud != null) _combatHud.ConfigureVisibility(bossBarVisible: false, showF8Badge: false, compactModeForIsland: true, combatClusterVisible: false);
             if (_cameraRig != null && !Application.isBatchMode) _cameraRig.LockCursor();
 
-            if (publishReturnBanter) TriggerCampPartnerChat();
+            if (publishReturnBanter) PublishAutoCampReturnFeedback();
             else PublishBanner("欢迎来到算力群岛营地！按 [F] 摸潮汐锚点开启肉鸽出征，或用 Space 滑翔探索");
         }
 
@@ -423,23 +433,46 @@ namespace ContextIsles.Runtime.World
             }
         }
 
-        private void TriggerCampPartnerChat()
+        private void TriggerManualCampPartnerChat()
         {
-            if (_encounter == null) return;
+            if (_eventBus == null) return;
             string partnerId = _campPartnerNpc != null ? _campPartnerNpc.CurrentPartnerId : CharacterIds.Claude;
             DialogueContext ctx = BuildSavedRunDialogueContext(partnerId);
+            DialogueLine line = _campDialogueProvider.TryProduceLine(DialogueTrigger.CampIdleChat, ctx, Time.unscaledTimeAsDouble);
+            if (line == null) return;
+            _eventBus.PublishDialogueLine(line.WithExplicitCampChat(true));
+            ResolveAudioCuePlayer()?.PlayCampChatCue();
+        }
+
+        private void PublishAutoCampReturnFeedback()
+        {
+            if (_eventBus == null) return;
+            string partnerId = _campPartnerNpc != null ? _campPartnerNpc.CurrentPartnerId : CharacterIds.Claude;
+            DialogueContext ctx = BuildSavedRunDialogueContext(partnerId);
+            DialogueLine line;
             if (string.Equals(_save.Data.LastOutcome, nameof(ExpeditionOutcome.Victory), StringComparison.Ordinal))
             {
-                _encounter.TryPublishDialogue(DialogueTrigger.CampReturnVictory, ctx);
+                line = _campDialogueProvider.TryProduceLine(DialogueTrigger.CampReturnVictory, ctx, Time.unscaledTimeAsDouble);
             }
             else if (string.Equals(_save.Data.LastOutcome, nameof(ExpeditionOutcome.Defeat), StringComparison.Ordinal))
             {
-                _encounter.TryPublishDialogue(DialogueTrigger.CampReturnDefeat, ctx);
+                line = _campDialogueProvider.TryProduceLine(DialogueTrigger.CampReturnDefeat, ctx, Time.unscaledTimeAsDouble);
+            }
+            else if (string.Equals(_save.Data.LastOutcome, nameof(ExpeditionOutcome.Abandoned), StringComparison.Ordinal))
+            {
+                bool isDeepSeek = string.Equals(partnerId, CharacterIds.DeepSeek, StringComparison.Ordinal);
+                string speakerName = isDeepSeek ? "DeepSeek 蓝鲸娘" : "Claude 大小姐";
+                string text = isDeepSeek
+                    ? "先回营地喘口气吧，随时可以再出发~"
+                    : "先回营地整顿一下吧，随时可以再出发。";
+                line = new DialogueLine(partnerId, speakerName, text, 3.2f, CharacterEmotion.Relaxed, isExplicitCampChat: false);
             }
             else
             {
-                _encounter.TryPublishDialogue(DialogueTrigger.CampIdleChat, ctx);
+                return;
             }
+
+            if (line != null) _eventBus.PublishDialogueLine(line.WithExplicitCampChat(false));
         }
 
         private DialogueContext BuildSavedRunDialogueContext(string speakerId)
@@ -459,7 +492,9 @@ namespace ContextIsles.Runtime.World
                 ClearSeconds = _save.Data.LastClearSeconds,
                 TopModName = topMod != null ? topMod.DisplayName : string.Empty,
                 TopModTriggerCount = _save.Data.LastTopModTriggerCount,
-                BridgeRepaired = _save.Data.BridgeRepaired
+                BridgeRepaired = _save.Data.BridgeRepaired,
+                LastRunWasVictory = string.Equals(_save.Data.LastOutcome, nameof(ExpeditionOutcome.Victory), StringComparison.Ordinal),
+                LastRunSkillCastCount = _save.Data.LastRunSkillCastCount
             };
         }
 
@@ -548,7 +583,7 @@ namespace ContextIsles.Runtime.World
             if (_runState.Phase != ExpeditionPhase.TideActive) return;
 
             ExpeditionSettlement settlement = _runState.CompleteRun(outcome);
-            bool savedOk = _save.TrySettleAndPersist(settlement, out string saveErr);
+            bool savedOk = _save.TrySettleAndPersist(settlement, out string saveErr, _runSkillCastCount);
             ApplyPersistentWorldVisuals();
 
             _pendingModChoices.Clear();
@@ -618,6 +653,18 @@ namespace ContextIsles.Runtime.World
             if (_runState.Phase != ExpeditionPhase.TideActive) return;
             _runState.RecordNodeCleared(ExpeditionNodeIds.SummitBoss, 100);
             FinishExpedition(ExpeditionOutcome.Victory);
+        }
+
+        private void HandleSkillCastSucceeded(string _)
+        {
+            if (_runState.Phase == ExpeditionPhase.TideActive) _runSkillCastCount++;
+        }
+
+        private CombatAudioCuePlayer ResolveAudioCuePlayer()
+        {
+            if (_audioCues == null) _audioCues = GetComponent<CombatAudioCuePlayer>();
+            if (_audioCues == null) _audioCues = FindAnyObjectByType<CombatAudioCuePlayer>();
+            return _audioCues;
         }
 
         private void PublishBanner(string text)

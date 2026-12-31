@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using ContextIsles.Runtime.Characters;
+using ContextIsles.Runtime.UI;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
@@ -13,6 +14,7 @@ namespace ContextIsles.Editor
         private const string TempLocalBuildRoot = "Assets/AssetsRestricted/_TempLocalBuild";
         private const string TempLocalResourcesDir = TempLocalBuildRoot + "/Resources";
         private const string TempLocalOverrideAssetPath = TempLocalResourcesDir + "/" + CharacterAvatarSpawner.RuntimeLocalBuildOverridesResourceName + ".asset";
+        private const string TempLocalPortraitOverrideAssetPath = TempLocalResourcesDir + "/" + DefaultCharacterPortraitProvider.RuntimeLocalBuildOverridesResourceName + ".asset";
 
         [MenuItem("ContextIsles/Build/Public Standalone macOS (Zero Restricted)")]
         public static void BuildPublicStandalone()
@@ -85,14 +87,7 @@ namespace ContextIsles.Editor
             BuildReport report;
             try
             {
-                CleanupTempLocalResources();
-                EnsureFolder(TempLocalResourcesDir);
-                if (!AssetDatabase.CopyAsset(CharacterAvatarSpawner.LocalOverridesAssetPath, TempLocalOverrideAssetPath))
-                {
-                    throw new InvalidOperationException("Failed to copy local override registry into temporary Resources directory.");
-                }
-
-                AssetDatabase.Refresh();
+                StageTempLocalResources();
                 report = BuildStandalone(outputPath);
             }
             finally
@@ -151,14 +146,7 @@ namespace ContextIsles.Editor
             BuildReport report;
             try
             {
-                CleanupTempLocalResources();
-                EnsureFolder(TempLocalResourcesDir);
-                if (!AssetDatabase.CopyAsset(CharacterAvatarSpawner.LocalOverridesAssetPath, TempLocalOverrideAssetPath))
-                {
-                    throw new InvalidOperationException("Failed to copy local override registry into temporary Resources directory.");
-                }
-
-                AssetDatabase.Refresh();
+                StageTempLocalResources();
                 report = BuildStandalone(outputPath, combatFirst: true);
             }
             finally
@@ -193,17 +181,11 @@ namespace ContextIsles.Editor
             string outputPath = Path.GetFullPath(Path.Combine(Application.dataPath, "../../assets_staging/Builds/LocalDevMainIsland/ContextIslesMainIslandDemo.app"));
             Directory.CreateDirectory(Path.GetDirectoryName(outputPath));
 
+            bool expectsPortraits = File.Exists(DefaultCharacterPortraitProvider.LocalOverridesAssetPath);
             BuildReport report;
             try
             {
-                CleanupTempLocalResources();
-                EnsureFolder(TempLocalResourcesDir);
-                if (!AssetDatabase.CopyAsset(CharacterAvatarSpawner.LocalOverridesAssetPath, TempLocalOverrideAssetPath))
-                {
-                    throw new InvalidOperationException("Failed to copy local override registry into temporary Resources directory.");
-                }
-
-                AssetDatabase.Refresh();
+                StageTempLocalResources();
                 report = BuildStandalone(outputPath, firstScenePath: M2MainIslandSetupTool.MainIslandScenePath);
             }
             finally
@@ -218,7 +200,14 @@ namespace ContextIsles.Editor
                 + CountPackedPathsContaining(report, "ClaudeOfficial")
                 + CountPackedPathsContaining(report, "ClaudePlaceholder.vrm");
             int controllerCount = CountPackedPathsContaining(report, "Locomotion_Local.controller");
-            Debug.Log($"[ContextIsles Build] LocalDevMainIsland report: packedAssets={CountTotalPackedAssets(report)}, DeepSeekVrm={deepSeekCount}, ClaudeAssets={claudeCount}, LocomotionController={controllerCount}, Warnings={report.summary.totalWarnings}");
+            int portraitCount = CountPackedPathsContaining(report, DefaultCharacterPortraitProvider.RuntimeLocalBuildOverridesResourceName)
+                + CountPackedPathsContaining(report, "CommunityNC/Portraits/");
+            Debug.Log($"[ContextIsles Build] LocalDevMainIsland report: packedAssets={CountTotalPackedAssets(report)}, DeepSeekVrm={deepSeekCount}, ClaudeAssets={claudeCount}, LocomotionController={controllerCount}, LocalPortraits={portraitCount}, Warnings={report.summary.totalWarnings}");
+
+            if (expectsPortraits && portraitCount == 0)
+            {
+                throw new InvalidOperationException("LocalDevMainIsland build did not include LocalPortraitOverrides / local portrait sprites!");
+            }
         }
 
         private static void OpenPlaygroundScene()
@@ -295,6 +284,24 @@ namespace ContextIsles.Editor
                     }
                 }
             }
+        }
+
+        private static void StageTempLocalResources()
+        {
+            CleanupTempLocalResources();
+            EnsureFolder(TempLocalResourcesDir);
+            if (!AssetDatabase.CopyAsset(CharacterAvatarSpawner.LocalOverridesAssetPath, TempLocalOverrideAssetPath))
+            {
+                throw new InvalidOperationException("Failed to copy local character override registry into temporary Resources directory.");
+            }
+
+            if (File.Exists(DefaultCharacterPortraitProvider.LocalOverridesAssetPath)
+                && !AssetDatabase.CopyAsset(DefaultCharacterPortraitProvider.LocalOverridesAssetPath, TempLocalPortraitOverrideAssetPath))
+            {
+                throw new InvalidOperationException("Failed to copy local portrait override registry into temporary Resources directory.");
+            }
+
+            AssetDatabase.Refresh();
         }
 
         private static void CleanupTempLocalResources()

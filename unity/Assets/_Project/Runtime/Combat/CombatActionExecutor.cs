@@ -354,6 +354,7 @@ namespace ContextIsles.Runtime.Combat
                 return false;
             }
 
+            if (_bus != null) _bus.PublishSkillCastSucceeded(isClaude ? "claude_q" : "deepseek_q");
             CancelPendingStrike();
             if (isClaude && toTarget.magnitude > 2.2f) _mover.ApplyAttackLunge(toTarget, toTarget.magnitude - 1.8f);
             else _mover.ForceFaceDirection(toTarget);
@@ -481,6 +482,7 @@ namespace ContextIsles.Runtime.Combat
                 return false;
             }
 
+            if (_bus != null) _bus.PublishSkillCastSucceeded("deepseek_e");
             CancelPendingStrike();
             float duration = spec.PostReleaseDetonationSeconds * _host.Mods.OrbDurationMultiplier;
             if (_host.Mods.OrbDurationMultiplier < 0.99f)
@@ -522,6 +524,7 @@ namespace ContextIsles.Runtime.Combat
                 return false;
             }
 
+            if (_bus != null) _bus.PublishSkillCastSucceeded("claude_e");
             CancelPendingStrike();
             if (dist > 2.2f) _mover.ApplyAttackLunge(toTarget, dist - 1.8f);
             else _mover.ForceFaceDirection(toTarget);

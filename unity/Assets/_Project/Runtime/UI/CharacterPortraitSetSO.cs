@@ -86,7 +86,7 @@ namespace ContextIsles.Runtime.UI
             accentColor = _accentColor;
             if (string.IsNullOrEmpty(characterId)) return false;
 
-            if (string.Equals(_characterId, characterId, StringComparison.Ordinal))
+            if (string.Equals(_characterId, characterId, StringComparison.OrdinalIgnoreCase))
             {
                 return TryGetPortrait(emotion, out portrait, out accentColor);
             }
@@ -97,7 +97,7 @@ namespace ContextIsles.Runtime.UI
                 {
                     CharacterPortraitSetSO child = _nestedSets[i];
                     if (child == null || ReferenceEquals(child, this)) continue;
-                    if (string.Equals(child._characterId, characterId, StringComparison.Ordinal)
+                    if (string.Equals(child._characterId, characterId, StringComparison.OrdinalIgnoreCase)
                         && child.TryGetPortrait(emotion, out portrait, out accentColor))
                     {
                         return true;
@@ -135,6 +135,12 @@ namespace ContextIsles.Runtime.UI
             _nestedSets = nestedSets != null
                 ? new List<CharacterPortraitSetSO>(nestedSets)
                 : new List<CharacterPortraitSetSO>();
+        }
+
+        public void ClearEmotionPortraits()
+        {
+            if (_emotionPortraits == null) _emotionPortraits = new List<EmotionPortraitEntry>();
+            else _emotionPortraits.Clear();
         }
     }
 }

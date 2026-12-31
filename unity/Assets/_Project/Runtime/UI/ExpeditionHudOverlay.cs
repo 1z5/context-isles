@@ -79,12 +79,16 @@ namespace ContextIsles.Runtime.UI
         {
             SaveData save = _expedition.SaveData;
             ExpeditionRunState run = _expedition.RunState;
+            bool campDialogueActive = _expedition.CombatHud != null && _expedition.CombatHud.IsCampDialogueActive;
 
-            // Top-right persistent profile pill.
-            DrawBox(new Rect(1520f, 18f, 380f, 74f), new Color(0.06f, 0.08f, 0.13f, 0.80f));
-            string bridgeTag = save.BridgeRepaired ? "断桥已修复" : "断桥待修复";
-            GUI.Label(new Rect(1536f, 24f, 350f, 28f), $"算力结晶: {save.TotalCrystals}   通关: {save.TotalClears} 次", _bodyStyle);
-            GUI.Label(new Rect(1536f, 54f, 350f, 28f), $"世界状态: {bridgeTag}   本局结晶: +{run.RawCrystals}", _bodyStyle);
+            // Top-right persistent profile pill (hidden during active Camp dialogue so it never covers Claude's crown).
+            if (!campDialogueActive)
+            {
+                DrawBox(new Rect(1520f, 18f, 380f, 74f), new Color(0.06f, 0.08f, 0.13f, 0.80f));
+                string bridgeTag = save.BridgeRepaired ? "断桥已修复" : "断桥待修复";
+                GUI.Label(new Rect(1536f, 24f, 350f, 28f), $"算力结晶: {save.TotalCrystals}   通关: {save.TotalClears} 次", _bodyStyle);
+                GUI.Label(new Rect(1536f, 54f, 350f, 28f), $"世界状态: {bridgeTag}   本局结晶: +{run.RawCrystals}", _bodyStyle);
+            }
 
             float saveBadgeY = _expedition.CombatHud != null && _expedition.CombatHud.IsF8BadgeVisible ? 138f : 100f;
             if (_expedition.IsSaveWriteProtected)
@@ -103,11 +107,11 @@ namespace ContextIsles.Runtime.UI
                 }
             }
 
-            // Top-center objective compass (hidden while Boss HP bar occupies top-center or modal is open).
+            // Top-center objective compass (hidden while Boss HP bar occupies top-center, Camp dialogue is active, or modal is open).
             bool bossBarOccupyingTop = _expedition.CombatHud != null
                 ? _expedition.CombatHud.IsBossBarVisible
                 : _expedition.BossEngaged;
-            if (bossBarOccupyingTop || _expedition.IsModDraftOpen || _expedition.IsSettlementOpen) return;
+            if (bossBarOccupyingTop || campDialogueActive || _expedition.IsModDraftOpen || _expedition.IsSettlementOpen) return;
 
             // Elite gold-charge onboarding callout using the same CombatActionPromptResolver as bottom HUD.
             bool sawGoldElite = false;
@@ -215,7 +219,7 @@ namespace ContextIsles.Runtime.UI
             if (nearby == null) return false;
             if (nearby.Kind == WorldInteractableKind.CampPartnerNpc
                 && _expedition.CombatHud != null
-                && _expedition.CombatHud.HasActiveDialogueBubble)
+                && _expedition.CombatHud.IsCampDialogueActive)
             {
                 return false;
             }

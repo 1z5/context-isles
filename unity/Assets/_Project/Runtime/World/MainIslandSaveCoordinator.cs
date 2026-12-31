@@ -87,9 +87,9 @@ namespace ContextIsles.Runtime.World
             return false;
         }
 
-        public bool TrySettleAndPersist(ExpeditionSettlement settlement, out string error)
+        public bool TrySettleAndPersist(ExpeditionSettlement settlement, out string error, int skillCastCount = 0)
         {
-            SaveService.TrySettleExpedition(_saveData, settlement);
+            SaveService.TrySettleExpedition(_saveData, settlement, skillCastCount);
             if (TryPersist(out error)) return true;
 
             _lastError = error;

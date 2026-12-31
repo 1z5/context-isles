@@ -14,6 +14,7 @@ namespace ContextIsles.Domain.Save
     public sealed class SaveData
     {
         public const int CurrentSchemaVersion = 1;
+        public const int UnknownSkillCastCount = -1;
 
         public int SchemaVersion { get; set; } = CurrentSchemaVersion;
         public int TotalCrystals { get; set; }
@@ -26,6 +27,7 @@ namespace ContextIsles.Domain.Save
         public int LastGoldenHandoffCount { get; set; }
         public int LastGoldInterruptCount { get; set; }
         public int LastTotalHandoffCount { get; set; }
+        public int LastRunSkillCastCount { get; set; } = UnknownSkillCastCount;
         public string LastTopModId { get; set; } = string.Empty;
         public int LastTopModTriggerCount { get; set; }
         public int LastCrystalsAwarded { get; set; }
@@ -61,7 +63,10 @@ namespace ContextIsles.Domain.Save
     {
         public const int ShardCrystalReward = 15;
 
-        public static bool TrySettleExpedition(SaveData data, ExpeditionSettlement settlement)
+        public static bool TrySettleExpedition(
+            SaveData data,
+            ExpeditionSettlement settlement,
+            int skillCastCount = SaveData.UnknownSkillCastCount)
         {
             if (data == null || settlement == null || string.IsNullOrWhiteSpace(settlement.ExpeditionId))
             {
@@ -89,6 +94,7 @@ namespace ContextIsles.Domain.Save
             data.LastGoldenHandoffCount = settlement.GoldenHandoffCount;
             data.LastGoldInterruptCount = settlement.GoldInterruptCount;
             data.LastTotalHandoffCount = settlement.TotalHandoffCount;
+            data.LastRunSkillCastCount = skillCastCount < 0 ? SaveData.UnknownSkillCastCount : skillCastCount;
             data.LastTopModId = settlement.TopModId ?? string.Empty;
             data.LastTopModTriggerCount = settlement.TopModTriggerCount;
             data.LastCrystalsAwarded = settlement.AwardedCrystals;
@@ -254,6 +260,7 @@ namespace ContextIsles.Domain.Save
             AppendInt(sb, "last_golden_handoff_count", data.LastGoldenHandoffCount, true);
             AppendInt(sb, "last_gold_interrupt_count", data.LastGoldInterruptCount, true);
             AppendInt(sb, "last_total_handoff_count", data.LastTotalHandoffCount, true);
+            AppendInt(sb, "last_run_skill_cast_count", data.LastRunSkillCastCount < 0 ? SaveData.UnknownSkillCastCount : data.LastRunSkillCastCount, true);
             AppendString(sb, "last_top_mod_id", data.LastTopModId ?? string.Empty, true);
             AppendInt(sb, "last_top_mod_trigger_count", data.LastTopModTriggerCount, true);
             AppendInt(sb, "last_crystals_awarded", data.LastCrystalsAwarded, true);
@@ -284,6 +291,7 @@ namespace ContextIsles.Domain.Save
 
         private static SaveData ParseValidRoot(Dictionary<string, object> root, int version)
         {
+            int rawSkillCasts = ReadInt(root, "last_run_skill_cast_count", SaveData.UnknownSkillCastCount);
             return new SaveData
             {
                 SchemaVersion = version,
@@ -297,6 +305,7 @@ namespace ContextIsles.Domain.Save
                 LastGoldenHandoffCount = Math.Max(0, ReadInt(root, "last_golden_handoff_count", 0)),
                 LastGoldInterruptCount = Math.Max(0, ReadInt(root, "last_gold_interrupt_count", 0)),
                 LastTotalHandoffCount = Math.Max(0, ReadInt(root, "last_total_handoff_count", 0)),
+                LastRunSkillCastCount = rawSkillCasts < 0 ? SaveData.UnknownSkillCastCount : rawSkillCasts,
                 LastTopModId = ReadString(root, "last_top_mod_id", string.Empty),
                 LastTopModTriggerCount = Math.Max(0, ReadInt(root, "last_top_mod_trigger_count", 0)),
                 LastCrystalsAwarded = Math.Max(0, ReadInt(root, "last_crystals_awarded", 0)),

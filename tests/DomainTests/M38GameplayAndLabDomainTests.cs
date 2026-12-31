@@ -77,7 +77,8 @@ namespace ContextIsles.Domain.Tests
                 MaxSingleHit = 92,
                 TotalHandoffCount = 0,
                 GoldenHandoffCount = 0,
-                GoldInterruptCount = 0
+                GoldInterruptCount = 0,
+                LastRunSkillCastCount = 0
             }, 5.0d);
             Assert.That(zeroHandoffCamp, Is.Not.Null);
             Assert.That(zeroHandoffCamp.Text, Does.Contain("平 A"));
@@ -104,6 +105,7 @@ namespace ContextIsles.Domain.Tests
                 ActiveCharacterId = CharacterIds.Claude,
                 TotalHandoffCount = 0,
                 GoldInterruptCount = 0,
+                LastRunSkillCastCount = 0,
                 BridgeRepaired = true
             }, 25.0d);
             Assert.That(bridgeTease, Is.Not.Null);

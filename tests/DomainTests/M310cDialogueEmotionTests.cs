@@ -148,7 +148,8 @@ namespace ContextIsles.Domain.Tests
                 {
                     ActiveCharacterId = CharacterIds.DeepSeek,
                     TotalHandoffCount = 0,
-                    GoldInterruptCount = 0
+                    GoldInterruptCount = 0,
+                    LastRunSkillCastCount = 0
                 },
                 25.0d);
             Assert.That(bridgeTease.Emotion, Is.EqualTo(CharacterEmotion.Teasing));

@@ -36,6 +36,8 @@ namespace ContextIsles.Runtime.Diagnostics
         private string _outputDir;
         private string _mode = "combat";
         private string _clipSelection = "all";
+        private int _cliScreenWidth;
+        private int _cliScreenHeight;
         private float _backingScale = 1f;
         private bool _wavsExported;
 
@@ -52,6 +54,9 @@ namespace ContextIsles.Runtime.Diagnostics
         private Keyboard _virtualKeyboard;
         private InputSettings.BackgroundBehavior _origBgBehavior;
 
+        private readonly M310CaptureCameraHelper _cameraHelper = new M310CaptureCameraHelper();
+        private M310dComparisonCapture _m310dRunner;
+
         private M310RgbaClipRecorder _activeRecorder;
         private bool _realtimePumpActive;
         private bool _captureAudioForRecorder;
@@ -61,19 +66,51 @@ namespace ContextIsles.Runtime.Diagnostics
         private int _clipTotalDamage;
         private bool _clipEverPaused;
         private bool _clipEverModDraft;
-        private bool _clipCampNpcInteractActive;
-        private bool _clipCampChatViaVirtualF;
-        private string _clipCampChatSpeakerId = string.Empty;
-        private string _clipCampChatText = string.Empty;
-        private bool _clipTideAnchorInteractActive;
-        private bool _clipTideLaunchedViaVirtualF;
-        private bool _clipMeadowWaveCleared;
-        private bool _clipModDraftSelected;
-        private bool _clipEverHitDuringLookback;
+        private bool? _clipCampNpcInteractActive;
+        private bool? _clipCampChatViaVirtualF;
+        private string _clipCampChatSpeakerId;
+        private string _clipCampChatText;
+        private bool? _clipTideAnchorInteractActive;
+        private bool? _clipTideLaunchedViaVirtualF;
+        private bool? _clipMeadowWaveCleared;
+        private bool? _clipModDraftSelected;
+        private bool? _clipEverHitDuringLookback;
+        private bool? _clipBustVisibleDuringChat;
+        private bool? _clipBustDismissedOnMoveOrTurn;
+        private float? _clipBustAspectRatioDelta;
+        private bool? _clipLiveCampChatAudioHeard;
+        private bool? _clipSameFrameReleaseWFVisibleAfterHalfSec;
         private bool _anyM310cAssertionFailed;
         private DialogueLine _lastDialogueLine;
         private readonly List<string> _frameAudioEvents = new List<string>(8);
         private readonly StringBuilder _csvBuilder = new StringBuilder(16384);
+
+        internal string OutputDir => _outputDir;
+        internal M310CaptureCameraHelper CameraHelper => _cameraHelper;
+        internal MainIslandExpeditionController Expedition => _expedition;
+        internal CombatEncounterController Encounter => _encounter;
+        internal CombatHudController CombatHud => _combatHud;
+        internal ExpeditionHudOverlay ExpeditionHud => _expeditionHud;
+        internal CombatEventBus EventBus => _eventBus;
+        internal PartyCharacterSwitcher Switcher => _switcher;
+        internal ThirdPersonMover Mover => _mover;
+        internal int CurrentClipAudioEventCount => _activeRecorder != null ? _activeRecorder.AudioEventCount : 0;
+
+        internal void RecordM310dBustMetrics(bool visible, float? aspectDelta)
+        {
+            _clipBustVisibleDuringChat = visible;
+            _clipBustAspectRatioDelta = aspectDelta;
+        }
+
+        internal void RecordM310dBustDismissed(bool dismissed) => _clipBustDismissedOnMoveOrTurn = dismissed;
+        internal void RecordM310dLiveCampAudio(bool heard) => _clipLiveCampChatAudioHeard = heard;
+        internal void RecordM310dSameFrameWF(bool visibleAfterHalfSec) => _clipSameFrameReleaseWFVisibleAfterHalfSec = visibleAfterHalfSec;
+
+        internal void FlagAssertionFailure(string message)
+        {
+            _anyM310cAssertionFailed = true;
+            Debug.LogError("[ContextIsles M310Capture] " + message);
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void BootstrapIfRequested()
@@ -82,6 +119,7 @@ namespace ContextIsles.Runtime.Diagnostics
             string outDir = null;
             string mode = "combat";
             string clip = "all";
+            int cliW = 0, cliH = 0;
             for (int i = 0; i < args.Length; i++)
             {
                 string a = args[i];
@@ -91,6 +129,10 @@ namespace ContextIsles.Runtime.Diagnostics
                     mode = a.Substring("--m310-mode=".Length).ToLowerInvariant();
                 else if (a.StartsWith("--m310-clip=", StringComparison.OrdinalIgnoreCase))
                     clip = a.Substring("--m310-clip=".Length).ToLowerInvariant();
+                else if (string.Equals(a, "-screen-width", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                    int.TryParse(args[i + 1], NumberStyles.Integer, CultureInfo.InvariantCulture, out cliW);
+                else if (string.Equals(a, "-screen-height", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                    int.TryParse(args[i + 1], NumberStyles.Integer, CultureInfo.InvariantCulture, out cliH);
             }
 
             if (string.IsNullOrEmpty(outDir)) return;
@@ -101,6 +143,8 @@ namespace ContextIsles.Runtime.Diagnostics
             harness._outputDir = outDir;
             harness._mode = mode;
             harness._clipSelection = clip;
+            harness._cliScreenWidth = cliW;
+            harness._cliScreenHeight = cliH;
         }
 
         private void Start()
@@ -110,6 +154,7 @@ namespace ContextIsles.Runtime.Diagnostics
             Application.targetFrameRate = 60;
             _origBgBehavior = InputSystem.settings.backgroundBehavior;
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            _m310dRunner = new M310dComparisonCapture(this);
             EnsureVirtualKeyboard();
             Directory.CreateDirectory(_outputDir);
             StartCoroutine(RunPipeline());
@@ -141,6 +186,9 @@ namespace ContextIsles.Runtime.Diagnostics
             bool runAll = _clipSelection == "all";
             bool runM310b = _clipSelection == "m310b";
             bool runM310c = _clipSelection == "m310c";
+            bool runM310d1 = _clipSelection == "m310d1";
+            bool runM310d1Screens = _clipSelection == "m310d1-screens";
+            bool runM310d1Returns = _clipSelection == "m310d1-returns";
             bool run60Hz = runAll || _clipSelection == "60hz";
             bool runHud = runAll || _clipSelection == "realtime" || _clipSelection == "hud";
             bool runClean = runAll || _clipSelection == "realtime" || _clipSelection == "clean";
@@ -158,6 +206,22 @@ namespace ContextIsles.Runtime.Diagnostics
             {
                 yield return SetPixelResolution(TargetWidth, TargetHeight);
                 yield return RunM310cVerificationCapture();
+            }
+
+            if (runM310d1)
+            {
+                yield return SetPixelResolution(TargetWidth, TargetHeight);
+                yield return _m310dRunner.RunAllM310d1Captures();
+            }
+
+            if (runM310d1Screens)
+            {
+                yield return _m310dRunner.RunMultiResAndUiStills(_cliScreenWidth, _cliScreenHeight);
+            }
+
+            if (runM310d1Returns)
+            {
+                yield return _m310dRunner.RunReturnPathStills(_cliScreenWidth, _cliScreenHeight);
             }
 
             if (_mode == "baseline" && runAll)
@@ -720,8 +784,7 @@ namespace ContextIsles.Runtime.Diagnostics
             SetHudEnabled(true);
             if (_switcher != null) _switcher.SwitchToIndex(0);
             _mover.TeleportTo(new Vector3(0f, 8.08f, -37.0f), new Vector3(-0.6f, 0f, 0.8f));
-            _cameraRig.enabled = true;
-            _cameraRig.SetExternalOrbit(true, -28f, 14f, 5.0f);
+            _cameraHelper.SnapOrbit(-28f, 14f, 5.0f);
             yield return WaitReal(0.25f);
 
             yield return RecordRealtimeClip("m310b_expedition_realtime", RunM310bGenuineExpedition(), hudOn: true);
@@ -732,7 +795,6 @@ namespace ContextIsles.Runtime.Diagnostics
         private IEnumerator RunM310cVerificationCapture()
         {
             // ---- Part 1: Clean HUD-Off Multi-Angle Portrait & Duo Showcase Stills ----
-            // 1-5: Claude daytime Camp Reading -> 0.45s Staggered Look-Up -> Real Virtual [F] Chat (Front + Left 45° + Right 45°).
             yield return LoadFreshMainIslandAsync("m310c_claude_day", startTide: false);
             SetHudEnabled(false);
             if (_switcher != null) _switcher.SwitchToIndex(0);
@@ -745,14 +807,12 @@ namespace ContextIsles.Runtime.Diagnostics
 
             if (campNpc != null)
             {
-                // Still 1: Claude Reading beside observation desk (focused face + open handheld book).
-                FrameCharacterPortrait(campNpc.transform, dist: 1.66f, rightOffset: 0.34f, camHeightOffset: -0.14f, lookHeightOffset: -0.18f);
+                _cameraHelper.FrameCharacterPortrait(campNpc.transform, dist: 1.66f, rightOffset: 0.34f, camHeightOffset: -0.14f, lookHeightOffset: -0.18f);
                 yield return WaitReal(0.25f);
                 yield return SaveStill("portrait_claude_day_reading.png");
                 Debug.Log($"[ContextIsles M310Capture] portrait_claude_day_reading: state={director?.CurrentState} hasBook={director?.HasBookProp} lookUp={director?.LookUpProgress:F2} bookLower={director?.BookLowerProgress:F2}");
 
-                // Still 2: Player approaches to 3.0m (<= 3.6m interact radius, safely behind 1.38m portrait cameras) -> Beat 1 head lifted before 0.45s book lower!
-                Vector3 approachPos = ComputeCampApproachPoint(campNpc.transform.position, 3.0f);
+                Vector3 approachPos = M310CaptureCameraHelper.ComputeCampApproachPoint(campNpc.transform.position, 3.0f);
                 _mover.TeleportTo(approachPos, (campNpc.transform.position - approachPos).normalized);
                 float approachStart = Time.realtimeSinceStartup;
                 while (director != null && Time.realtimeSinceStartup - approachStart < 1.0f)
@@ -760,14 +820,13 @@ namespace ContextIsles.Runtime.Diagnostics
                     if (director.LookUpProgress >= 0.88f) break;
                     yield return null;
                 }
-                FrameCharacterPortrait(campNpc.transform, dist: 1.60f, rightOffset: 0.32f, camHeightOffset: -0.10f, lookHeightOffset: -0.14f);
+                _cameraHelper.FrameCharacterPortrait(campNpc.transform, dist: 1.60f, rightOffset: 0.32f, camHeightOffset: -0.10f, lookHeightOffset: -0.14f);
                 yield return WaitReal(0.05f);
                 yield return SaveStill("portrait_claude_day_lookup.png");
                 Debug.Log($"[ContextIsles M310Capture] portrait_claude_day_lookup: state={director?.CurrentState} lookUp={director?.LookUpProgress:F2} bookLower={director?.BookLowerProgress:F2}");
 
-                // Wait for Beat 2 book-lower to settle, then trigger Camp chat strictly via real virtual Key.F!
                 yield return WaitReal(0.85f);
-                yield return TriggerCampChatViaVirtualF("m310c_stills_chat", campNpc, director, recordAudioCue: false);
+                yield return TriggerCampChatViaVirtualF("m310c_stills_chat", campNpc, director);
                 yield return WaitReal(0.24f);
                 if (npcExpr != null && npcExpr.HasExpressionRig)
                 {
@@ -775,33 +834,29 @@ namespace ContextIsles.Runtime.Diagnostics
                     while (npcExpr.CurrentMouthWeight < 0.14f && Time.realtimeSinceStartup - speechWait < 0.65f) yield return null;
                 }
 
-                // Still 3: Front warm smile-talk chat portrait.
-                FrameCharacterPortrait(campNpc.transform, dist: 1.38f, rightOffset: 0.22f, camHeightOffset: -0.04f, lookHeightOffset: -0.07f);
+                _cameraHelper.FrameCharacterPortrait(campNpc.transform, dist: 1.38f, rightOffset: 0.22f, camHeightOffset: -0.04f, lookHeightOffset: -0.07f);
                 yield return WaitReal(0.08f);
                 yield return SaveStill("portrait_claude_day_chat.png");
                 Debug.Log($"[ContextIsles M310Capture] portrait_claude_day_chat: state={director?.CurrentState} smile={npcExpr?.CurrentSmileWeight:F2} mouth={npcExpr?.CurrentMouthWeight:F2}");
 
-                // Stills 3b & 3c: Left 45° and Right 45° waist-up verification of Claude's wrist support & white cuffs around the open book.
-                FrameCharacterPortraitAngle(campNpc.transform, dist: 1.38f, angleDeg: -45f, camHeightOffset: -0.22f, lookHeightOffset: -0.28f);
+                _cameraHelper.FrameCharacterPortraitAngle(campNpc.transform, dist: 1.38f, angleDeg: -45f, camHeightOffset: -0.22f, lookHeightOffset: -0.28f);
                 yield return WaitReal(0.10f);
                 yield return SaveStill("portrait_claude_book_left45.png");
 
-                FrameCharacterPortraitAngle(campNpc.transform, dist: 1.38f, angleDeg: 45f, camHeightOffset: -0.22f, lookHeightOffset: -0.28f);
+                _cameraHelper.FrameCharacterPortraitAngle(campNpc.transform, dist: 1.38f, angleDeg: 45f, camHeightOffset: -0.22f, lookHeightOffset: -0.28f);
                 yield return WaitReal(0.10f);
                 yield return SaveStill("portrait_claude_book_right45.png");
             }
 
-            // Still 4: Claude under Compute Tide dusk/night lighting (turned SW-W so open teal aurora & Porch eaves frame her head, NO cherry tree behind crown, bust framing above drawn rapier).
             yield return LoadFreshMainIslandAsync("m310c_claude_night", startTide: true);
             SetHudEnabled(false);
             if (_switcher != null) _switcher.SwitchToIndex(1);
             _mover.TeleportTo(new Vector3(2.4f, 8.08f, -29.2f), new Vector3(-0.72f, 0f, -0.69f).normalized);
             yield return WaitReal(0.55f);
-            FrameCharacterPortrait(_mover.transform, dist: 1.14f, rightOffset: 0.18f, camHeightOffset: 0.08f, lookHeightOffset: 0.00f);
+            _cameraHelper.FrameCharacterPortrait(_mover.transform, dist: 1.14f, rightOffset: 0.18f, camHeightOffset: 0.08f, lookHeightOffset: 0.00f);
             yield return WaitReal(0.20f);
             yield return SaveStill("portrait_claude_tide_night.png");
 
-            // Stills 5 & 6: DeepSeek daytime Camp Greeting (100% preserved approved framing) & tight face close-up.
             yield return LoadFreshMainIslandAsync("m310c_deepseek_day", startTide: false);
             SetHudEnabled(false);
             if (_switcher != null) _switcher.SwitchToIndex(1);
@@ -812,21 +867,21 @@ namespace ContextIsles.Runtime.Diagnostics
 
             if (campNpc != null)
             {
-                Vector3 approachPos = ComputeCampApproachPoint(campNpc.transform.position, 3.3f);
+                Vector3 approachPos = M310CaptureCameraHelper.ComputeCampApproachPoint(campNpc.transform.position, 3.3f);
                 _mover.TeleportTo(approachPos, (campNpc.transform.position - approachPos).normalized);
                 yield return WaitReal(0.65f);
 
-                FrameCharacterPortrait(campNpc.transform, dist: 2.18f, rightOffset: -0.78f, camHeightOffset: -0.30f, lookHeightOffset: -0.42f);
+                _cameraHelper.FrameCharacterPortrait(campNpc.transform, dist: 2.18f, rightOffset: -0.78f, camHeightOffset: -0.30f, lookHeightOffset: -0.42f);
                 yield return WaitReal(0.15f);
                 yield return SaveStill("portrait_deepseek_day_greeting.png");
                 Debug.Log($"[ContextIsles M310Capture] portrait_deepseek_day_greeting: state={director?.CurrentState} wave={director?.IsWaveActive} tailFlared={npcExpr?.IsWhaleTailFlared}");
 
-                FrameCharacterPortrait(campNpc.transform, dist: 1.05f, rightOffset: 0.12f, camHeightOffset: -0.02f, lookHeightOffset: -0.03f);
+                _cameraHelper.FrameCharacterPortrait(campNpc.transform, dist: 1.05f, rightOffset: 0.12f, camHeightOffset: -0.02f, lookHeightOffset: -0.03f);
                 yield return WaitReal(0.15f);
                 yield return SaveStill("portrait_deepseek_day_closeup.png");
             }
 
-            // Still 7 & 8: Clean 3rd-person approach (>5.5m, Claude Reading, east of CampfireTerminal) + Offset Camp Duo Showcase at (2.64, 8.08, -28.52).
+            // Spawn-to-desk free-camera approach + unified offset Camp duo vantage (2.64, 8.08, -28.52).
             yield return LoadFreshMainIslandAsync("m310c_normal_cam", startTide: false);
             SetHudEnabled(false);
             if (_switcher != null) _switcher.SwitchToIndex(0);
@@ -842,7 +897,7 @@ namespace ContextIsles.Runtime.Diagnostics
             duoLook.y = 0f;
             yield return MoveAndCapture("camp_duo_showcase.png", duoSpot, duoLook.normalized, 18f, 7.5f, 2.75f, 0.85f);
 
-            // ---- Part 2: Dual Continuous Vertical Slice Videos (HUD-on + Clean HUD-off, 100% Real Virtual Key.F / Digit1) ----
+            // ---- Part 2: Dual Continuous Vertical Slice Videos (HUD-on + Clean HUD-off, 100% Real Input + Zero Camera Jumps) ----
             yield return LoadFreshMainIslandAsync("m310c_slice_hud", startTide: false);
             yield return PrepareM310cVerticalSliceStart(hudOn: true);
             yield return RecordRealtimeClip("m310c_30s_vertical_slice_realtime", RunM310cVerticalSliceBody(hudOn: true), hudOn: true);
@@ -865,9 +920,9 @@ namespace ContextIsles.Runtime.Diagnostics
             float startYaw = Mathf.Atan2(toNpc.x, toNpc.z) * Mathf.Rad2Deg;
 
             _mover.TeleportTo(startPos, toNpc.normalized);
-            _cameraRig.enabled = true;
-            _cameraRig.SetExternalOrbit(true, startYaw, 11f, 4.9f);
+            _cameraHelper.SnapOrbit(startYaw, 11f, 4.9f);
             yield return WaitReal(0.45f);
+            _cameraHelper.ResetMotionMetrics();
         }
 
         private IEnumerator RunM310cVerticalSliceBody(bool hudOn)
@@ -875,27 +930,24 @@ namespace ContextIsles.Runtime.Diagnostics
             SetHudEnabled(hudOn);
             CampPartnerNpc campNpc = FindAnyObjectByType<CampPartnerNpc>();
             CampPartnerPerformanceDirector director = campNpc != null ? campNpc.GetComponentInChildren<CampPartnerPerformanceDirector>(true) : null;
-            Vector3 npcPos = campNpc != null ? campNpc.transform.position : new Vector3(3.55f, 8.05f, -27.25f);
-            Vector3 toNpc = npcPos - _mover.transform.position;
-            toNpc.y = 0f;
-            float startYaw = Mathf.Atan2(toNpc.x, toNpc.z) * Mathf.Rad2Deg;
 
-            // 0.0-6.5s: Sunlit Camp -> step smoothly east around CampfireTerminal to offset duo vantage (2.64, 8.08, -28.52)
-            // with smooth player-orbit/zoom -> savor 0.45s look-up/book-lower -> real virtual Key.F greeting!
+            // 0.0-6.5s: Sunlit Camp -> smooth east approach around CampfireTerminal to unified duo vantage (2.64, 8.08, -28.52).
             yield return WaitReal(0.65f);
-            yield return WalkTowardWithOrbit(new Vector3(2.75f, 8.08f, -32.8f), 1.4f, 0.65f, startYaw, 14f, 11f, 9.5f, 4.9f, 3.8f);
-            Vector3 duoVantage = new Vector3(2.64f, 8.08f, -28.52f);
-            yield return WalkTowardWithOrbit(duoVantage, 1.8f, 0.35f, 14f, 18f, 9.5f, 7.5f, 3.8f, 2.75f);
+            yield return _cameraHelper.WalkTowardSmoothOrbit(new Vector3(2.75f, 8.08f, -32.8f), 1.4f, 0.65f, 14f, 9.5f, 3.8f, 1.15f);
+            yield return _cameraHelper.WalkTowardSmoothOrbit(new Vector3(2.64f, 8.08f, -28.52f), 1.8f, 0.35f, 18f, 7.5f, 2.75f, 1.25f);
             _mover.SetExternalInputOverride(false);
-            yield return WaitReal(1.20f); // Savor Beat 1 look-up (0-0.35s) followed by Beat 2 book-lower (0.45-1.0s).
+            yield return WaitReal(1.20f);
 
-            yield return TriggerCampChatViaVirtualF(hudOn ? "slice_hud_chat" : "slice_clean_chat", campNpc, director, recordAudioCue: true);
+            int audioBeforeChat = CurrentClipAudioEventCount;
+            yield return TriggerCampChatViaVirtualF(hudOn ? "slice_hud_chat" : "slice_clean_chat", campNpc, director);
+            _clipLiveCampChatAudioHeard = CurrentClipAudioEventCount > audioBeforeChat;
             yield return WaitReal(2.05f);
 
-            // 6.5-14.5s: Walk to blue TideAnchor -> real virtual Key.F launch -> pass desk/telescope & Observatory Porch -> mid-ramp downhill jump -> Meadow!
+            // 6.5-14.5s: Smooth curved path around TideAnchor obelisk (zero hard pivot/camera jump!) -> real virtual Key.F launch -> Porch -> mid-ramp jump -> Meadow.
             IslandWorldInteractable tideAnchor = FindInteractableByKind(WorldInteractableKind.TideAnchor);
             Vector3 anchorPos = tideAnchor != null ? tideAnchor.transform.position : new Vector3(-4.5f, 8.0f, -30.0f);
-            yield return WalkTowardWithOrbit(anchorPos, 2.8f, 1.9f, 18f, -48f, 7.5f, 14f, 2.75f, 4.9f);
+            yield return _cameraHelper.WalkTowardSmoothOrbit(new Vector3(-1.3f, 8.08f, -29.2f), 1.6f, 0.85f, -22f, 12f, 4.1f, 1.35f);
+            yield return _cameraHelper.WalkTowardSmoothOrbit(anchorPos + new Vector3(1.5f, 0f, -0.9f), 1.8f, 0.65f, -44f, 14f, 4.9f, 1.25f);
             _mover.SetExternalInputOverride(false);
             yield return WaitReal(0.25f);
 
@@ -903,20 +955,22 @@ namespace ContextIsles.Runtime.Diagnostics
             _encounter.SetAutoReviveOnZeroHp(true);
             yield return WaitReal(0.40f);
 
-            yield return WalkTowardWithOrbit(new Vector3(2.8f, 8.08f, -28.0f), 2.2f, 0.95f, -48f, 74f, 14f, 13f, 4.9f, 4.8f);
-            yield return WalkTowardWithOrbit(new Vector3(9.0f, 8.08f, -24.5f), 2.2f, 0.85f, 74f, -8f, 13f, 13f, 4.8f, 4.8f);
+            // Smooth curved departure east around pillar -> Desk/Telescope -> Observatory Porch -> downhill ramp jump.
+            yield return _cameraHelper.WalkTowardSmoothOrbit(new Vector3(-1.0f, 8.08f, -28.6f), 1.6f, 0.85f, 34f, 13.5f, 4.85f, 1.35f);
+            yield return _cameraHelper.WalkTowardSmoothOrbit(new Vector3(3.2f, 8.08f, -28.0f), 1.6f, 0.90f, 68f, 13f, 4.8f, 1.25f);
+            yield return _cameraHelper.WalkTowardSmoothOrbit(new Vector3(9.0f, 8.08f, -24.5f), 2.2f, 0.85f, -8f, 13f, 4.8f, 1.65f);
 
-            yield return WalkDownRampWithMidJump(
+            yield return _cameraHelper.WalkDownRampWithMidJump(
                 destination: new Vector3(9.0f, 0.08f, -6.8f),
                 maxSeconds: 4.5f,
                 arriveRadius: 0.95f,
                 jumpTriggerZ: -18.5f,
-                yaw0: -8f, yaw1: -18f, pitch0: 13f, pitch1: 14f, dist0: 4.8f, dist1: 5.0f);
+                targetYaw: -18f, targetPitch: 14f, targetDist: 5.0f);
 
-            yield return WalkTowardWithOrbit(new Vector3(6.4f, 0.08f, -5.2f), 1.4f, 0.8f, -18f, -56f, 14f, 16f, 5.0f, 5.3f);
+            yield return _cameraHelper.WalkTowardSmoothOrbit(new Vector3(6.4f, 0.08f, -5.2f), 1.4f, 0.8f, -56f, 16f, 5.3f, 1.15f);
             _mover.SetExternalInputOverride(false);
 
-            // 14.5-23.5s: Full Meadow 4-Slime wave clear (DeepSeek hydro -> ChargeOrb [E] -> Golden Handoff [R] -> Claude rapier finisher!).
+            // 14.5-23.5s: Full Meadow 4-Slime wave clear (DeepSeek hydro -> Low ChargeOrb [E] -> Golden Handoff [R] -> Claude rapier finisher).
             yield return WaitReal(0.18f);
             if (!_expedition.IsModDraftOpen && CountAliveMeadowSlimes() > 0) { _encounter.TriggerNormalAttack(); yield return WaitReal(0.44f); }
             if (!_expedition.IsModDraftOpen && CountAliveMeadowSlimes() > 0) { _encounter.TriggerNormalAttack(); yield return WaitReal(0.44f); }
@@ -929,23 +983,19 @@ namespace ContextIsles.Runtime.Diagnostics
                 yield return WaitReal(0.46f);
             }
 
-            // Finish all remaining Meadow Slimes cleanly with Claude rapier strikes until wave clears and Mod Draft opens.
             float combatDeadline = Time.realtimeSinceStartup + 14.0f;
-            float currentYaw = -56f;
             while (CountAliveMeadowSlimes() > 0 && !_expedition.IsModDraftOpen && Time.realtimeSinceStartup < combatDeadline)
             {
                 IslandEnemyAgent nearest = FindNearestAliveSlime();
                 if (nearest == null) break;
                 Vector3 toTarget = nearest.Position - _mover.transform.position;
                 toTarget.y = 0f;
-                float dist = toTarget.magnitude;
-                if (dist > 4.4f)
+                if (toTarget.magnitude > 4.4f)
                 {
                     float nextYaw = Mathf.Atan2(toTarget.x, toTarget.z) * Mathf.Rad2Deg;
                     Vector3 standPos = nearest.Position - toTarget.normalized * 2.6f;
                     standPos.y = 0.08f;
-                    yield return WalkTowardWithOrbit(standPos, 0.85f, 0.8f, currentYaw, nextYaw, 16f, 15f, 5.3f, 5.3f);
-                    currentYaw = nextYaw;
+                    yield return _cameraHelper.WalkTowardSmoothOrbit(standPos, 0.85f, 0.8f, nextYaw, 15f, 5.3f, 0.75f);
                     _mover.SetExternalInputOverride(false);
                 }
                 else
@@ -955,64 +1005,44 @@ namespace ContextIsles.Runtime.Diagnostics
                 }
             }
 
-            // Wait up to 0.6s for any final pending swing to register death & open Mod Draft.
             float settleDeadline = Time.realtimeSinceStartup + 0.6f;
             while (!_expedition.IsModDraftOpen && Time.realtimeSinceStartup < settleDeadline) yield return null;
 
             _clipMeadowWaveCleared = CountAliveMeadowSlimes() == 0;
-            if (!_clipMeadowWaveCleared)
-            {
-                _anyM310cAssertionFailed = true;
-                Debug.LogError($"[ContextIsles M310Capture] Meadow wave failed to clear cleanly! remainingSlimes={CountAliveMeadowSlimes()}");
-            }
+            if (_clipMeadowWaveCleared != true) FlagAssertionFailure($"Meadow wave failed to clear cleanly! remainingSlimes={CountAliveMeadowSlimes()}");
 
-            // 23.5-29.5s: Resolve Mod Draft via real virtual Key.Digit1 (visible 1.05s in HUD-on; instant & invisible in HUD-off) -> quiet enemy-free 180° Observatory lookback!
+            // 23.5-29.5s: Resolve Mod Draft via real virtual Key.Digit1 (live audio passively captured!) -> quiet enemy-free 180° Observatory lookback.
             if (_expedition.IsModDraftOpen)
             {
                 if (hudOn) yield return WaitReal(1.05f);
                 yield return PressVirtualKey(Key.Digit1);
-                RecordHarnessAudioCue("Cue_GoldenWindow", 0.30f);
                 yield return null;
                 _clipModDraftSelected = !_expedition.IsModDraftOpen && _expedition.RunState.Mods.ActiveMods.Count > 0;
-                if (!_clipModDraftSelected)
-                {
-                    _anyM310cAssertionFailed = true;
-                    Debug.LogError($"[ContextIsles M310Capture] Virtual Key.Digit1 failed to select Prompt Mod! isOpen={_expedition.IsModDraftOpen}, mods={_expedition.RunState.Mods.ActiveMods.Count}");
-                }
+                if (_clipModDraftSelected != true) FlagAssertionFailure($"Virtual Key.Digit1 failed to select Prompt Mod! isOpen={_expedition.IsModDraftOpen}");
             }
-            else
-            {
-                _anyM310cAssertionFailed = true;
-                Debug.LogError("[ContextIsles M310Capture] Expected real Mod Draft modal after clearing all 4 Meadow Slimes, but IsModDraftOpen was false!");
-            }
+            else FlagAssertionFailure("Expected real Mod Draft modal after clearing all 4 Meadow Slimes, but IsModDraftOpen was false!");
 
-            // Wait for floating damage numbers to vanish completely before peaceful lookback.
             yield return WaitReal(hudOn ? 1.05f : 0.35f);
 
             int hpAtLookbackStart = _encounter.PlayerHp;
             _clipEverHitDuringLookback = false;
-            yield return WalkTowardWithOrbit(new Vector3(1.8f, 0.08f, 0.5f), 1.6f, 0.85f, currentYaw, 20f, 15f, 10f, 5.3f, 5.8f);
+            yield return _cameraHelper.WalkTowardSmoothOrbit(new Vector3(1.8f, 0.08f, 0.5f), 1.6f, 0.85f, 20f, 10f, 5.8f, 1.45f);
             _mover.SetExternalInputOverride(false);
             if (_encounter.PlayerHp < hpAtLookbackStart) _clipEverHitDuringLookback = true;
             yield return WaitReal(0.55f);
             if (_encounter.PlayerHp < hpAtLookbackStart) _clipEverHitDuringLookback = true;
-            yield return PanOrbitSmooth(2.3f, 20f, 162f, 10f, -2.5f, 5.8f, 6.0f);
+            yield return _cameraHelper.PanOrbitFromCurrent(2.3f, 162f, -2.5f, 6.0f);
             if (_encounter.PlayerHp < hpAtLookbackStart) _clipEverHitDuringLookback = true;
             yield return WaitReal(1.85f);
             if (_encounter.PlayerHp < hpAtLookbackStart) _clipEverHitDuringLookback = true;
 
-            if (_clipEverHitDuringLookback)
-            {
-                _anyM310cAssertionFailed = true;
-                Debug.LogError($"[ContextIsles M310Capture] Player took unexpected damage during peaceful Observatory lookback! startHp={hpAtLookbackStart}, endHp={_encounter.PlayerHp}");
-            }
+            if (_clipEverHitDuringLookback == true) FlagAssertionFailure($"Player took unexpected damage during peaceful Observatory lookback! startHp={hpAtLookbackStart}, endHp={_encounter.PlayerHp}");
         }
 
-        private IEnumerator TriggerCampChatViaVirtualF(
+        internal IEnumerator TriggerCampChatViaVirtualF(
             string label,
             CampPartnerNpc campNpc,
-            CampPartnerPerformanceDirector director,
-            bool recordAudioCue)
+            CampPartnerPerformanceDirector director)
         {
             for (int i = 0; i < 4; i++)
             {
@@ -1024,8 +1054,7 @@ namespace ContextIsles.Runtime.Diagnostics
             _clipCampNpcInteractActive = active;
             if (!active)
             {
-                _anyM310cAssertionFailed = true;
-                Debug.LogError($"[ContextIsles M310Capture] [{label}] CampPartnerNpc interactable NOT active before virtual Key.F! nearby={_expedition.NearbyInteractable?.Kind}");
+                FlagAssertionFailure($"[{label}] CampPartnerNpc interactable NOT active before virtual Key.F! nearby={_expedition.NearbyInteractable?.Kind}");
                 yield break;
             }
 
@@ -1041,12 +1070,10 @@ namespace ContextIsles.Runtime.Diagnostics
 
             if (!firedClaude || (director != null && director.CurrentState != CampPerformanceState.Chatting))
             {
-                _anyM310cAssertionFailed = true;
-                Debug.LogError($"[ContextIsles M310Capture] [{label}] Virtual Key.F failed to trigger real Claude Camp dialogue! fired={firedClaude}, speaker='{_clipCampChatSpeakerId}', text='{_clipCampChatText}', state={director?.CurrentState}");
+                FlagAssertionFailure($"[{label}] Virtual Key.F failed to trigger real Claude Camp dialogue! fired={firedClaude}, speaker='{_clipCampChatSpeakerId}', text='{_clipCampChatText}', state={director?.CurrentState}");
                 yield break;
             }
 
-            if (recordAudioCue) RecordHarnessAudioCue("Cue_WaterCastWhoosh", 0.22f);
             Debug.Log($"[ContextIsles M310Capture] [{label}] Real virtual Key.F Camp chat verified: speaker='{_clipCampChatSpeakerId}', text='{_clipCampChatText}', state={director?.CurrentState}");
         }
 
@@ -1062,8 +1089,7 @@ namespace ContextIsles.Runtime.Diagnostics
             _clipTideAnchorInteractActive = active;
             if (!active)
             {
-                _anyM310cAssertionFailed = true;
-                Debug.LogError($"[ContextIsles M310Capture] [{label}] TideAnchor interactable NOT active before virtual Key.F! nearby={_expedition.NearbyInteractable?.Kind}");
+                FlagAssertionFailure($"[{label}] TideAnchor interactable NOT active before virtual Key.F! nearby={_expedition.NearbyInteractable?.Kind}");
                 yield break;
             }
 
@@ -1071,14 +1097,12 @@ namespace ContextIsles.Runtime.Diagnostics
             for (int i = 0; i < 4 && _expedition.RunState.Phase != ExpeditionPhase.TideActive; i++) yield return null;
 
             _clipTideLaunchedViaVirtualF = _expedition.RunState.Phase == ExpeditionPhase.TideActive;
-            if (!_clipTideLaunchedViaVirtualF)
+            if (_clipTideLaunchedViaVirtualF != true)
             {
-                _anyM310cAssertionFailed = true;
-                Debug.LogError($"[ContextIsles M310Capture] [{label}] Virtual Key.F failed to transition DailyCamp -> TideActive! phase={_expedition.RunState.Phase}");
+                FlagAssertionFailure($"[{label}] Virtual Key.F failed to transition DailyCamp -> TideActive! phase={_expedition.RunState.Phase}");
                 yield break;
             }
 
-            RecordHarnessAudioCue("Cue_OrbCast", 0.34f);
             Debug.Log($"[ContextIsles M310Capture] [{label}] Real virtual Key.F TideAnchor launch verified: phase={_expedition.RunState.Phase}");
         }
 
@@ -1090,92 +1114,22 @@ namespace ContextIsles.Runtime.Diagnostics
             }
         }
 
-        private IEnumerator PressVirtualKey(Key key)
+        internal void SetVirtualKeys(params Key[] keys)
         {
             EnsureVirtualKeyboard();
             _virtualKeyboard.MakeCurrent();
-            InputSystem.QueueStateEvent(_virtualKeyboard, new KeyboardState(key));
+            InputSystem.QueueStateEvent(_virtualKeyboard, new KeyboardState(keys));
+        }
+
+        internal IEnumerator PressVirtualKey(Key key)
+        {
+            SetVirtualKeys(key);
             yield return null;
-            InputSystem.QueueStateEvent(_virtualKeyboard, new KeyboardState());
+            SetVirtualKeys();
             yield return null;
         }
 
-        private void RecordHarnessAudioCue(string clipName, float volume)
-        {
-            if (string.IsNullOrEmpty(clipName)) return;
-            if (_captureAudioForRecorder && _activeRecorder != null && _activeRecorder.IsRecording)
-            {
-                _activeRecorder.RecordAudioEvent(clipName, volume);
-            }
-        }
-
-        private void FrameCharacterPortraitAngle(
-            Transform charRoot,
-            float dist,
-            float angleDeg,
-            float camHeightOffset,
-            float lookHeightOffset)
-        {
-            Vector3 headPos = GetAvatarHeadPosition(charRoot);
-            Vector3 fwd = charRoot.forward;
-            fwd.y = 0f;
-            if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.forward;
-            fwd.Normalize();
-            Vector3 dir = Quaternion.AngleAxis(angleDeg, Vector3.up) * fwd;
-
-            Vector3 camPos = headPos + dir * dist + Vector3.up * camHeightOffset;
-            Vector3 lookAt = headPos + Vector3.up * lookHeightOffset;
-            SetFixedCamera(camPos, lookAt);
-        }
-
-        private void FrameCharacterPortrait(
-            Transform charRoot,
-            float dist,
-            float rightOffset,
-            float camHeightOffset,
-            float lookHeightOffset)
-        {
-            Vector3 headPos = GetAvatarHeadPosition(charRoot);
-            Vector3 fwd = charRoot.forward;
-            fwd.y = 0f;
-            if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.forward;
-            fwd.Normalize();
-            Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
-
-            Vector3 camPos = headPos + fwd * dist + right * rightOffset + Vector3.up * camHeightOffset;
-            Vector3 lookAt = headPos + Vector3.up * lookHeightOffset;
-            SetFixedCamera(camPos, lookAt);
-        }
-
-        private static Vector3 GetAvatarHeadPosition(Transform charRoot)
-        {
-            if (charRoot != null)
-            {
-                Animator[] animators = charRoot.GetComponentsInChildren<Animator>(false);
-                for (int i = 0; i < animators.Length; i++)
-                {
-                    if (animators[i] != null && animators[i].isHuman)
-                    {
-                        Transform head = animators[i].GetBoneTransform(HumanBodyBones.Head);
-                        if (head != null) return head.position + Vector3.up * 0.06f;
-                    }
-                }
-
-                return charRoot.position + Vector3.up * 1.38f;
-            }
-
-            return Vector3.up * 1.38f;
-        }
-
-        private static Vector3 ComputeCampApproachPoint(Vector3 npcPos, float distanceMeters)
-        {
-            Vector3 towardSpawn = new Vector3(0f, 8.08f, -37.0f) - npcPos;
-            towardSpawn.y = 0f;
-            Vector3 dir = towardSpawn.sqrMagnitude > 1e-4f ? towardSpawn.normalized : Vector3.back;
-            Vector3 point = npcPos + dir * distanceMeters;
-            point.y = 8.08f;
-            return point;
-        }
+        internal IslandWorldInteractable FindInteractable(WorldInteractableKind kind) => FindInteractableByKind(kind);
 
         private int CountAliveMeadowSlimes()
         {
@@ -1210,41 +1164,30 @@ namespace ContextIsles.Runtime.Diagnostics
 
         private IEnumerator RunM310bGenuineExpedition()
         {
-            // Segment 1 (~2.2s): Walk from default Camp spawn to blue TideAnchor (-4.5, 8, -30) and trigger genuine [F].
             IslandWorldInteractable tideAnchor = FindInteractableByKind(WorldInteractableKind.TideAnchor);
             Vector3 anchorTarget = tideAnchor != null ? tideAnchor.transform.position : new Vector3(-4.5f, 8.0f, -30.0f);
-            yield return WalkTowardWithOrbit(anchorTarget, 3.0f, 2.2f, -28f, -36f, 14f, 14f, 5.0f, 4.9f);
+            yield return _cameraHelper.WalkTowardSmoothOrbit(anchorTarget, 3.0f, 2.2f, -36f, 14f, 4.9f, 2.2f);
             _mover.SetExternalInputOverride(false);
             yield return WaitReal(0.30f);
 
-            if (tideAnchor != null)
-            {
-                _expedition.TriggerInteractable(tideAnchor);
-            }
-            else
-            {
-                _expedition.StartComputeTide("exp_m310b_expedition");
-            }
+            if (tideAnchor != null) _expedition.TriggerInteractable(tideAnchor);
+            else _expedition.StartComputeTide("exp_m310b_expedition");
             _encounter.SetAutoReviveOnZeroHp(true);
             yield return WaitReal(0.35f);
 
-            // Segment 2 (~3.4s): Walk east past Observation Desk & Telescope through Observatory Porch onto ramp top.
-            yield return WalkTowardWithOrbit(new Vector3(2.2f, 8.08f, -28.0f), 2.2f, 0.9f, -36f, 74f, 14f, 13f, 4.9f, 4.8f);
-            yield return WalkTowardWithOrbit(new Vector3(9.0f, 8.08f, -24.5f), 2.4f, 0.85f, 74f, -8f, 13f, 13f, 4.8f, 4.8f);
+            yield return _cameraHelper.WalkTowardSmoothOrbit(new Vector3(2.2f, 8.08f, -28.0f), 2.2f, 0.9f, 74f, 13f, 4.8f, 1.8f);
+            yield return _cameraHelper.WalkTowardSmoothOrbit(new Vector3(9.0f, 8.08f, -24.5f), 2.4f, 0.85f, -8f, 13f, 4.8f, 1.8f);
 
-            // Segment 3 (~3.6s): Run downhill down Ramp_CampToMeadow with a genuine mid-ramp jump at z ≈ -18.5!
-            yield return WalkDownRampWithMidJump(
+            yield return _cameraHelper.WalkDownRampWithMidJump(
                 destination: new Vector3(9.0f, 0.08f, -6.8f),
                 maxSeconds: 4.5f,
                 arriveRadius: 0.95f,
                 jumpTriggerZ: -18.5f,
-                yaw0: -8f, yaw1: -18f, pitch0: 13f, pitch1: 14f, dist0: 4.8f, dist1: 5.0f);
+                targetYaw: -18f, targetPitch: 14f, targetDist: 5.0f);
 
-            // Step cleanly onto ramp-foot earth trail toward Meadow clearing.
-            yield return WalkTowardWithOrbit(new Vector3(6.8f, 0.08f, -5.0f), 1.4f, 0.8f, -18f, -46f, 14f, 16f, 5.0f, 5.2f);
+            yield return _cameraHelper.WalkTowardSmoothOrbit(new Vector3(6.8f, 0.08f, -5.0f), 1.4f, 0.8f, -46f, 16f, 5.2f, 1.2f);
             _mover.SetExternalInputOverride(false);
 
-            // Segment 4 (~5.5s): Engage live Meadow Slime404s spawned from Camp: first strike -> Low E orb -> R Handoff -> Claude follow-up.
             yield return WaitReal(0.20f);
             _encounter.TriggerNormalAttack();
             yield return WaitReal(0.45f);
@@ -1253,82 +1196,11 @@ namespace ContextIsles.Runtime.Diagnostics
             yield return null;
             _encounter.ExecuteHandoffR();
             yield return WaitReal(0.42f);
-            if (!_expedition.IsModDraftOpen)
-            {
-                _encounter.TriggerNormalAttack();
-                yield return WaitReal(0.40f);
-            }
-            if (!_expedition.IsModDraftOpen)
-            {
-                _encounter.TriggerNormalAttack();
-                yield return WaitReal(0.50f);
-            }
+            if (!_expedition.IsModDraftOpen) { _encounter.TriggerNormalAttack(); yield return WaitReal(0.40f); }
+            if (!_expedition.IsModDraftOpen) { _encounter.TriggerNormalAttack(); yield return WaitReal(0.50f); }
 
-            // Segment 5 (~2.5s): Smoothly pan camera back toward ramp foot & Observatory Porch to confirm way home.
-            yield return PanOrbitSmooth(1.1f, -46f, 155f, 16f, 10f, 5.2f, 5.2f);
+            yield return _cameraHelper.PanOrbitFromCurrent(1.1f, 155f, 10f, 5.2f);
             yield return WaitReal(1.4f);
-        }
-
-        private IEnumerator WalkDownRampWithMidJump(
-            Vector3 destination,
-            float maxSeconds,
-            float arriveRadius,
-            float jumpTriggerZ,
-            float yaw0, float yaw1, float pitch0, float pitch1, float dist0, float dist1)
-        {
-            float elapsed = 0f;
-            float safeDur = Mathf.Max(0.1f, maxSeconds);
-            bool jumpQueued = false;
-            int jumpCount = 0;
-            bool jumpedFrameGliding = false;
-            float startJumpY = 0f;
-            float maxJumpHeight = 0f;
-
-            Action onJumped = () => jumpCount++;
-            _mover.Jumped += onJumped;
-            try
-            {
-                while (elapsed < maxSeconds)
-                {
-                    float u = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / safeDur));
-                    _cameraRig.SetExternalOrbit(true, Mathf.LerpAngle(yaw0, yaw1, u), Mathf.Lerp(pitch0, pitch1, u), Mathf.Lerp(dist0, dist1, u));
-
-                    Vector3 to = destination - _mover.transform.position;
-                    to.y = 0f;
-                    if (to.magnitude <= arriveRadius && _mover.IsGrounded) break;
-
-                    Vector3 dir = to.sqrMagnitude > 0.0001f ? to.normalized : Vector3.forward;
-                    Transform camTr = _mainCam != null ? _mainCam.transform : _cameraRig.transform;
-                    Vector3 f = camTr.forward; f.y = 0f; f = f.sqrMagnitude > 1e-4f ? f.normalized : Vector3.forward;
-                    Vector3 r = camTr.right; r.y = 0f; r = r.sqrMagnitude > 1e-4f ? r.normalized : Vector3.right;
-                    Vector2 moveVec = new Vector2(Vector3.Dot(dir, r), Vector3.Dot(dir, f));
-
-                    bool triggerJumpNow = !jumpQueued && _mover.transform.position.z >= jumpTriggerZ;
-                    if (triggerJumpNow)
-                    {
-                        jumpQueued = true;
-                        startJumpY = _mover.transform.position.y;
-                    }
-
-                    _mover.SetExternalInputOverride(true, moveVec, queueJump: triggerJumpNow, queueDodge: false);
-                    yield return null;
-
-                    if (triggerJumpNow) jumpedFrameGliding = _mover.IsGliding;
-                    if (jumpQueued)
-                    {
-                        maxJumpHeight = Mathf.Max(maxJumpHeight, _mover.transform.position.y - startJumpY);
-                    }
-
-                    elapsed += Time.unscaledDeltaTime;
-                }
-            }
-            finally
-            {
-                _mover.Jumped -= onJumped;
-                _mover.SetExternalInputOverride(false);
-            }
-
-            Debug.Log($"[ContextIsles M310Capture] Mid-ramp downhill jump: triggered={jumpQueued}, jumpCount={jumpCount}, firstFrameGliding={jumpedFrameGliding}, apexAboveStart={maxJumpHeight:F3}m");
         }
 
         private static IslandWorldInteractable FindInteractableByKind(WorldInteractableKind kind)
@@ -1342,46 +1214,7 @@ namespace ContextIsles.Runtime.Diagnostics
             return null;
         }
 
-        private IEnumerator PanOrbitSmooth(float duration, float yaw0, float yaw1, float pitch0, float pitch1, float dist0, float dist1)
-        {
-            float t = 0f;
-            float safeDur = Mathf.Max(0.05f, duration);
-            while (t < safeDur)
-            {
-                float u = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / safeDur));
-                _cameraRig.SetExternalOrbit(true, Mathf.LerpAngle(yaw0, yaw1, u), Mathf.Lerp(pitch0, pitch1, u), Mathf.Lerp(dist0, dist1, u));
-                yield return null;
-                t += Time.unscaledDeltaTime;
-            }
-            _cameraRig.SetExternalOrbit(true, yaw1, pitch1, dist1);
-        }
-
-        private IEnumerator WalkTowardWithOrbit(
-            Vector3 destination, float maxSeconds, float arriveRadius,
-            float yaw0, float yaw1, float pitch0, float pitch1, float dist0, float dist1)
-        {
-            float elapsed = 0f;
-            float safeDur = Mathf.Max(0.1f, maxSeconds);
-            while (elapsed < maxSeconds)
-            {
-                float u = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / safeDur));
-                _cameraRig.SetExternalOrbit(true, Mathf.LerpAngle(yaw0, yaw1, u), Mathf.Lerp(pitch0, pitch1, u), Mathf.Lerp(dist0, dist1, u));
-
-                Vector3 to = destination - _mover.transform.position;
-                to.y = 0f;
-                if (to.magnitude <= arriveRadius) break;
-                Vector3 dir = to.normalized;
-                Transform camTr = _mainCam != null ? _mainCam.transform : _cameraRig.transform;
-                Vector3 f = camTr.forward; f.y = 0f; f = f.sqrMagnitude > 1e-4f ? f.normalized : Vector3.forward;
-                Vector3 r = camTr.right; r.y = 0f; r = r.sqrMagnitude > 1e-4f ? r.normalized : Vector3.right;
-                _mover.SetExternalInputOverride(true, new Vector2(Vector3.Dot(dir, r), Vector3.Dot(dir, f)), false, false);
-                yield return null;
-                elapsed += Time.unscaledDeltaTime;
-            }
-            _mover.SetExternalInputOverride(false);
-        }
-
-        private void QueueDeferredStill(string fileName)
+        internal void QueueDeferredStill(string fileName)
         {
             if (_activeRecorder != null && _activeRecorder.IsRecording)
             {
@@ -1430,7 +1263,7 @@ namespace ContextIsles.Runtime.Diagnostics
 
         // ==================== Scene Isolation & Precondition Helpers ====================
 
-        private IEnumerator LoadFreshMainIslandAsync(string clipTag, bool startTide = true)
+        internal IEnumerator LoadFreshMainIslandAsync(string clipTag, bool startTide = true)
         {
             UnsubscribeSceneEvents();
             Time.captureDeltaTime = 0f;
@@ -1521,22 +1354,28 @@ namespace ContextIsles.Runtime.Diagnostics
             Debug.Log($"[ContextIsles M310Capture] Exported combat audio WAV clips to '{wavDir}'");
         }
 
-        private IEnumerator RecordRealtimeClip(string clipName, IEnumerator body, bool hudOn)
+        internal IEnumerator RecordRealtimeClip(string clipName, IEnumerator body, bool hudOn, bool expectCombatDamage = true)
         {
             Time.captureDeltaTime = 0f;
             _clipTotalDamage = 0;
             _clipEverPaused = false;
             _clipEverModDraft = false;
-            _clipCampNpcInteractActive = false;
-            _clipCampChatViaVirtualF = false;
-            _clipCampChatSpeakerId = string.Empty;
-            _clipCampChatText = string.Empty;
-            _clipTideAnchorInteractActive = false;
-            _clipTideLaunchedViaVirtualF = false;
-            _clipMeadowWaveCleared = false;
-            _clipModDraftSelected = false;
-            _clipEverHitDuringLookback = false;
+            _clipCampNpcInteractActive = null;
+            _clipCampChatViaVirtualF = null;
+            _clipCampChatSpeakerId = null;
+            _clipCampChatText = null;
+            _clipTideAnchorInteractActive = null;
+            _clipTideLaunchedViaVirtualF = null;
+            _clipMeadowWaveCleared = null;
+            _clipModDraftSelected = null;
+            _clipEverHitDuringLookback = null;
+            _clipBustVisibleDuringChat = null;
+            _clipBustDismissedOnMoveOrTurn = null;
+            _clipBustAspectRatioDelta = null;
+            _clipLiveCampChatAudioHeard = null;
+            _clipSameFrameReleaseWFVisibleAfterHalfSec = null;
             _realtimeFrameCounter = 0;
+            _cameraHelper.ResetMotionMetrics();
 
             var recorder = new M310RgbaClipRecorder(_outputDir, clipName, captureEveryNFrames: 1, explicitFps: 0);
             _activeRecorder = recorder;
@@ -1550,7 +1389,7 @@ namespace ContextIsles.Runtime.Diagnostics
             _realtimePumpActive = false;
             recorder.StopAndFlush();
             WriteClipVerificationJson(clipName, hudOn, recorder);
-            if (_clipTotalDamage <= 0)
+            if (expectCombatDamage && _clipTotalDamage <= 0)
             {
                 Debug.LogError($"[ContextIsles M310Capture] Clip '{clipName}' dealt 0 verified damage!");
             }
@@ -1566,6 +1405,7 @@ namespace ContextIsles.Runtime.Diagnostics
                 yield return new WaitForEndOfFrame();
                 if (!_realtimePumpActive || _activeRecorder == null || !_activeRecorder.IsRecording) continue;
                 _realtimeFrameCounter++;
+                _cameraHelper.SampleLiveCameraYawStep();
                 if (_encounter != null && _encounter.IsInputPausedForUi) _clipEverPaused = true;
                 if (_expedition != null && _expedition.IsModDraftOpen) _clipEverModDraft = true;
                 if (_realtimeFrameCounter % _activeRecorder.CaptureEveryNFrames == 0)
@@ -1577,7 +1417,7 @@ namespace ContextIsles.Runtime.Diagnostics
 
         private void WriteClipVerificationJson(string clipName, bool hudOn, M310RgbaClipRecorder recorder)
         {
-            var sb = new StringBuilder(512);
+            var sb = new StringBuilder(768);
             sb.Append("{\n");
             sb.AppendFormat(CultureInfo.InvariantCulture, "  \"clipName\": \"{0}\",\n", EscapeJson(clipName));
             sb.AppendFormat(CultureInfo.InvariantCulture, "  \"hudOn\": {0},\n", hudOn ? "true" : "false");
@@ -1587,18 +1427,28 @@ namespace ContextIsles.Runtime.Diagnostics
             sb.AppendFormat(CultureInfo.InvariantCulture, "  \"audioEventCount\": {0},\n", recorder.AudioEventCount);
             sb.AppendFormat(CultureInfo.InvariantCulture, "  \"everPaused\": {0},\n", _clipEverPaused ? "true" : "false");
             sb.AppendFormat(CultureInfo.InvariantCulture, "  \"everModDraftOpen\": {0},\n", _clipEverModDraft ? "true" : "false");
-            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"campNpcInteractableActive\": {0},\n", _clipCampNpcInteractActive ? "true" : "false");
-            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"campChatFiredViaVirtualF\": {0},\n", _clipCampChatViaVirtualF ? "true" : "false");
-            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"campChatSpeakerId\": \"{0}\",\n", EscapeJson(_clipCampChatSpeakerId));
-            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"campChatText\": \"{0}\",\n", EscapeJson(_clipCampChatText));
-            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"tideAnchorInteractableActive\": {0},\n", _clipTideAnchorInteractActive ? "true" : "false");
-            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"tideLaunchedViaVirtualF\": {0},\n", _clipTideLaunchedViaVirtualF ? "true" : "false");
-            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"meadowWaveCleared\": {0},\n", _clipMeadowWaveCleared ? "true" : "false");
-            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"modDraftSelected\": {0},\n", _clipModDraftSelected ? "true" : "false");
-            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"everHitDuringLookback\": {0}\n", _clipEverHitDuringLookback ? "true" : "false");
+            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"campNpcInteractableActive\": {0},\n", FormatNullableBool(_clipCampNpcInteractActive));
+            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"campChatFiredViaVirtualF\": {0},\n", FormatNullableBool(_clipCampChatViaVirtualF));
+            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"campChatSpeakerId\": {0},\n", FormatNullableString(_clipCampChatSpeakerId));
+            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"campChatText\": {0},\n", FormatNullableString(_clipCampChatText));
+            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"tideAnchorInteractableActive\": {0},\n", FormatNullableBool(_clipTideAnchorInteractActive));
+            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"tideLaunchedViaVirtualF\": {0},\n", FormatNullableBool(_clipTideLaunchedViaVirtualF));
+            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"meadowWaveCleared\": {0},\n", FormatNullableBool(_clipMeadowWaveCleared));
+            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"modDraftSelected\": {0},\n", FormatNullableBool(_clipModDraftSelected));
+            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"everHitDuringLookback\": {0},\n", FormatNullableBool(_clipEverHitDuringLookback));
+            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"bustVisibleDuringChat\": {0},\n", FormatNullableBool(_clipBustVisibleDuringChat));
+            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"bustDismissedOnMoveOrTurn\": {0},\n", FormatNullableBool(_clipBustDismissedOnMoveOrTurn));
+            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"bustAspectRatioDelta\": {0},\n", FormatNullableFloat(_clipBustAspectRatioDelta, "F5"));
+            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"maxCameraYawStepDeg\": {0},\n", _cameraHelper.MaxCameraYawStepDeg.ToString("F3", CultureInfo.InvariantCulture));
+            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"liveCampChatAudioHeard\": {0},\n", FormatNullableBool(_clipLiveCampChatAudioHeard));
+            sb.AppendFormat(CultureInfo.InvariantCulture, "  \"sameFrameReleaseWFVisibleAfterHalfSec\": {0}\n", FormatNullableBool(_clipSameFrameReleaseWFVisibleAfterHalfSec));
             sb.Append("}\n");
             File.WriteAllText(Path.Combine(_outputDir, clipName + ".verification.json"), sb.ToString(), new UTF8Encoding(false));
         }
+
+        private static string FormatNullableBool(bool? value) => value.HasValue ? (value.Value ? "true" : "false") : "null";
+        private static string FormatNullableFloat(float? value, string fmt) => value.HasValue ? value.Value.ToString(fmt, CultureInfo.InvariantCulture) : "null";
+        private static string FormatNullableString(string value) => value != null ? ("\"" + EscapeJson(value) + "\"") : "null";
 
         private static string EscapeJson(string s)
             => string.IsNullOrEmpty(s) ? string.Empty : s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n").Replace("\r", string.Empty);
@@ -1656,32 +1506,15 @@ namespace ContextIsles.Runtime.Diagnostics
         private IEnumerator MoveAndCapture(string file, Vector3 pos, Vector3 face, float yaw, float pitch, float dist, float settle)
         {
             _mover.TeleportTo(pos, face);
-            _cameraRig.enabled = true;
-            _cameraRig.SetExternalOrbit(true, yaw, pitch, dist);
+            _cameraHelper.SnapOrbit(yaw, pitch, dist);
             yield return WaitReal(settle);
             yield return SaveStill(file);
         }
 
         private IEnumerator WalkToward(Vector3 destination, float maxSeconds, float arriveRadius)
-        {
-            float elapsed = 0f;
-            while (elapsed < maxSeconds)
-            {
-                Vector3 to = destination - _mover.transform.position;
-                to.y = 0f;
-                if (to.magnitude <= arriveRadius) break;
-                Vector3 dir = to.normalized;
-                Transform camTr = _mainCam != null ? _mainCam.transform : _cameraRig.transform;
-                Vector3 f = camTr.forward; f.y = 0f; f = f.sqrMagnitude > 1e-4f ? f.normalized : Vector3.forward;
-                Vector3 r = camTr.right; r.y = 0f; r = r.sqrMagnitude > 1e-4f ? r.normalized : Vector3.right;
-                _mover.SetExternalInputOverride(true, new Vector2(Vector3.Dot(dir, r), Vector3.Dot(dir, f)), false, false);
-                yield return null;
-                elapsed += Time.unscaledDeltaTime;
-            }
-            _mover.SetExternalInputOverride(false);
-        }
+            => _cameraHelper.WalkToward(destination, maxSeconds, arriveRadius);
 
-        private IEnumerator SaveStill(string fileName)
+        internal IEnumerator SaveStill(string fileName)
         {
             yield return new WaitForEndOfFrame();
             Texture2D tex = ScreenCapture.CaptureScreenshotAsTexture();
@@ -1691,22 +1524,11 @@ namespace ContextIsles.Runtime.Diagnostics
             Debug.Log($"[ContextIsles M310Capture] Saved still: {fileName}");
         }
 
-        private void SetFixedCamera(Vector3 camPos, Vector3 lookAt)
-        {
-            _cameraRig.enabled = false;
-            if (_mainCam != null)
-            {
-                _mainCam.transform.position = camPos;
-                _mainCam.transform.LookAt(lookAt, Vector3.up);
-            }
-        }
+        private void SetFixedCamera(Vector3 camPos, Vector3 lookAt) => _cameraHelper.SetFixedCamera(camPos, lookAt);
 
-        private void RestoreOrbitCamera()
-        {
-            if (_cameraRig != null) _cameraRig.enabled = true;
-        }
+        private void RestoreOrbitCamera() => _cameraHelper.RestoreOrbitCamera();
 
-        private void SetHudEnabled(bool enabled)
+        internal void SetHudEnabled(bool enabled)
         {
             if (_combatHud != null) _combatHud.enabled = enabled;
             if (_expeditionHud != null) _expeditionHud.enabled = enabled;
@@ -1724,6 +1546,7 @@ namespace ContextIsles.Runtime.Diagnostics
             _expeditionHud = FindAnyObjectByType<ExpeditionHudOverlay>();
             _audioPlayer = FindAnyObjectByType<CombatAudioCuePlayer>();
             _eventBus = FindAnyObjectByType<CombatEventBus>();
+            _cameraHelper.Bind(_mover, _cameraRig, _mainCam);
         }
 
         private IEnumerator CalibrateBackingScale()
@@ -1736,7 +1559,7 @@ namespace ContextIsles.Runtime.Diagnostics
             Debug.Log($"[ContextIsles M310Capture] Calibrated backingScale={_backingScale:F2} (probe 640x360 -> {Screen.width}x{Screen.height})");
         }
 
-        private IEnumerator SetPixelResolution(int targetW, int targetH)
+        internal IEnumerator SetPixelResolution(int targetW, int targetH)
         {
             if (Application.isBatchMode) yield break;
             Time.captureDeltaTime = 0f;
@@ -1765,7 +1588,7 @@ namespace ContextIsles.Runtime.Diagnostics
             return Vector3.Distance(a, b);
         }
 
-        private static IEnumerator WaitReal(float seconds)
+        internal static IEnumerator WaitReal(float seconds)
         {
             float t = 0f;
             while (t < seconds) { yield return null; t += Time.unscaledDeltaTime; }

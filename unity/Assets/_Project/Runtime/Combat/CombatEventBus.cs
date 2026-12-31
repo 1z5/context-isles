@@ -66,6 +66,7 @@ namespace ContextIsles.Runtime.Combat
         public event Action<string> StatusBannerRequested;
         public event Action<bool, DialogueContext> EncounterEnded;
         public event Action<CombatStrikeAudioKind> StrikeAudioRequested;
+        public event Action<string> SkillCastSucceeded;
 
         public void PublishTokenChanged(int current, int max) => TokenChanged?.Invoke(current, max);
         public void PublishEligiblePayloadChanged(ContextPayload payload) => EligiblePayloadChanged?.Invoke(payload);
@@ -77,5 +78,6 @@ namespace ContextIsles.Runtime.Combat
         public void PublishStatusBanner(string text) => StatusBannerRequested?.Invoke(text);
         public void PublishEncounterEnded(bool playerWon, in DialogueContext stats) => EncounterEnded?.Invoke(playerWon, stats);
         public void PublishStrikeAudio(CombatStrikeAudioKind kind) => StrikeAudioRequested?.Invoke(kind);
+        public void PublishSkillCastSucceeded(string skillTag) => SkillCastSucceeded?.Invoke(skillTag);
     }
 }

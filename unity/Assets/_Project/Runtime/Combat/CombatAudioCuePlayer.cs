@@ -17,6 +17,10 @@ namespace ContextIsles.Runtime.Combat
     /// </summary>
     public sealed class CombatAudioCuePlayer : MonoBehaviour
     {
+        public const string CampChatCueName = "Cue_CampChat";
+        public const string TideLaunchCueName = "Cue_TideLaunch";
+        public const string ModSelectCueName = "Cue_ModSelect";
+
         private const int SampleRate = 22050;
         private const float DefaultSourceVolume = 0.55f;
 
@@ -35,7 +39,7 @@ namespace ContextIsles.Runtime.Combat
         [SerializeField] private CombatEventBus _eventBus;
         [SerializeField] private CombatEncounterController _encounter;
 
-        private readonly List<GeneratedClipEntry> _generatedClips = new List<GeneratedClipEntry>(20);
+        private readonly List<GeneratedClipEntry> _generatedClips = new List<GeneratedClipEntry>(24);
 
         private AudioSource _source;
         private AudioClip _goldenWindowClip;
@@ -57,6 +61,9 @@ namespace ContextIsles.Runtime.Combat
         private AudioClip _meleeHitHeavyClip;
         private AudioClip _waterHitLightClip;
         private AudioClip _waterHitHeavyClip;
+        private AudioClip _campChatClip;
+        private AudioClip _tideLaunchClip;
+        private AudioClip _modSelectClip;
 
         private int _lastGoldenChimePayloadId = -1;
         private int _lastCastPayloadId = -1;
@@ -115,7 +122,14 @@ namespace ContextIsles.Runtime.Combat
             _meleeHitHeavyClip = CreateHeavyBladeImpact("Cue_MeleeHitHeavy", 0.18f, 0.44f);
             _waterHitLightClip = CreateHydroImpact("Cue_WaterHitLight", 0.105f, 680f, 0.28f, isHeavy: false, seed: 9001);
             _waterHitHeavyClip = CreateHydroImpact("Cue_WaterHitHeavy", 0.175f, 460f, 0.39f, isHeavy: true, seed: 9002);
+            _campChatClip = CreateCampChatChime(CampChatCueName, 0.20f, 0.28f);
+            _tideLaunchClip = CreateTideLaunchChime(TideLaunchCueName, 0.36f, 0.38f);
+            _modSelectClip = CreateModSelectChime(ModSelectCueName, 0.32f, 0.38f);
         }
+
+        public void PlayCampChatCue() => Play(_campChatClip, 0.78f);
+        public void PlayTideLaunchCue() => Play(_tideLaunchClip, 0.85f);
+        public void PlayModSelectCue() => Play(_modSelectClip, 0.85f);
 
         private void OnEnable()
         {
@@ -160,6 +174,9 @@ namespace ContextIsles.Runtime.Combat
             DestroyClip(ref _meleeHitHeavyClip);
             DestroyClip(ref _waterHitLightClip);
             DestroyClip(ref _waterHitHeavyClip);
+            DestroyClip(ref _campChatClip);
+            DestroyClip(ref _tideLaunchClip);
+            DestroyClip(ref _modSelectClip);
             _generatedClips.Clear();
         }
 
@@ -463,6 +480,84 @@ namespace ContextIsles.Runtime.Combat
                 }
 
                 data[i] = Mathf.Clamp((impactSnap + splashSpray + secondarySpray + waterThud + subtleDrop + heavySurge) * amp, -0.95f, 0.95f);
+            }
+
+            return BuildClip(name, data);
+        }
+
+        private AudioClip CreateCampChatChime(string name, float duration, float amp)
+        {
+            int count = Mathf.Max(64, Mathf.RoundToInt(SampleRate * duration));
+            float[] data = new float[count];
+            var rng = new System.Random(5101);
+            float lp = 0f;
+            int split = count / 3;
+            for (int i = 0; i < count; i++)
+            {
+                float t = i / (float)SampleRate;
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                lp += 0.14f * (white - lp);
+                float rustle = lp * Mathf.Exp(-t * 65f) * 0.24f;
+                float freq = i < split ? 587.33f : 880.00f;
+                float noteT = i < split ? t : (i - split) / (float)SampleRate;
+                float env = Mathf.Exp(-noteT * 14f) * Mathf.Clamp01(noteT * 140f);
+                float bell = (Mathf.Sin(2f * Mathf.PI * freq * noteT) * 0.78f
+                    + Mathf.Sin(4f * Mathf.PI * freq * noteT) * 0.22f) * env;
+                data[i] = Mathf.Clamp((rustle + bell) * amp, -0.95f, 0.95f);
+            }
+
+            return BuildClip(name, data);
+        }
+
+        private AudioClip CreateTideLaunchChime(string name, float duration, float amp)
+        {
+            int count = Mathf.Max(64, Mathf.RoundToInt(SampleRate * duration));
+            float[] data = new float[count];
+            var rng = new System.Random(5102);
+            float lp = 0f;
+            float[] freqs = { 440.00f, 659.25f, 880.00f };
+            for (int i = 0; i < count; i++)
+            {
+                float t = i / (float)SampleRate;
+                float frac = i / (float)count;
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                lp += Mathf.Clamp01((2f * Mathf.PI * Mathf.Lerp(320f, 1100f, frac)) / SampleRate) * (white - lp);
+                float shimmer = lp * Mathf.Sin(frac * Mathf.PI) * 0.26f;
+                float chord = 0f;
+                for (int n = 0; n < freqs.Length; n++)
+                {
+                    float localT = t - n * 0.055f;
+                    if (localT <= 0f) continue;
+                    float env = Mathf.Exp(-localT * 8.5f) * Mathf.Clamp01(localT * 130f);
+                    chord += (Mathf.Sin(2f * Mathf.PI * freqs[n] * localT) * 0.72f
+                        + Mathf.Sin(4f * Mathf.PI * freqs[n] * localT) * 0.28f) * env * 0.42f;
+                }
+
+                data[i] = Mathf.Clamp((shimmer + chord) * amp, -0.95f, 0.95f);
+            }
+
+            return BuildClip(name, data);
+        }
+
+        private AudioClip CreateModSelectChime(string name, float duration, float amp)
+        {
+            int count = Mathf.Max(64, Mathf.RoundToInt(SampleRate * duration));
+            float[] data = new float[count];
+            float[] freqs = { 523.25f, 659.25f, 783.99f, 1046.50f };
+            for (int i = 0; i < count; i++)
+            {
+                float t = i / (float)SampleRate;
+                float sum = 0f;
+                for (int n = 0; n < freqs.Length; n++)
+                {
+                    float localT = t - n * 0.048f;
+                    if (localT <= 0f) continue;
+                    float env = Mathf.Exp(-localT * 11f) * Mathf.Clamp01(localT * 150f);
+                    sum += (Mathf.Sin(2f * Mathf.PI * freqs[n] * localT) * 0.75f
+                        + Mathf.Sin(4f * Mathf.PI * freqs[n] * localT) * 0.25f) * env * 0.36f;
+                }
+
+                data[i] = Mathf.Clamp(sum * amp, -0.95f, 0.95f);
             }
 
             return BuildClip(name, data);

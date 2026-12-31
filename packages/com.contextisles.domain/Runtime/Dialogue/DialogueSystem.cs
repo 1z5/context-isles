@@ -21,6 +21,8 @@ namespace ContextIsles.Domain.Dialogue
 
     public struct DialogueContext
     {
+        public const int UnknownSkillCastCount = -1;
+
         public string ActiveCharacterId;
         public string ExecutorCharacterId;
         public int MaxSingleHit;
@@ -33,6 +35,28 @@ namespace ContextIsles.Domain.Dialogue
         public string TopModName;
         public int TopModTriggerCount;
         public bool BridgeRepaired;
+        private bool _lastRunWasNotVictory;
+        private int _encodedLastRunSkillCastCount;
+
+        /// <summary>
+        /// Whether the most recently settled run ended in Victory. Defaults to <c>true</c> on a zero-initialized
+        /// struct for backwards compatibility with callers that only populate combat metrics.
+        /// </summary>
+        public bool LastRunWasVictory
+        {
+            readonly get => !_lastRunWasNotVictory;
+            set => _lastRunWasNotVictory = !value;
+        }
+
+        /// <summary>
+        /// Recorded E/Q skill cast count from the last settled run, or <see cref="UnknownSkillCastCount"/> (-1)
+        /// when unrecorded (including legacy v1 saves missing <c>last_run_skill_cast_count</c>).
+        /// </summary>
+        public int LastRunSkillCastCount
+        {
+            readonly get => _encodedLastRunSkillCastCount - 1;
+            set => _encodedLastRunSkillCastCount = value < 0 ? 0 : value + 1;
+        }
     }
 
     public enum CharacterEmotion
@@ -53,13 +77,15 @@ namespace ContextIsles.Domain.Dialogue
             string speakerName,
             string text,
             float displaySeconds = 3.2f,
-            CharacterEmotion emotion = CharacterEmotion.Neutral)
+            CharacterEmotion emotion = CharacterEmotion.Neutral,
+            bool isExplicitCampChat = false)
         {
             SpeakerId = speakerId ?? string.Empty;
             SpeakerName = speakerName ?? string.Empty;
             Text = text ?? string.Empty;
             DisplaySeconds = displaySeconds;
             Emotion = emotion;
+            IsExplicitCampChat = isExplicitCampChat;
         }
 
         public string SpeakerId { get; }
@@ -67,6 +93,10 @@ namespace ContextIsles.Domain.Dialogue
         public string Text { get; }
         public float DisplaySeconds { get; }
         public CharacterEmotion Emotion { get; }
+        public bool IsExplicitCampChat { get; }
+
+        public DialogueLine WithExplicitCampChat(bool isExplicitCampChat) =>
+            new DialogueLine(SpeakerId, SpeakerName, Text, DisplaySeconds, Emotion, isExplicitCampChat);
     }
 
     /// <summary>
@@ -249,7 +279,13 @@ namespace ContextIsles.Domain.Dialogue
                 .Replace("{clear_seconds}", context.ClearSeconds.ToString("F1", CultureInfo.InvariantCulture))
                 .Replace("{top_mod}", topModLabel);
 
-            return new DialogueLine(entry.SpeakerId, entry.SpeakerName, text, rule.DisplaySeconds, entry.Emotion);
+            return new DialogueLine(
+                entry.SpeakerId,
+                entry.SpeakerName,
+                text,
+                rule.DisplaySeconds,
+                entry.Emotion,
+                isExplicitCampChat: trigger == DialogueTrigger.CampIdleChat);
         }
 
         private static (string SpeakerId, string SpeakerName, string Template, CharacterEmotion Emotion) SelectContextualTemplate(
@@ -271,7 +307,9 @@ namespace ContextIsles.Domain.Dialogue
                 {
                     string tpl = isDeepSeek
                         ? "诶嘿？居然一次上下文接力都没按就带回 {crystals} 枚结晶！下局试试我的 E 水核再按 R 切 Claude，爽度翻倍~"
-                        : "只靠平 A 硬磨就带回了 {crystals} 枚结晶（最高 {max_damage}）……下局遇金光试一次 E→R 截断破防，效率会完全不同。";
+                        : (context.LastRunSkillCastCount == 0
+                            ? "只靠平 A 硬磨就带回了 {crystals} 枚结晶（最高 {max_damage}）……下局遇金光试一次 E→R 截断破防，效率会完全不同。"
+                            : "一次接力都没按就带回了 {crystals} 枚结晶（最高 {max_damage}）……下局遇金光试一次 E→R 截断破防，效率会完全不同。");
                     return (speakerId, speakerName, tpl, CharacterEmotion.Teasing);
                 }
 
@@ -289,14 +327,31 @@ namespace ContextIsles.Domain.Dialogue
                 return (speakerId, speakerName, stdTpl, isDeepSeek ? CharacterEmotion.Happy : CharacterEmotion.Proud);
             }
 
-            if (trigger == DialogueTrigger.BridgeShortcutBanter
-                && context.TotalHandoffCount == 0
-                && context.GoldInterruptCount == 0)
+            if (trigger == DialogueTrigger.BridgeShortcutBanter)
             {
-                string tpl = isDeepSeek
-                    ? "走断桥捷径直奔栈顶啦~ 不过上局全程靠平 A 过关，这次遇金光记得按 E→R 打一次过载破防呀！"
-                    : "上局你可是零接力纯平 A 过关的。走捷径可以，但这次栈顶 Boss 的过载外壳，请用 E→R 截断来破开。";
-                return (speakerId, speakerName, tpl, CharacterEmotion.Teasing);
+                if (!context.LastRunWasVictory)
+                {
+                    string defeatTpl = isDeepSeek
+                        ? "上次没走完，不过咱们的桥还亮着呢。"
+                        : "上次虽然没能走到最后，不过这座桥还在。看来我们的努力也没有白费。";
+                    return (speakerId, speakerName, defeatTpl, isDeepSeek ? CharacterEmotion.Happy : CharacterEmotion.Relaxed);
+                }
+
+                if (context.TotalHandoffCount == 0 && context.GoldInterruptCount == 0)
+                {
+                    if (context.LastRunSkillCastCount == 0)
+                    {
+                        string normalOnlyTpl = isDeepSeek
+                            ? "走断桥捷径直奔栈顶啦~ 不过上局全程靠平 A 过关，这次遇金光记得按 E→R 打一次过载破防呀！"
+                            : "上局你可是零接力纯平 A 过关的。走捷径可以，但这次栈顶 Boss 的过载外壳，请用 E→R 截断来破开。";
+                        return (speakerId, speakerName, normalOnlyTpl, CharacterEmotion.Teasing);
+                    }
+
+                    string zeroHandoffVictoryTpl = isDeepSeek
+                        ? "上次没接力也过关了。这回要不要试一次？"
+                        : "上局没用接力也能赢。走捷径可以，但这次面对过载外壳，试着用 E→R 截断会稳妥得多。";
+                    return (speakerId, speakerName, zeroHandoffVictoryTpl, isDeepSeek ? CharacterEmotion.Happy : CharacterEmotion.Focused);
+                }
             }
 
             return SelectTemplate(rule, context.ActiveCharacterId, cursor);
