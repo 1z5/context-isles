@@ -24,15 +24,22 @@ namespace ContextIsles.Runtime.Characters
         public const int CombatStyleCaster = 0;
         public const int CombatStyleMelee = 1;
 
+        [SerializeField] private AnimationClip _walkStyleOverrideClip;
+
         private CharacterAvatarSpawner _spawner;
         private ThirdPersonMover _mover;
         private Animator _animator;
+        private AnimatorOverrideController _runtimeOverrideController;
         private bool _hasParameters;
         private bool _hasCombatParameters;
         private bool _useExternalTelemetry;
         private float _externalSpeed;
         private bool _externalGrounded = true;
         private float _externalVerticalVelocity;
+
+#if UNITY_EDITOR
+        public void SetWalkStyleOverrideForEditor(AnimationClip clip) => _walkStyleOverrideClip = clip;
+#endif
 
         public void SetExternalLocomotionTelemetry(bool enabled, float normalizedSpeed, bool isGrounded, float verticalVelocity)
         {
@@ -104,6 +111,17 @@ namespace ContextIsles.Runtime.Characters
             }
         }
 
+        private void OnDestroy() => DisposeOverrideController();
+
+        private void DisposeOverrideController()
+        {
+            if (_runtimeOverrideController != null)
+            {
+                Destroy(_runtimeOverrideController);
+                _runtimeOverrideController = null;
+            }
+        }
+
         private void HandleVisualSpawned(GameObject visualInstance, RuntimeAnimatorController controller)
         {
             BindVisual(visualInstance, controller);
@@ -111,6 +129,7 @@ namespace ContextIsles.Runtime.Characters
 
         private void BindVisual(GameObject visualInstance, RuntimeAnimatorController controller)
         {
+            DisposeOverrideController();
             _animator = null;
             _hasParameters = false;
             _hasCombatParameters = false;
@@ -126,7 +145,23 @@ namespace ContextIsles.Runtime.Characters
                 return;
             }
 
-            candidate.runtimeAnimatorController = controller;
+            RuntimeAnimatorController activeController = controller;
+            if (_walkStyleOverrideClip != null)
+            {
+                AnimationClip[] clips = controller.animationClips;
+                for (int i = 0; i < clips.Length; i++)
+                {
+                    if (clips[i] != null && string.Equals(clips[i].name, "UAL_Walk_Loop", System.StringComparison.Ordinal))
+                    {
+                        _runtimeOverrideController = new AnimatorOverrideController(controller);
+                        _runtimeOverrideController["UAL_Walk_Loop"] = _walkStyleOverrideClip;
+                        activeController = _runtimeOverrideController;
+                        break;
+                    }
+                }
+            }
+
+            candidate.runtimeAnimatorController = activeController;
             candidate.applyRootMotion = false;
             candidate.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             _animator = candidate;

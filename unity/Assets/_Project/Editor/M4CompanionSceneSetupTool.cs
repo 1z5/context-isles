@@ -1,11 +1,14 @@
 using ContextIsles.Domain.Combat;
+using ContextIsles.Runtime.Audio;
 using ContextIsles.Runtime.CameraRig;
 using ContextIsles.Runtime.Characters;
 using ContextIsles.Runtime.Combat;
 using ContextIsles.Runtime.Companion;
 using ContextIsles.Runtime.Core;
+using ContextIsles.Runtime.Photo;
 using ContextIsles.Runtime.UI;
 using ContextIsles.Runtime.World;
+using UnityEditor;
 using UnityEngine;
 
 namespace ContextIsles.Editor
@@ -31,7 +34,9 @@ namespace ContextIsles.Editor
             PartyCharacterSwitcher combatSwitcher,
             CharacterBaseSO deepSeekSo,
             CharacterBaseSO claudeSo,
-            StylizedVisualLibrarySO visualLibrary)
+            StylizedVisualLibrarySO visualLibrary,
+            IslandAtmosphereController atmosphere = null,
+            IslandAudioDirector audioDirector = null)
         {
             var residentsRoot = new GameObject("DailyResidents");
 
@@ -39,6 +44,8 @@ namespace ContextIsles.Editor
             DailyModeCoordinator dailyCoordinator = systems.AddComponent<DailyModeCoordinator>();
             DailyPossessionController possession = systems.AddComponent<DailyPossessionController>();
             DailyCompanionHudOverlay dailyHud = systems.AddComponent<DailyCompanionHudOverlay>();
+            CampReadingInteractionDirector readingDirector = systems.AddComponent<CampReadingInteractionDirector>();
+            FreeObservePhotoController photoController = systems.AddComponent<FreeObservePhotoController>();
 
             IslandCharacterActor deepSeekActor = CreateResident(
                 residentsRoot.transform,
@@ -50,7 +57,15 @@ namespace ContextIsles.Editor
                 cam.transform,
                 eventBus,
                 visualLibrary,
-                possession);
+                possession,
+                dailyCoordinator,
+                audioDirector,
+                walkOverrideClip: null);
+
+            AnimationClip formalWalkClip = AssetDatabase.LoadAllAssetsAtPath(
+                QuaterniusDailyAnimSetupTool.AnimationsDir + "/UAL_Walk_Formal_Loop.fbx") is Object[] objs
+                ? FindFirstRealClip(objs)
+                : null;
 
             IslandCharacterActor claudeActor = CreateResident(
                 residentsRoot.transform,
@@ -62,7 +77,10 @@ namespace ContextIsles.Editor
                 cam.transform,
                 eventBus,
                 visualLibrary,
-                possession);
+                possession,
+                dailyCoordinator,
+                audioDirector,
+                walkOverrideClip: formalWalkClip);
 
             registry.Register(deepSeekActor);
             registry.Register(claudeActor);
@@ -76,10 +94,15 @@ namespace ContextIsles.Editor
                 CharacterIds.DeepSeek,
                 expedition);
 
-            dailyHud.ConfigureForSetup(expedition, possession, combatHud);
+            readingDirector.ConfigureForSetup(registry, possession, dailyCoordinator, expedition, audioDirector);
+            photoController.ConfigureForSetup(possession, dailyCoordinator, expedition, orbitRig, cam, atmosphere, audioDirector);
+            readingDirector.SetFreeObserveActiveQuery(() => photoController.IsActive);
+
+            dailyHud.ConfigureForSetup(expedition, possession, combatHud, readingDirector, photoController);
             combatHud.SetExpeditionForEditor(expedition);
             expedition.SetDailyCoordinatorForTest(dailyCoordinator);
             expedition.SetCombatSwitcherForTest(combatSwitcher);
+            expedition.SetFreeObservePhotoController(photoController);
 
             // Start the camera framing on the initial possessed daily resident.
             orbitRig.SetTargetForEditor(deepSeekActor.transform, 0f, 17f, 5.0f);
@@ -95,7 +118,10 @@ namespace ContextIsles.Editor
             Transform camTransform,
             CombatEventBus eventBus,
             StylizedVisualLibrarySO visualLibrary,
-            DailyPossessionController possession)
+            DailyPossessionController possession,
+            DailyModeCoordinator dailyCoordinator,
+            IslandAudioDirector audioDirector,
+            AnimationClip walkOverrideClip)
         {
             var go = new GameObject(goName);
             go.transform.SetParent(parent, false);
@@ -120,11 +146,12 @@ namespace ContextIsles.Editor
             mover.SetCameraTransformForEditor(camTransform);
 
             CharacterLocomotionAnimator loco = go.AddComponent<CharacterLocomotionAnimator>();
+            if (walkOverrideClip != null) loco.SetWalkStyleOverrideForEditor(walkOverrideClip);
             CharacterExpressionController expr = go.AddComponent<CharacterExpressionController>();
             expr.ConfigureEventBusForEditor(eventBus);
 
             CampPartnerPerformanceDirector perf = go.AddComponent<CampPartnerPerformanceDirector>();
-            perf.Configure(expr, null, visualLibrary);
+            perf.Configure(expr, null, visualLibrary, audioDirector);
 
             IslandWorldInteractable interactable = go.AddComponent<IslandWorldInteractable>();
             interactable.ConfigureForEditor(
@@ -150,7 +177,22 @@ namespace ContextIsles.Editor
 
             CompanionActorBrain brain = go.AddComponent<CompanionActorBrain>();
             brain.ConfigurePossession(possession);
+            DailyFootstepAudioDriver footsteps = go.AddComponent<DailyFootstepAudioDriver>();
+            footsteps.ConfigureForSetup(audioDirector, dailyCoordinator, actor);
             return actor;
+        }
+
+        private static AnimationClip FindFirstRealClip(Object[] assets)
+        {
+            for (int i = 0; i < assets.Length; i++)
+            {
+                if (assets[i] is AnimationClip clip && !clip.name.StartsWith("__preview__", System.StringComparison.Ordinal))
+                {
+                    return clip;
+                }
+            }
+
+            return null;
         }
     }
 }

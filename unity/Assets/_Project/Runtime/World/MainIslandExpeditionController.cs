@@ -11,6 +11,7 @@ using ContextIsles.Runtime.Characters;
 using ContextIsles.Runtime.Combat;
 using ContextIsles.Runtime.Companion;
 using ContextIsles.Runtime.Core;
+using ContextIsles.Runtime.Photo;
 using ContextIsles.Runtime.UI;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -40,6 +41,7 @@ namespace ContextIsles.Runtime.World
         [SerializeField] private CombatAudioCuePlayer _audioCues;
         [SerializeField] private DailyModeCoordinator _dailyCoordinator;
         [SerializeField] private PartyCharacterSwitcher _switcher;
+        [SerializeField] private FreeObservePhotoController _photoController;
 
         [Header("World Evolution Objects")]
         [SerializeField] private GameObject _brokenBridgeVisual;
@@ -98,7 +100,10 @@ namespace ContextIsles.Runtime.World
         }
 
         public bool IsDailyModeActive => _dailyCoordinator != null && _dailyCoordinator.IsDailyMode;
+        public bool IsFreeObserveActive => _photoController != null && _photoController.IsActive;
+        public bool IsPhotoHudHidden => _photoController != null && _photoController.IsActive && _photoController.IsHudHidden;
         public DailyModeCoordinator DailyCoordinator => _dailyCoordinator;
+        public void SetFreeObservePhotoController(FreeObservePhotoController photo) => _photoController = photo;
         public ThirdPersonMover CombatMover => _mover;
         public PartyCharacterSwitcher CombatSwitcher => _switcher != null ? _switcher : (_mover != null ? _mover.GetComponent<PartyCharacterSwitcher>() : null);
         public ThirdPersonMover ActiveMover
@@ -281,6 +286,7 @@ namespace ContextIsles.Runtime.World
         public void StartComputeTide(string explicitExpeditionId = null)
         {
             if (_runState.Phase == ExpeditionPhase.TideActive) return;
+            if (_photoController != null && _photoController.IsActive) _photoController.Exit();
 
             ClearSpawnedEnemies();
             _pendingModChoices.Clear();
@@ -430,6 +436,12 @@ namespace ContextIsles.Runtime.World
             if (modalWasOpen)
             {
                 HandleModalHotkeys();
+                return;
+            }
+
+            if (IsFreeObserveActive)
+            {
+                _nearbyInteractable = null;
                 return;
             }
 

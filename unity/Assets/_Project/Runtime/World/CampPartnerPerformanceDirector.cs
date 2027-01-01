@@ -1,6 +1,7 @@
 using System;
 using ContextIsles.Domain.Combat;
 using ContextIsles.Domain.Dialogue;
+using ContextIsles.Runtime.Audio;
 using ContextIsles.Runtime.Characters;
 using ContextIsles.Runtime.Combat;
 using ContextIsles.Runtime.Core;
@@ -39,6 +40,10 @@ namespace ContextIsles.Runtime.World
         private float _bookCloseProgress;
         private bool _restAwayFromDesk;
         private bool _isPlayerControlled;
+        private bool _readingInteractionOverride;
+        private float _interactionBookYawOffset;
+        private float _interactionBookShiftRight;
+        private IslandAudioDirector _audioDirector;
 
         public CampPerformanceState CurrentState { get; private set; } = CampPerformanceState.Reading;
         public float LookUpProgress { get; private set; }
@@ -52,6 +57,19 @@ namespace ContextIsles.Runtime.World
         public void SetObserverTransform(Transform observer) => _playerTransform = observer;
         public void SetRestAwayFromDesk(bool away) => _restAwayFromDesk = away;
         public void SetPlayerControlled(bool controlled) => _isPlayerControlled = controlled;
+        public void SetAudioDirector(IslandAudioDirector audioDirector) => _audioDirector = audioDirector;
+
+        public void SetReadingInteractionOverride(bool active, float bookYawOffsetDeg = 0f, float bookShiftRightMeters = 0f)
+        {
+            _readingInteractionOverride = active;
+            _interactionBookYawOffset = active ? bookYawOffsetDeg : 0f;
+            _interactionBookShiftRight = active ? bookShiftRightMeters : 0f;
+            if (active && IsClaudePartner)
+            {
+                if (_attachedBookProp == null && _avatarRoot != null) SpawnHandheldBook();
+                if (_attachedBookProp != null) _attachedBookProp.SetActive(true);
+            }
+        }
 
         public void EnterPossessedReadingHold()
         {
@@ -83,6 +101,7 @@ namespace ContextIsles.Runtime.World
 
             _closingBookForMove = true;
             _bookCloseProgress = 0f;
+            _audioDirector?.PlayBookClose();
             if (_expression != null) _expression.SetHeadBias(0f, 0f, 0f);
         }
 
@@ -129,11 +148,12 @@ namespace ContextIsles.Runtime.World
             }
         }
 
-        public void Configure(CharacterExpressionController expression, Transform playerTransform, StylizedVisualLibrarySO visualLibrary = null)
+        public void Configure(CharacterExpressionController expression, Transform playerTransform, StylizedVisualLibrarySO visualLibrary = null, IslandAudioDirector audioDirector = null)
         {
             _expression = expression;
             _playerTransform = playerTransform;
             if (visualLibrary != null) _visualLibrary = visualLibrary;
+            if (audioDirector != null) _audioDirector = audioDirector;
             SyncPostGazeSubscription();
         }
 
@@ -226,12 +246,23 @@ namespace ContextIsles.Runtime.World
             {
                 LookUpProgress = Mathf.MoveTowards(LookUpProgress, 0f, dt * 3f);
                 BookLowerProgress = Mathf.MoveTowards(BookLowerProgress, 0f, dt * 3f);
-                if (_expression != null)
+                if (_expression != null && !_readingInteractionOverride)
                 {
                     _expression.SetBaseMood(CharacterEmotion.Focused);
                     _expression.ClearLookTarget();
                     _expression.SetHeadBias(Mathf.Lerp(14f, 0f, LookUpProgress), 0f, 0f);
                 }
+                ApplyClaudeBookCradlePose(1f);
+                return;
+            }
+
+            if (_readingInteractionOverride && IsClaudePartner)
+            {
+                CurrentState = CampPerformanceState.Reading;
+                LookUpProgress = 0f;
+                BookLowerProgress = 0f;
+                if (_attachedBookProp == null) SpawnHandheldBook();
+                if (_attachedBookProp != null && !_attachedBookProp.activeSelf) _attachedBookProp.SetActive(true);
                 ApplyClaudeBookCradlePose(1f);
                 return;
             }
@@ -343,12 +374,17 @@ namespace ContextIsles.Runtime.World
                 bookForward = bookForward.sqrMagnitude < 0.0004f ? root.forward : bookForward.normalized;
                 if (Vector3.Dot(bookForward, root.forward) < 0f) { bookForward = -bookForward; bookRight = -bookRight; }
                 Vector3 bookUp = Vector3.Cross(bookForward, bookRight).normalized;
-                _attachedBookProp.transform.position = palmMid + bookUp * Mathf.Lerp(0.028f, 0.042f, lower) + bookForward * Mathf.Lerp(0.076f, 0.084f, lower);
-                _attachedBookProp.transform.rotation = Quaternion.LookRotation(bookForward, bookUp) * Quaternion.Euler(pitch, 0f, 0f);
+                _attachedBookProp.transform.position = palmMid
+                    + bookUp * Mathf.Lerp(0.028f, 0.042f, lower)
+                    + bookForward * Mathf.Lerp(0.076f, 0.084f, lower)
+                    + bookRight * _interactionBookShiftRight;
+                _attachedBookProp.transform.rotation = Quaternion.AngleAxis(_interactionBookYawOffset, bookUp)
+                    * Quaternion.LookRotation(bookForward, bookUp) * Quaternion.Euler(pitch, 0f, 0f);
                 return;
             }
-            _attachedBookProp.transform.position = root.position + root.up * Mathf.Lerp(1.06f, 0.95f, lower) + root.forward * 0.30f;
-            _attachedBookProp.transform.rotation = Quaternion.LookRotation(root.forward, root.up) * Quaternion.Euler(pitch, 0f, 0f);
+            _attachedBookProp.transform.position = root.position + root.up * Mathf.Lerp(1.06f, 0.95f, lower) + root.forward * 0.30f + root.right * _interactionBookShiftRight;
+            _attachedBookProp.transform.rotation = Quaternion.AngleAxis(_interactionBookYawOffset, root.up)
+                * Quaternion.LookRotation(root.forward, root.up) * Quaternion.Euler(pitch, 0f, 0f);
         }
 
         private static Vector3 ComputePalmAnchor(Transform lowerArm, Transform hand, Vector3 fallbackForward)

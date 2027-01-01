@@ -390,9 +390,9 @@ namespace ContextIsles.Tests.PlayMode
                 $"Bottom stroll bar must hide while moving (t={Time.time:F2}, clPos={_clActor.transform.position}, dsPos={_dsActor.transform.position}, spd={_clActor.Mover.NormalizedSpeed:F2}, chat={_combatHud.IsCampDialogueActive}, nearby={_expedition.NearbyInteractable?.Kind}).");
             float downhillLagZ = Mathf.Abs(_clActor.transform.position.z - _dsActor.transform.position.z);
             SetKeys();
-            yield return Frames(45);
+            yield return Frames(58); // gentle 22 m/s^2 daily decel (~0.24s) + 0.60s still-reveal hysteresis
             Assert.That(_dailyHud.IsShowingChatPrompt, Is.True, "Prompt bar must return smoothly after stopping.");
-            yield return Frames(45);
+            yield return Frames(32);
 
             float meadowDist = FlatDist(_clActor.transform.position, _dsActor.transform.position);
             Assert.That(downhillLagZ, Is.LessThan(1.6f), $"Downhill side-by-side lag too large: {downhillLagZ:F2}m");

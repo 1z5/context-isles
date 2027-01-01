@@ -3,10 +3,18 @@ using UnityEngine.Rendering;
 
 namespace ContextIsles.Runtime.World
 {
+    public enum PhotoMoodPreview
+    {
+        Default = 0,
+        SunnyAfternoon = 1,
+        Sunset = 2,
+        AuroraNight = 3
+    }
+
     /// <summary>
     /// Smoothly blends skybox gradient, aurora intensity, twinkling stars, directional sun/moon lighting,
-    /// ambient trilight, and exponential horizon fog between sunny CampCasual and electric ComputeTide.
-    /// Also provides a lightweight floating/spinning accent component for world landmarks.
+    /// ambient trilight, and exponential horizon fog between sunny CampCasual and electric ComputeTide,
+    /// plus instant photographic mood previews (SunnyAfternoon / Sunset / AuroraNight).
     /// </summary>
     public sealed class IslandAtmosphereController : MonoBehaviour
     {
@@ -27,7 +35,10 @@ namespace ContextIsles.Runtime.World
         private Material _runtimeSkybox;
         private float _tideBlend;
         private float _targetTideBlend;
+        private PhotoMoodPreview _moodPreview = PhotoMoodPreview.Default;
         private bool _initialized;
+
+        public PhotoMoodPreview ActiveMoodPreview => _moodPreview;
 
 #if UNITY_EDITOR
         public void ConfigureForEditor(Material skyboxTemplate, Light sunLight, Camera mainCamera)
@@ -63,21 +74,106 @@ namespace ContextIsles.Runtime.World
 
         public void SetTideMode(bool isTide, bool instant = false)
         {
+            if (isTide) _moodPreview = PhotoMoodPreview.Default;
             _targetTideBlend = isTide ? 1f : 0f;
             if (instant || !_initialized)
             {
                 _tideBlend = _targetTideBlend;
-                ApplyBlend(_tideBlend);
+                ApplyCurrentMood();
             }
+        }
+
+        public void SetPhotoMoodPreview(PhotoMoodPreview mood, bool instant = true)
+        {
+            _moodPreview = mood;
+            if (instant || !_initialized) ApplyCurrentMood();
         }
 
         private void Update()
         {
+            if (_moodPreview != PhotoMoodPreview.Default) return;
             if (Mathf.Abs(_tideBlend - _targetTideBlend) > 0.001f)
             {
                 _tideBlend = Mathf.MoveTowards(_tideBlend, _targetTideBlend, Time.unscaledDeltaTime * 1.15f);
                 ApplyBlend(_tideBlend);
             }
+        }
+
+        private void ApplyCurrentMood()
+        {
+            switch (_moodPreview)
+            {
+                case PhotoMoodPreview.SunnyAfternoon:
+                    ApplyBlend(0f);
+                    break;
+                case PhotoMoodPreview.Sunset:
+                    ApplyMoodPalette(
+                        new Color(0.18f, 0.24f, 0.56f, 1f),
+                        new Color(1.00f, 0.58f, 0.36f, 1f),
+                        new Color(0.46f, 0.34f, 0.44f, 1f),
+                        new Color(1.90f, 1.05f, 0.58f, 1f),
+                        new Vector3(0.76f, 0.20f, 0.62f).normalized,
+                        new Color(1.00f, 0.78f, 0.64f, 1f), 0.84f, 0.14f, 0.25f,
+                        new Color(1.00f, 0.72f, 0.44f, 1f), 1.22f, Quaternion.Euler(14f, -58f, 0f),
+                        new Color(0.78f, 0.56f, 0.60f, 1f), new Color(0.92f, 0.66f, 0.54f, 1f), new Color(0.36f, 0.26f, 0.32f, 1f),
+                        new Color(0.92f, 0.66f, 0.52f, 1f), 0.0048f);
+                    break;
+                case PhotoMoodPreview.AuroraNight:
+                    ApplyMoodPalette(
+                        new Color(0.03f, 0.07f, 0.22f, 1f),
+                        new Color(0.12f, 0.32f, 0.54f, 1f),
+                        new Color(0.05f, 0.12f, 0.26f, 1f),
+                        new Color(0.56f, 0.86f, 1.38f, 1f),
+                        new Vector3(-0.30f, 0.42f, 0.85f).normalized,
+                        new Color(0.28f, 0.44f, 0.68f, 1f), 0.42f, 1.15f, 1.25f,
+                        new Color(0.70f, 0.85f, 1.00f, 1f), 0.96f, Quaternion.Euler(32f, 24f, 0f),
+                        new Color(0.26f, 0.46f, 0.74f, 1f), new Color(0.28f, 0.40f, 0.58f, 1f), new Color(0.14f, 0.18f, 0.28f, 1f),
+                        new Color(0.11f, 0.22f, 0.40f, 1f), 0.0050f);
+                    break;
+                default:
+                    ApplyBlend(_tideBlend);
+                    break;
+            }
+        }
+
+        private void ApplyMoodPalette(
+            Color zenith, Color horizon, Color ground, Color sunCol, Vector3 sunDir,
+            Color cloudCol, float cloudOpacity, float aurora, float stars,
+            Color lightCol, float lightIntensity, Quaternion lightRot,
+            Color ambSky, Color ambEq, Color ambGround, Color fogCol, float fogDensity)
+        {
+            if (_runtimeSkybox != null)
+            {
+                _runtimeSkybox.SetColor(ZenithId, zenith);
+                _runtimeSkybox.SetColor(HorizonId, horizon);
+                _runtimeSkybox.SetColor(GroundId, ground);
+                _runtimeSkybox.SetColor(SunColorId, sunCol);
+                _runtimeSkybox.SetVector(SunDirId, sunDir);
+                _runtimeSkybox.SetColor(CloudColorId, cloudCol);
+                _runtimeSkybox.SetFloat(CloudOpacityId, cloudOpacity);
+                _runtimeSkybox.SetFloat(AuroraIntensityId, aurora);
+                _runtimeSkybox.SetFloat(StarIntensityId, stars);
+            }
+
+            if (_mainCamera != null)
+            {
+                _mainCamera.clearFlags = _runtimeSkybox != null ? CameraClearFlags.Skybox : CameraClearFlags.SolidColor;
+                _mainCamera.backgroundColor = horizon;
+            }
+
+            if (_sunLight != null)
+            {
+                _sunLight.color = lightCol;
+                _sunLight.intensity = lightIntensity;
+                _sunLight.transform.rotation = lightRot;
+            }
+
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = ambSky;
+            RenderSettings.ambientEquatorColor = ambEq;
+            RenderSettings.ambientGroundColor = ambGround;
+            RenderSettings.fogColor = fogCol;
+            RenderSettings.fogDensity = fogDensity;
         }
 
         private void ApplyBlend(float t)

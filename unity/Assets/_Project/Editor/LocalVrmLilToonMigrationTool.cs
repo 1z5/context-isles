@@ -337,7 +337,7 @@ namespace ContextIsles.Editor
                     }
                     else if (isHair)
                     {
-                        SetColor(dst, "_RimColor", new Color(0.84f, 0.93f, 1.0f, 0.28f));
+                        SetColor(dst, "_RimColor", new Color(0.76f, 0.88f, 1.0f, 0.22f));
                     }
                     else
                     {
@@ -388,7 +388,7 @@ namespace ContextIsles.Editor
                 SetFloat(dst, "_LightMinLimit", 0.45f);
                 SetFloat(dst, "_LightMaxLimit", 1.04f);
                 SetFloat(dst, "_AsUnlit", 0.18f);
-                SetVector(dst, "_MainTexHSVG", new Vector4(0f, 0.80f, 1f, 1f));
+                SetVector(dst, "_MainTexHSVG", new Vector4(0.015f, 0.72f, 0.94f, 1f));
             }
             else
             {

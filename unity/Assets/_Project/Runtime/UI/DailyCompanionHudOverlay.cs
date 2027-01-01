@@ -1,4 +1,5 @@
 using ContextIsles.Runtime.Companion;
+using ContextIsles.Runtime.Photo;
 using ContextIsles.Runtime.World;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -17,6 +18,8 @@ namespace ContextIsles.Runtime.UI
         [SerializeField] private MainIslandExpeditionController _expedition;
         [SerializeField] private DailyPossessionController _possession;
         [SerializeField] private CombatHudController _combatHud;
+        [SerializeField] private CampReadingInteractionDirector _readingDirector;
+        [SerializeField] private FreeObservePhotoController _photoController;
 
         private const float InviteChipSeconds = 3.0f;
         private const float StillRevealSeconds = 0.6f;
@@ -42,11 +45,15 @@ namespace ContextIsles.Runtime.UI
         public void ConfigureForSetup(
             MainIslandExpeditionController expedition,
             DailyPossessionController possession,
-            CombatHudController combatHud)
+            CombatHudController combatHud,
+            CampReadingInteractionDirector readingDirector = null,
+            FreeObservePhotoController photoController = null)
         {
             _expedition = expedition;
             _possession = possession;
             _combatHud = combatHud;
+            if (readingDirector != null) _readingDirector = readingDirector;
+            if (photoController != null) _photoController = photoController;
             if (isActiveAndEnabled) SyncStrollSubscription();
         }
 
@@ -118,7 +125,8 @@ namespace ContextIsles.Runtime.UI
             }
 
             Keyboard kb = Keyboard.current;
-            if (kb != null && kb.hKey.wasPressedThisFrame) _hintsExpanded = !_hintsExpanded;
+            bool freeObserve = _photoController != null && _photoController.IsActive;
+            if (!freeObserve && kb != null && kb.hKey.wasPressedThisFrame) _hintsExpanded = !_hintsExpanded;
             SyncStrollSubscription();
 
             float dt = Time.deltaTime;
@@ -163,10 +171,70 @@ namespace ContextIsles.Runtime.UI
             float canvasW = Screen.width > 0 ? Screen.width / Mathf.Max(0.001f, scale) : 1920f;
             GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(scale, scale, 1f));
 
-            DrawHintsChip();
-            DrawBottomDailyPrompt(canvasW);
+            DrawShutterFlashAndToast(canvasW);
+            bool photoHudHidden = _photoController != null && _photoController.IsActive && _photoController.IsHudHidden;
+            if (!photoHudHidden)
+            {
+                if (_photoController != null && _photoController.IsActive)
+                {
+                    DrawFreeObserveBar(canvasW);
+                }
+                else
+                {
+                    DrawHintsChip();
+                    DrawBottomDailyPrompt(canvasW);
+                }
+
+                DrawReadingInteractionSubtitle(canvasW);
+            }
 
             GUI.matrix = prev;
+        }
+
+        private void DrawShutterFlashAndToast(float canvasW)
+        {
+            if (_photoController == null) return;
+            float flash = _photoController.ShutterFlashAlpha;
+            if (flash > 0.01f)
+            {
+                DrawBox(new Rect(0f, 0f, canvasW, 1080f), new Color(1f, 0.99f, 0.96f, flash));
+            }
+
+            string toast = _photoController.ToastText;
+            if (!string.IsNullOrEmpty(toast))
+            {
+                const float w = 276f;
+                Rect r = new Rect(canvasW - w - 28f, 22f, w, 38f);
+                DrawBox(r, new Color(0.06f, 0.16f, 0.28f, 0.84f));
+                DrawBox(new Rect(r.x, r.y, 4f, r.height), new Color(0.46f, 0.88f, 1f, 0.95f));
+                GUI.Label(r, toast, _chipStyle);
+            }
+        }
+
+        private void DrawFreeObserveBar(float canvasW)
+        {
+            string moodLabel = FreeObservePhotoController.GetMoodLabel(_photoController.CurrentMood);
+            string text = $"[V] 退出观察 · [WASD/QE] 运镜 · [P] 拍照 · [T] 天色：{moodLabel} · [H] 隐藏界面 · [1/2] 接管";
+            float w = Mathf.Min(canvasW - 48f, 1040f);
+            Rect bar = new Rect(24f, 1020f, w, 40f);
+            DrawBox(bar, new Color(0.05f, 0.12f, 0.22f, 0.72f));
+            DrawBox(new Rect(bar.x, bar.y, 4f, bar.height), new Color(0.46f, 0.88f, 1f, 0.92f));
+            GUI.Label(bar, text, _chipStyle);
+        }
+
+        private void DrawReadingInteractionSubtitle(float canvasW)
+        {
+            if (_readingDirector == null || !_readingDirector.IsPlaying) return;
+            string sub = _readingDirector.ActiveSubtitle;
+            if (string.IsNullOrEmpty(sub)) return;
+
+            bool freeObserve = _photoController != null && _photoController.IsActive;
+            float y = freeObserve ? 956f : 892f;
+            const float w = 680f;
+            Rect box = new Rect((canvasW - w) * 0.5f, y, w, 38f);
+            DrawBox(box, new Color(0.05f, 0.11f, 0.20f, 0.66f));
+            DrawBox(new Rect(box.x, box.y, 4f, box.height), new Color(0.97f, 0.82f, 0.45f, 0.90f));
+            GUI.Label(box, sub, _chipStyle);
         }
 
         private void DrawHintsChip()
@@ -178,16 +246,16 @@ namespace ContextIsles.Runtime.UI
                 return;
             }
 
-            const float w = 382f;
-            const float h = 152f;
+            const float w = 406f;
+            const float h = 176f;
             DrawBox(new Rect(24f, 20f, w, h), new Color(0.06f, 0.14f, 0.24f, 0.78f));
             DrawBox(new Rect(24f, 20f, 4f, h), new Color(0.42f, 0.84f, 1f, 0.85f));
             string txt =
                 "鲸潮观测站 · 日常（[H] 收起）\n" +
-                "WASD 移动 · Shift 轻跑 · Space 跳/滑翔\n" +
+                "WASD 移动 · C/Ctrl 慢走 · Shift 轻跑 · Space 跳/滑翔\n" +
                 "1 / 2 无瞬移切换操控角色\n" +
-                "F 交谈 / 潮汐锚点（优先）\n" +
-                "G 邀请同行 / 原地休息 · Esc/Alt 鼠锁";
+                "F 交谈 / 潮汐锚点（优先） · G 邀请同行 / 休息\n" +
+                "V 自由观察 · P 拍照 · Esc/Alt 鼠锁";
             GUI.Label(new Rect(38f, 28f, w - 24f, h - 14f), txt, _hintStyle);
         }
 

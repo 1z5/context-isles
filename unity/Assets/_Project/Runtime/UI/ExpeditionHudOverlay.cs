@@ -58,7 +58,7 @@ namespace ContextIsles.Runtime.UI
         private void OnGUI()
         {
             if (_expedition == null || _whiteTex == null) return;
-            if (_expedition.IsBurstCinematicPlaying) return;
+            if (_expedition.IsBurstCinematicPlaying || _expedition.IsPhotoHudHidden) return;
             EnsureStyles();
 
             Matrix4x4 prev = GUI.matrix;

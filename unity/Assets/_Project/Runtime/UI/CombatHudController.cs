@@ -276,6 +276,7 @@ namespace ContextIsles.Runtime.UI
         {
             if (_encounter == null || _whiteTex == null) return;
             if (_encounter.BurstCinematic != null && _encounter.BurstCinematic.IsPlaying) return;
+            if (ResolveExpedition() != null && ResolveExpedition().IsPhotoHudHidden) return;
             EnsureStyles();
 
             Matrix4x4 prevMatrix = GUI.matrix;

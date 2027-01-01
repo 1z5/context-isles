@@ -41,6 +41,8 @@ namespace ContextIsles.Runtime.Characters
         private const float SlopeSnapProbeLift = 0.25f;
         private const float SlopeSnapSkinMargin = 0.025f;
         private const float DailySprintMultiplier = 1.22f;
+        private const float DailySlowWalkSpeed = 2.25f;
+        private const float DailyGroundDeceleration = 22f;
 
         private readonly RaycastHit[] _groundProbeHits = new RaycastHit[8];
         private CharacterController _controller;
@@ -78,8 +80,11 @@ namespace ContextIsles.Runtime.Characters
         private bool _externalJumpQueued;
         private bool _externalJumpHeld;
         private bool _externalDodgeQueued;
+        private bool _dailySlowWalkToggled;
 
         public float NormalizedSpeed { get; private set; }
+        public bool IsDailySlowWalkActive { get; private set; }
+        public void SetDailySlowWalk(bool enabled) => _dailySlowWalkToggled = enabled;
         public bool IsGrounded => _controller != null && _controller.isGrounded;
         public bool IsGliding => _isGliding;
         public float VerticalVelocity => _verticalVelocity;
@@ -342,6 +347,11 @@ namespace ContextIsles.Runtime.Characters
                 return;
             }
 
+            if (_externalBrainDrivingMotion)
+            {
+                return;
+            }
+
             if (_uiInputPaused)
             {
                 NormalizedSpeed = 0f;
@@ -387,6 +397,21 @@ namespace ContextIsles.Runtime.Characters
 
             bool dodgePressed = _allowCombatDodge && (_externalInputEnabled ? ConsumeExternalDodge() : ReadDodgePressed());
             bool dailySprintHeld = !_allowCombatDodge && !_externalInputEnabled && ReadShiftHeld();
+            if (!_allowCombatDodge)
+            {
+                Keyboard kb = Keyboard.current;
+                if (!_externalInputEnabled && kb != null && kb.cKey.wasPressedThisFrame)
+                {
+                    _dailySlowWalkToggled = !_dailySlowWalkToggled;
+                }
+
+                bool ctrlHeld = !_externalInputEnabled && kb != null && (kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed);
+                IsDailySlowWalkActive = !dailySprintHeld && (_dailySlowWalkToggled || ctrlHeld);
+            }
+            else
+            {
+                IsDailySlowWalkActive = false;
+            }
             if (dodgePressed && _dodgeRemaining <= 0f && _dodgeCooldownRemaining <= 0f)
             {
                 _dodgeDirection = desiredWorldDir.sqrMagnitude > 0.01f ? desiredWorldDir : transform.forward;
@@ -430,10 +455,12 @@ namespace ContextIsles.Runtime.Characters
             }
             else
             {
+                float baseSpeed = IsDailySlowWalkActive && !_isGliding ? DailySlowWalkSpeed : (_isGliding ? _glideHorizontalSpeed : _moveSpeed);
                 float sprintMult = (dailySprintHeld && !_isGliding && desiredWorldDir.sqrMagnitude > 0.0001f) ? DailySprintMultiplier : 1f;
-                float activeSpeed = (_isGliding ? _glideHorizontalSpeed : _moveSpeed) * _speedBoostMultiplier * sprintMult;
+                float activeSpeed = baseSpeed * _speedBoostMultiplier * sprintMult;
                 Vector3 targetHorizontalVelocity = desiredWorldDir * activeSpeed;
-                float accel = desiredWorldDir.sqrMagnitude > 0.0001f ? _groundAcceleration : _groundDeceleration;
+                float decel = _allowCombatDodge ? _groundDeceleration : DailyGroundDeceleration;
+                float accel = desiredWorldDir.sqrMagnitude > 0.0001f ? _groundAcceleration : decel;
                 _currentHorizontalVelocity = Vector3.MoveTowards(_currentHorizontalVelocity, targetHorizontalVelocity, accel * dt);
                 horizontalDisplacement = _currentHorizontalVelocity * dt;
 

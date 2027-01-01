@@ -15,12 +15,28 @@ namespace ContextIsles.Runtime.Audio
     public sealed class IslandAudioDirector : MonoBehaviour
     {
         private const int SampleRate = 22050;
+        private const float DailyBreezeVolume = 0.16f;
+        private const float TideBreezeVolume = 0.03f;
+
+        [Header("Optional CC0 / MIT Daily Audio")]
+        [SerializeField] private AudioClip _breezeAmbienceClip;
+        [SerializeField] private AudioClip _bookOpenClip;
+        [SerializeField] private AudioClip _bookCloseClip;
+        [SerializeField] private AudioClip[] _bookFlipClips = Array.Empty<AudioClip>();
+        [SerializeField] private AudioClip[] _clothClips = Array.Empty<AudioClip>();
+        [SerializeField] private AudioClip[] _grassFootstepClips = Array.Empty<AudioClip>();
+        [SerializeField] private AudioClip[] _stoneFootstepClips = Array.Empty<AudioClip>();
+        [SerializeField] private AudioClip _shutterClickA;
+        [SerializeField] private AudioClip _shutterClickB;
+        [SerializeField] private AudioClip _softUiTickClip;
 
         private AudioSource _campBgmSource;
         private AudioSource _tideBgmSource;
+        private AudioSource _breezeSource;
         private AudioSource _worldSfxSource;
         private AudioLowPassFilter _campFilter;
         private AudioLowPassFilter _tideFilter;
+        private int _foleyCursor;
 
         private AudioClip _campBgmClip;
         private AudioClip _tideBgmClip;
@@ -39,6 +55,33 @@ namespace ContextIsles.Runtime.Audio
 
         public bool IsUsingExternalCampBgm { get; private set; }
         public AudioClip ActiveCampBgmClip => _campBgmClip;
+        public bool HasBreezeAmbience => _breezeAmbienceClip != null;
+
+#if UNITY_EDITOR
+        public void ConfigureDailyAudioForEditor(
+            AudioClip breeze,
+            AudioClip bookOpen,
+            AudioClip bookClose,
+            AudioClip[] bookFlips,
+            AudioClip[] cloth,
+            AudioClip[] grassSteps,
+            AudioClip[] stoneSteps,
+            AudioClip shutterA,
+            AudioClip shutterB,
+            AudioClip softUiTick)
+        {
+            _breezeAmbienceClip = breeze;
+            _bookOpenClip = bookOpen;
+            _bookCloseClip = bookClose;
+            _bookFlipClips = bookFlips ?? Array.Empty<AudioClip>();
+            _clothClips = cloth ?? Array.Empty<AudioClip>();
+            _grassFootstepClips = grassSteps ?? Array.Empty<AudioClip>();
+            _stoneFootstepClips = stoneSteps ?? Array.Empty<AudioClip>();
+            _shutterClickA = shutterA;
+            _shutterClickB = shutterB;
+            _softUiTickClip = softUiTick;
+        }
+#endif
 
         private void Awake()
         {
@@ -91,6 +134,19 @@ namespace ContextIsles.Runtime.Audio
             _tideBgmSource.volume = 0f;
             _campBgmSource.Play();
             _tideBgmSource.Play();
+
+            if (_breezeAmbienceClip != null)
+            {
+                var breezeGo = new GameObject("AMB_ObservatoryBreeze");
+                breezeGo.transform.SetParent(transform, false);
+                _breezeSource = breezeGo.AddComponent<AudioSource>();
+                _breezeSource.clip = _breezeAmbienceClip;
+                _breezeSource.loop = true;
+                _breezeSource.playOnAwake = false;
+                _breezeSource.spatialBlend = 0f;
+                _breezeSource.volume = DailyBreezeVolume;
+                _breezeSource.Play();
+            }
         }
 
         private void OnDestroy()
@@ -110,16 +166,32 @@ namespace ContextIsles.Runtime.Audio
         public void PlayShardCollect() => PlayWorld(_shardCollectClip, 0.85f);
         public void PlayBridgeRepaired() => PlayWorld(_bridgeRepairClip, 0.95f);
         public void PlayVictoryFanfare() => PlayWorld(_victoryFanfareClip, 0.95f);
+        public void PlayBookOpen() => PlayVaried(_bookOpenClip, 0.55f, 0.96f, 1.04f);
+        public void PlayBookClose() => PlayVaried(_bookCloseClip, 0.58f, 0.95f, 1.03f);
+        public void PlayBookFlip() => PlayFromPool(_bookFlipClips, 0.55f, 0.94f, 1.06f);
+        public void PlayClothRustle() => PlayFromPool(_clothClips, 0.36f, 0.94f, 1.06f);
+        public void PlaySoftUiTick() => PlayVaried(_softUiTickClip, 0.35f, 0.98f, 1.03f);
+
+        public void PlayFootstep(bool onGrass, float volumeScale = 1f)
+            => PlayFromPool(onGrass ? _grassFootstepClips : _stoneFootstepClips, 0.24f * Mathf.Clamp01(volumeScale), 0.92f, 1.08f);
+
+        public void PlayShutter()
+        {
+            if (Application.isBatchMode || _worldSfxSource == null) return;
+            if (_shutterClickA != null) _worldSfxSource.PlayOneShot(_shutterClickA, 0.72f);
+            if (_shutterClickB != null) _worldSfxSource.PlayOneShot(_shutterClickB, 0.52f);
+        }
 
         private void Update()
         {
             if (Application.isBatchMode || _campBgmSource == null) return;
             float dt = Time.unscaledDeltaTime;
 
-            // Smooth crossfade between Camp and Tide BGM.
+            // Smooth crossfade between Camp and Tide BGM (+ duck breeze ambience in combat).
             _tideMix = Mathf.MoveTowards(_tideMix, _targetTideMix, dt * 0.85f);
             _campBgmSource.volume = (1f - _tideMix) * _campBgmBaseVolume;
             _tideBgmSource.volume = _tideMix * _tideBgmBaseVolume;
+            if (_breezeSource != null) _breezeSource.volume = Mathf.Lerp(DailyBreezeVolume, TideBreezeVolume, _tideMix);
 
             // Bullet-time / hitstop real-time low-pass filter sweep (docs/05 M3/M5).
             float targetCutoff = Time.timeScale < 0.75f ? 680f : 22000f;
@@ -146,6 +218,22 @@ namespace ContextIsles.Runtime.Audio
         {
             if (Application.isBatchMode || _worldSfxSource == null || clip == null) return;
             _worldSfxSource.PlayOneShot(clip, scale);
+        }
+
+        private void PlayFromPool(AudioClip[] pool, float scale, float minPitch, float maxPitch)
+        {
+            if (pool == null || pool.Length == 0) return;
+            _foleyCursor = (_foleyCursor + 1) % pool.Length;
+            PlayVaried(pool[_foleyCursor], scale, minPitch, maxPitch);
+        }
+
+        private void PlayVaried(AudioClip clip, float scale, float minPitch, float maxPitch)
+        {
+            if (Application.isBatchMode || _worldSfxSource == null || clip == null) return;
+            float prev = _worldSfxSource.pitch;
+            _worldSfxSource.pitch = UnityEngine.Random.Range(minPitch, maxPitch);
+            _worldSfxSource.PlayOneShot(clip, scale);
+            _worldSfxSource.pitch = prev;
         }
 
         /// <summary>16-second warm pentatonic sky-island acoustic celesta + soft pad loop (Cmaj9 -> Am9 -> Fmaj7 -> G6).</summary>

@@ -196,6 +196,13 @@ namespace ContextIsles.Editor
             blendTree.blendParameter = "Speed";
             blendTree.useAutomaticThresholds = false;
             blendTree.AddChild(idleClip, 0f);
+            string walkFbxPath = QuaterniusDailyAnimSetupTool.AnimationsDir + "/UAL_Walk_Loop.fbx";
+            AnimationClip walkClip = File.Exists(walkFbxPath) ? ExtractPrimaryClip(walkFbxPath) : null;
+            if (walkClip != null)
+            {
+                blendTree.AddChild(walkClip, 0.42f);
+                Debug.Log($"[ContextIsles Mixamo] Added 3-point walk clip '{walkClip.name}' ({walkClip.length:F2}s) at threshold 0.42.");
+            }
             blendTree.AddChild(runClip, 1f);
             sm.defaultState = locomotionState;
 

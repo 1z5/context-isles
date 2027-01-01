@@ -209,7 +209,7 @@ namespace ContextIsles.Runtime.Companion
                 _isMovingTowardLeader = true;
             }
 
-            Vector3 horizMove = ComputeHorizontalStep(leader, leaderPos, myPos, toTarget, distToSlot, flatDistToLeader, dt);
+            Vector3 horizMove = ComputeHorizontalStep(leader, leaderPos, myPos, toTarget, distToSlot, flatDistToLeader, leaderFlatSpeed, dt);
 
             // Prevent walking off open cliffs even when cutting across corners.
             if (horizMove.sqrMagnitude > 1e-6f
@@ -260,6 +260,7 @@ namespace ContextIsles.Runtime.Companion
             Vector3 toTarget,
             float distToSlot,
             float flatDistToLeader,
+            float leaderFlatSpeed,
             float dt)
         {
             Vector3 horizMove = Vector3.zero;
@@ -267,6 +268,10 @@ namespace ContextIsles.Runtime.Companion
             {
                 Vector3 dir = toTarget / distToSlot;
                 float targetSpeed = (flatDistToLeader > 2.6f || distToSlot > 0.65f) ? CatchUpSpeed : NormalFollowSpeed;
+                if (leaderFlatSpeed >= 0.08f && leaderFlatSpeed <= 0.56f && flatDistToLeader < 2.6f && distToSlot < 1.35f)
+                {
+                    targetSpeed = Mathf.Min(targetSpeed, 2.35f);
+                }
                 float slowFactor = Mathf.Clamp01(distToSlot / 0.72f);
                 targetSpeed *= Mathf.Max(0.24f, slowFactor);
                 _currentHorizSpeed = Mathf.MoveTowards(_currentHorizSpeed, targetSpeed, 30f * dt);

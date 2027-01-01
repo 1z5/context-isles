@@ -34,6 +34,8 @@ namespace ContextIsles.Runtime.Companion
         private IslandCharacterActor _possessedActor;
         private IslandCharacterActor _strollingPartner;
         private bool _isDailyActive = true;
+        private bool _isFreeObserveActive;
+        private string _preObservePossessedId;
         private bool _isInputPaused;
         private bool _waitForDigitRelease;
         private bool _hasSavedCameraOrbit;
@@ -45,8 +47,9 @@ namespace ContextIsles.Runtime.Companion
         public string PossessedCharacterId => _possessedActor != null ? _possessedActor.CharacterId : string.Empty;
         public IslandCharacterActor PossessedActor => _possessedActor;
         public bool IsDailyActive => _isDailyActive;
+        public bool IsFreeObserveActive => _isFreeObserveActive;
         public bool IsInputPaused => _isInputPaused;
-        public bool IsCompanionStrollActive => _strollingPartner != null && _strollingPartner != _possessedActor;
+        public bool IsCompanionStrollActive => _strollingPartner != null && (_isFreeObserveActive || _strollingPartner != _possessedActor);
         public IslandCharacterActor StrollingPartnerActor => IsCompanionStrollActive ? _strollingPartner : null;
 
         public event Action<IslandCharacterActor, IslandCharacterActor> PossessionChanged;
@@ -268,9 +271,88 @@ namespace ContextIsles.Runtime.Companion
             return partner != null ? partner.Interactable : null;
         }
 
+        public bool EnterFreeObserveMode()
+        {
+            if (!_isDailyActive || _isFreeObserveActive || _registry == null) return false;
+            IslandCharacterActor prev = _possessedActor;
+            _preObservePossessedId = prev != null ? prev.CharacterId : string.Empty;
+            bool prevHeldBook = prev != null && prev.IsHoldingReadingPose;
+
+            if (_cameraRig != null)
+            {
+                _cameraRig.CaptureOrbitState(out _savedCamYaw, out _savedCamPitch, out _savedCamDistance);
+                _hasSavedCameraOrbit = true;
+            }
+
+            _isFreeObserveActive = true;
+            _possessedActor = null;
+            if (prev != null)
+            {
+                prev.SetBehaviorMode(CompanionBehaviorMode.AutonomousCamp, preserveReadingPose: prevHeldBook);
+            }
+
+            if (_strollingPartner != null)
+            {
+                _strollingPartner.SetBehaviorMode(CompanionBehaviorMode.AutonomousCamp, preserveReadingPose: false);
+            }
+
+            PossessionChanged?.Invoke(prev, null);
+            return true;
+        }
+
+        public bool ExitFreeObserveMode(string overridePossessId = null)
+        {
+            if (!_isFreeObserveActive || _registry == null) return false;
+            string prevLeaderId = _preObservePossessedId;
+            string targetId = !string.IsNullOrEmpty(overridePossessId) ? overridePossessId : prevLeaderId;
+            IslandCharacterActor target = _registry.FindById(targetId) ?? _registry.GetAtSlot(0);
+            if (target == null) return false;
+
+            _isFreeObserveActive = false;
+            _preObservePossessedId = string.Empty;
+            bool hadStroll = _strollingPartner != null;
+            bool swappedWithStroller = hadStroll && ReferenceEquals(target, _strollingPartner);
+            if (swappedWithStroller && !string.IsNullOrEmpty(prevLeaderId))
+            {
+                IslandCharacterActor prevLeader = _registry.FindById(prevLeaderId);
+                if (prevLeader != null && !ReferenceEquals(prevLeader, target)) _strollingPartner = prevLeader;
+            }
+
+            _possessedActor = target;
+            bool keepClaudeBook = target.SupportsDeskReading && target.PerformanceDirector != null && target.PerformanceDirector.HasBookProp;
+            target.SetBehaviorMode(CompanionBehaviorMode.PlayerControlled, preserveReadingPose: keepClaudeBook);
+
+            for (int i = 0; i < _registry.Residents.Count; i++)
+            {
+                IslandCharacterActor r = _registry.Residents[i];
+                if (r == null || ReferenceEquals(r, target)) continue;
+                r.SetObserverTransform(target.transform);
+                bool isStroller = hadStroll && ReferenceEquals(r, _strollingPartner);
+                r.SetBehaviorMode(isStroller ? CompanionBehaviorMode.FollowingPartner : CompanionBehaviorMode.AutonomousCamp, preserveReadingPose: false);
+            }
+
+            if (_cameraRig != null)
+            {
+                if (!swappedWithStroller && string.IsNullOrEmpty(overridePossessId) && _hasSavedCameraOrbit)
+                {
+                    _cameraRig.RestoreOrbitState(_savedCamYaw, _savedCamPitch, _savedCamDistance, target.transform);
+                }
+                else
+                {
+                    _cameraRig.SetTargetSmooth(target.transform, DefaultCameraBlendSeconds);
+                }
+
+                _hasSavedCameraOrbit = false;
+            }
+
+            PossessionChanged?.Invoke(null, target);
+            if (hadStroll) StrollStateChanged?.Invoke(IsCompanionStrollActive, _strollingPartner);
+            return true;
+        }
+
         private void Update()
         {
-            if (!_isDailyActive || _isInputPaused || _registry == null) return;
+            if (!_isDailyActive || _isFreeObserveActive || _isInputPaused || _registry == null) return;
             Keyboard kb = Keyboard.current;
             if (kb == null) return;
 

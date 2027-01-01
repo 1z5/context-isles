@@ -23,6 +23,8 @@ namespace ContextIsles.Editor
     {
         public const string MainIslandScenePath = M0SceneSetupTool.ScenesDir + "/MainIsland.unity";
 
+        public static void BuildMainIslandSceneBatch() => BuildMainIslandScene();
+
         [MenuItem("ContextIsles/M2/Build MainIsland Scene")]
         public static void BuildMainIslandScene()
         {
@@ -184,6 +186,7 @@ namespace ContextIsles.Editor
             IslandAtmosphereController atmosphere = systems.AddComponent<IslandAtmosphereController>();
             atmosphere.ConfigureForEditor(pal.SkyboxAurora, sun, cam);
             IslandAudioDirector audioDirector = systems.AddComponent<IslandAudioDirector>();
+            ConfigureDailyAudioAssets(audioDirector);
 
             BossHallucinationController boss = CreateSummitBoss(eventBus, player.transform, accentGoldMat, telegraphTransMat, bridgeGlowMat);
 
@@ -211,7 +214,7 @@ namespace ContextIsles.Editor
             expeditionHud.ConfigureForEditor(expedition, player.transform);
 
             M4CompanionSceneSetupTool.AttachToScene(
-                systems, cam, orbitRig, eventBus, combatHud, expedition, switcher, deepSeekSo, claudeSo, visLib);
+                systems, cam, orbitRig, eventBus, combatHud, expedition, switcher, deepSeekSo, claudeSo, visLib, atmosphere, audioDirector);
 
             EditorSceneManager.SaveScene(scene, MainIslandScenePath);
 
@@ -342,6 +345,44 @@ namespace ContextIsles.Editor
         {
             Renderer r = go.GetComponent<Renderer>();
             if (r != null && mat != null) r.sharedMaterial = mat;
+        }
+
+        private static void ConfigureDailyAudioAssets(IslandAudioDirector audioDirector)
+        {
+            if (audioDirector == null) return;
+            const string rpg = QuaterniusDailyAnimSetupTool.RpgAudioDir;
+            const string imp = QuaterniusDailyAnimSetupTool.ImpactSoundsDir;
+            const string ui = "Assets/AssetsFree/ThirdParty/Kenney/InterfaceSounds";
+
+            AudioClip breeze = AssetDatabase.LoadAssetAtPath<AudioClip>(QuaterniusDailyAnimSetupTool.AmbientAudioPath);
+            AudioClip bookOpen = AssetDatabase.LoadAssetAtPath<AudioClip>(rpg + "/bookOpen.ogg");
+            AudioClip bookClose = AssetDatabase.LoadAssetAtPath<AudioClip>(rpg + "/bookClose.ogg");
+            AudioClip[] bookFlips = LoadClips(rpg + "/bookFlip1.ogg", rpg + "/bookFlip2.ogg", rpg + "/bookFlip3.ogg");
+            AudioClip[] cloth = LoadClips(rpg + "/cloth1.ogg", rpg + "/cloth2.ogg", rpg + "/cloth3.ogg");
+            AudioClip[] grassSteps = LoadClips(
+                imp + "/footstep_grass_000.ogg", imp + "/footstep_grass_001.ogg",
+                imp + "/footstep_grass_002.ogg", imp + "/footstep_grass_003.ogg", imp + "/footstep_grass_004.ogg");
+            AudioClip[] stoneSteps = LoadClips(
+                imp + "/footstep_concrete_000.ogg", imp + "/footstep_concrete_001.ogg",
+                imp + "/footstep_concrete_002.ogg", imp + "/footstep_concrete_003.ogg", imp + "/footstep_concrete_004.ogg");
+            AudioClip shutterA = AssetDatabase.LoadAssetAtPath<AudioClip>(ui + "/click_002.wav");
+            AudioClip shutterB = AssetDatabase.LoadAssetAtPath<AudioClip>(ui + "/switch_001.wav");
+            AudioClip softTick = AssetDatabase.LoadAssetAtPath<AudioClip>(ui + "/tick_001.wav");
+
+            audioDirector.ConfigureDailyAudioForEditor(
+                breeze, bookOpen, bookClose, bookFlips, cloth, grassSteps, stoneSteps, shutterA, shutterB, softTick);
+        }
+
+        private static AudioClip[] LoadClips(params string[] paths)
+        {
+            var list = new System.Collections.Generic.List<AudioClip>(paths.Length);
+            for (int i = 0; i < paths.Length; i++)
+            {
+                AudioClip c = AssetDatabase.LoadAssetAtPath<AudioClip>(paths[i]);
+                if (c != null) list.Add(c);
+            }
+
+            return list.ToArray();
         }
     }
 }
