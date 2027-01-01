@@ -120,7 +120,13 @@ namespace ContextIsles.Runtime.UI
             {
                 string toggleLabel = strolling ? "[G] 让她原地休息" : "[G] 邀请一起逛岛";
                 Rect pill = new Rect(64f, 728f, 250f, 42f);
-                if (GUI.Button(pill, toggleLabel, _buttonStyle))
+                if (Cursor.lockState == CursorLockMode.Locked)
+                {
+                    DrawBox(pill, new Color(0.06f, 0.16f, 0.28f, 0.84f));
+                    DrawBox(new Rect(pill.x, pill.y, 4f, pill.height), new Color(0.97f, 0.82f, 0.45f, 0.95f));
+                    GUI.Label(pill, toggleLabel, _chipStyle);
+                }
+                else if (GUI.Button(pill, toggleLabel, _buttonStyle))
                 {
                     _possession?.TryToggleStrollWithNearbyOrCurrentPartner();
                 }

@@ -34,6 +34,10 @@ namespace ContextIsles.Runtime.Companion
         private bool _isDailyActive = true;
         private bool _isInputPaused;
         private bool _waitForDigitRelease;
+        private bool _hasSavedCameraOrbit;
+        private float _savedCamYaw;
+        private float _savedCamPitch;
+        private float _savedCamDistance;
 
         public IslandResidentRegistry Registry => _registry;
         public string PossessedCharacterId => _possessedActor != null ? _possessedActor.CharacterId : string.Empty;
@@ -199,6 +203,7 @@ namespace ContextIsles.Runtime.Companion
                 string speakerId = _combatHud.ActiveDialogue != null ? _combatHud.ActiveDialogue.SpeakerId : string.Empty;
                 IslandCharacterActor speaker = !string.IsNullOrEmpty(speakerId) ? _registry.FindById(speakerId) : null;
                 speaker?.Expression?.ClearSpeechAndTempEmotion();
+                speaker?.PerformanceDirector?.ClearDialogueState();
                 _combatHud.DismissCampDialogue();
             }
 
@@ -237,6 +242,7 @@ namespace ContextIsles.Runtime.Companion
 
             IslandCharacterActor dismissed = _strollingPartner;
             _strollingPartner = null;
+            dismissed.PerformanceDirector?.ClearDialogueState();
             dismissed.SetBehaviorMode(CompanionBehaviorMode.AutonomousCamp, preserveReadingPose: false);
             StrollStateChanged?.Invoke(false, dismissed);
             return true;
@@ -316,6 +322,16 @@ namespace ContextIsles.Runtime.Companion
 
         private IReadOnlyList<DailyResidentSnapshot> CaptureResidentSnapshots()
         {
+            if (_cameraRig != null)
+            {
+                _cameraRig.CaptureOrbitState(out _savedCamYaw, out _savedCamPitch, out _savedCamDistance);
+                _hasSavedCameraOrbit = true;
+            }
+            else
+            {
+                _hasSavedCameraOrbit = false;
+            }
+
             var list = new List<DailyResidentSnapshot>(_registry != null ? _registry.Residents.Count : 0);
             if (_registry == null) return list;
             for (int i = 0; i < _registry.Residents.Count; i++)
@@ -381,7 +397,15 @@ namespace ContextIsles.Runtime.Companion
 
             if (_cameraRig != null && _possessedActor != null)
             {
-                _cameraRig.SetTargetImmediate(_possessedActor.transform);
+                if (_hasSavedCameraOrbit)
+                {
+                    _cameraRig.RestoreOrbitState(_savedCamYaw, _savedCamPitch, _savedCamDistance, _possessedActor.transform);
+                    _hasSavedCameraOrbit = false;
+                }
+                else
+                {
+                    _cameraRig.SetTargetImmediate(_possessedActor.transform);
+                }
             }
 
             PossessionChanged?.Invoke(null, _possessedActor);

@@ -95,6 +95,17 @@ namespace ContextIsles.Runtime.World
             if (_expression != null) _expression.SetHeadBias(0f, 0f, 0f);
         }
 
+        public void ClearDialogueState()
+        {
+            _chatRemaining = 0f;
+            if (CurrentState == CampPerformanceState.Chatting)
+            {
+                CurrentState = (IsClaudePartner && !_restAwayFromDesk)
+                    ? CampPerformanceState.Reading
+                    : CampPerformanceState.Noticed;
+            }
+        }
+
         public void ResetToCampReadingIfClaude()
         {
             if (!IsClaudePartner) return;
@@ -202,7 +213,11 @@ namespace ContextIsles.Runtime.World
                 {
                     _closingBookForMove = false;
                     if (_attachedBookProp != null) _attachedBookProp.SetActive(false);
-                    if (_expression != null) _expression.SetHeadBias(0f, 0f, 0f);
+                    if (_expression != null)
+                    {
+                        _expression.SetBaseMood(CharacterEmotion.Relaxed);
+                        _expression.SetHeadBias(0f, 0f, 0f);
+                    }
                 }
                 return;
             }

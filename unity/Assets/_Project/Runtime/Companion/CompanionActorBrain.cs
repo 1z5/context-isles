@@ -100,6 +100,8 @@ namespace ContextIsles.Runtime.Companion
                 _verticalVelocity = -2f;
                 _currentHorizSpeed = 0f;
                 _isMovingTowardLeader = false;
+                if (_actor.Mover != null) _actor.Mover.SetExternalNormalizedSpeed(0f);
+                if (_actor.Locomotion != null) _actor.Locomotion.SetExternalLocomotionTelemetry(true, 0f, true, 0f);
                 return;
             }
 

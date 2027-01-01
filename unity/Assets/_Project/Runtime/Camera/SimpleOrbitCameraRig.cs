@@ -55,6 +55,26 @@ namespace ContextIsles.Runtime.CameraRig
         public Transform CurrentTarget => _target;
         public Vector3 CurrentPivotPosition { get; private set; }
         public bool IsSmoothTransitioning => _isSmoothTransitioning;
+        public float CurrentYaw => _yaw;
+        public float CurrentPitch => _pitch;
+        public float DesiredDistance => _distance;
+
+        public void CaptureOrbitState(out float yaw, out float pitch, out float distance)
+        {
+            yaw = _yaw;
+            pitch = _pitch;
+            distance = _distance;
+        }
+
+        public void RestoreOrbitState(float yaw, float pitch, float distance, Transform target)
+        {
+            _yaw = yaw;
+            _pitch = Mathf.Clamp(pitch, _minPitch, _maxPitch);
+            _distance = Mathf.Clamp(distance, _minDistance, _maxDistance);
+            _currentDistance = _distance;
+            _isTargetLocked = false;
+            SetTargetImmediate(target);
+        }
 
         public bool IsTargetLocked => _isTargetLocked && _lockOnCandidate != null && _lockOnCandidate.gameObject.activeInHierarchy;
         public bool IsCursorLocked => Cursor.lockState == CursorLockMode.Locked;

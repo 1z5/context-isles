@@ -241,7 +241,7 @@ namespace ContextIsles.Runtime.UI
         private void Update()
         {
             float dt = Time.unscaledDeltaTime;
-            if (_encounter != null && !_encounter.IsInputPausedForUi
+            if (_encounter != null && !_encounter.IsInputPausedForUi && !IsCleanDailyShell
                 && Keyboard.current != null && Keyboard.current.hKey.wasPressedThisFrame)
             {
                 _showFullKeybindHelp = !_showFullKeybindHelp;

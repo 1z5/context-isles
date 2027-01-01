@@ -33,6 +33,7 @@ namespace ContextIsles.Tests.PlayMode
         private string _savePath;
         private float _origStep;
         private Keyboard _kb;
+        private Mouse _mouse;
         private InputSettings.BackgroundBehavior _origBg;
         private InputSettings.EditorInputBehaviorInPlayMode _origEditorInput;
 
@@ -66,6 +67,8 @@ namespace ContextIsles.Tests.PlayMode
             InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
             _kb = InputSystem.AddDevice<Keyboard>("PhaseCC1aIntegrationKb");
             _kb.MakeCurrent();
+            _mouse = InputSystem.AddDevice<Mouse>("PhaseCC1aIntegrationMouse");
+            _mouse.MakeCurrent();
 
             _tempDir = Path.Combine(Path.GetTempPath(), "contextisles_c1a_int_" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(_tempDir);
@@ -103,6 +106,14 @@ namespace ContextIsles.Tests.PlayMode
                 InputSystem.Update();
                 InputSystem.RemoveDevice(_kb);
                 _kb = null;
+            }
+
+            if (_mouse != null && _mouse.added)
+            {
+                InputSystem.QueueStateEvent(_mouse, new MouseState());
+                InputSystem.Update();
+                InputSystem.RemoveDevice(_mouse);
+                _mouse = null;
             }
 
             if (_timeScale != null) _timeScale.ResetAll();
@@ -164,13 +175,18 @@ namespace ContextIsles.Tests.PlayMode
             for (int i = 0; i < 4; i++) yield return null;
             Assert.That(_combatHud.IsCampDialogueActive, Is.True);
 
-            // Pressing E / Q in daily mode must fire zero combat skills and leave camera unlocked.
+            // Pressing E / Q / LMB in daily mode must fire zero combat skills and leave camera unlocked.
             int tokenBefore = _encounter.TokenPool.Current;
             yield return PressKey(Key.E);
             yield return PressKey(Key.Q);
+            _mouse.MakeCurrent();
+            InputSystem.QueueStateEvent(_mouse, new MouseState { buttons = 1 });
+            yield return null;
+            InputSystem.QueueStateEvent(_mouse, new MouseState { buttons = 0 });
             yield return null;
             Assert.That(_encounter.TokenPool.Current, Is.EqualTo(tokenBefore));
             Assert.That(_encounter.ContextManager.GetEligiblePayload(), Is.Null);
+            Assert.That(_encounter.HasPendingNormalStrike, Is.False);
             Assert.That(_cameraRig.IsUiPaused, Is.False);
 
             // Invite Claude via [G] and walk DeepSeek toward CampSpawn -> Claude follows & stows book.
@@ -212,19 +228,25 @@ namespace ContextIsles.Tests.PlayMode
             Vector3 anchorStand = _tideAnchor.transform.position + new Vector3(1.4f, 0.08f, -1.2f);
             _dsActor.Mover.TeleportTo(anchorStand, (_tideAnchor.transform.position - anchorStand).normalized);
             _clActor.TeleportQuietly(anchorStand + new Vector3(1.0f, 0f, -0.5f), Quaternion.identity);
-            for (int i = 0; i < 8; i++) yield return null;
+            for (int i = 0; i < 90; i++) yield return null; // Let strolling Claude settle facing DeepSeek before snapshotting.
 
             Assert.That(_expedition.NearbyInteractable?.Kind, Is.EqualTo(WorldInteractableKind.TideAnchor),
                 "Blue TideAnchor MUST keep strict [F] priority even when a companion stands beside the player.");
 
             Vector3 savedDsPos = _dsActor.transform.position;
+            Quaternion savedDsRot = _dsActor.transform.rotation;
             Vector3 savedClPos = _clActor.transform.position;
+            Quaternion savedClRot = _clActor.transform.rotation;
+            _cameraRig.SetExternalOrbit(true, 47f, 19f, 6.4f);
+            yield return null;
 
-            // 1. Abandon via anchor Key.F, confirm while holding Key.F across 2 frames -> ZERO second Tide launch!
+            // 1. Abandon via anchor Key.F after orbiting/zooming camera in Tide, confirm while holding Key.F across 2 frames -> ZERO second Tide launch!
             yield return PressKey(Key.F);
             for (int i = 0; i < 4; i++) yield return null;
             Assert.That(_expedition.RunState.Phase, Is.EqualTo(ExpeditionPhase.TideActive));
             Assert.That(_dsActor.gameObject.activeInHierarchy || _clActor.gameObject.activeInHierarchy, Is.False);
+            _cameraRig.SetExternalOrbit(true, 162f, 28f, 3.6f);
+            yield return null;
 
             yield return PressKey(Key.F); // Abandon anchor
             for (int i = 0; i < 3; i++) yield return null;
@@ -236,33 +258,82 @@ namespace ContextIsles.Tests.PlayMode
             yield return null;
             SetKeys();
             for (int i = 0; i < 8; i++) yield return null;
-            AssertDailyRestored(savedDsPos, savedClPos);
+            AssertDailyRestored(savedDsPos, savedDsRot, savedClPos, savedClRot, 47f, 19f, 6.4f);
 
-            // 2. Defeat via enemy hazard, confirm via Key.F -> ZERO bleed re-launch, exact restoration.
+            // 2. Defeat via enemy hazard, confirm via Key.Enter -> exact restoration.
             yield return PressKey(Key.F);
             for (int i = 0; i < 4; i++) yield return null;
             Assert.That(_expedition.RunState.Phase, Is.EqualTo(ExpeditionPhase.TideActive));
+            _cameraRig.SetExternalOrbit(true, 112f, 24f, 4.1f);
             _encounter.ResolveEnemyHazard(8811, _expedition.CombatMover.transform.position, 10f, false, 99999);
             for (int i = 0; i < 3; i++) yield return null;
             Assert.That(_expedition.IsSettlementOpen, Is.True);
             Assert.That(_expedition.SaveData.LastOutcome, Is.EqualTo("Defeat"));
 
-            yield return PressKey(Key.F);
+            yield return PressKey(Key.Enter);
             for (int i = 0; i < 8; i++) yield return null;
-            AssertDailyRestored(savedDsPos, savedClPos);
+            AssertDailyRestored(savedDsPos, savedDsRot, savedClPos, savedClRot, 47f, 19f, 6.4f);
 
-            // 3. Victory via Boss defeat, confirm via Key.Enter -> exact restoration.
+            // 3. Victory via Boss defeat, confirm via virtual Key.F -> ZERO bleed re-launch & exact restoration.
             yield return PressKey(Key.F);
             for (int i = 0; i < 4; i++) yield return null;
             Assert.That(_expedition.RunState.Phase, Is.EqualTo(ExpeditionPhase.TideActive));
+            _cameraRig.SetExternalOrbit(true, 205f, 30f, 3.2f);
             _encounter.Boss.ApplyDamage(_encounter.Boss.CurrentHp, 0f, false);
             for (int i = 0; i < 3; i++) yield return null;
             Assert.That(_expedition.IsSettlementOpen, Is.True);
             Assert.That(_expedition.SaveData.LastOutcome, Is.EqualTo("Victory"));
 
-            yield return PressKey(Key.Enter);
+            yield return PressKey(Key.F);
             for (int i = 0; i < 8; i++) yield return null;
-            AssertDailyRestored(savedDsPos, savedClPos);
+            AssertDailyRestored(savedDsPos, savedDsRot, savedClPos, savedClRot, 47f, 19f, 6.4f);
+        }
+
+        [UnityTest]
+        public IEnumerator Row5_DailyHKeyDoesNotLeakToTide_RampFollow_AndReadingClaudeTideRoundTrip()
+        {
+            // 1. Daily [H] toggles only daily hints chip, NOT CombatHudController._showFullKeybindHelp!
+            Assert.That(_combatHud.IsKeybindHelpExpanded, Is.False);
+            yield return PressKey(Key.H);
+            yield return null;
+            _expedition.StartComputeTide("exp_c1a_h_isolation");
+            yield return null;
+            Assert.That(_combatHud.IsKeybindHelpExpanded, Is.False, "Daily [H] press must not leak into Tide combat HUD.");
+            _encounter.Boss.ApplyDamage(_encounter.Boss.CurrentHp, 0f, false);
+            yield return null;
+            yield return PressKey(Key.Enter);
+            for (int i = 0; i < 4; i++) yield return null;
+
+            // 2. Reading Claude Tide round-trip keeps reading pose & handheld book intact.
+            yield return PressKey(Key.Digit2);
+            for (int i = 0; i < 4; i++) yield return null;
+            Assert.That(_clActor.IsHoldingReadingPose && _clActor.PerformanceDirector.HasBookProp, Is.True);
+            _expedition.StartComputeTide("exp_c1a_reading_roundtrip");
+            yield return null;
+            _encounter.ResolveEnemyHazard(8899, _expedition.CombatMover.transform.position, 10f, false, 99999);
+            yield return null;
+            yield return PressKey(Key.F);
+            for (int i = 0; i < 6; i++) yield return null;
+            Assert.That(_possession.PossessedCharacterId, Is.EqualTo(CharacterIds.Claude));
+            Assert.That(_clActor.IsHoldingReadingPose, Is.True);
+            Assert.That(_clActor.PerformanceDirector.HasBookProp, Is.True);
+
+            // 3. Stroll follow down Ramp_CampToMeadow (from Camp +8m down onto Meadow ramp/ground).
+            yield return PressKey(Key.Digit1);
+            yield return null;
+            _dsActor.Mover.TeleportTo(new Vector3(9.0f, 8.08f, -24.5f), Vector3.forward);
+            _clActor.TeleportQuietly(new Vector3(9.0f, 8.08f, -26.2f), Quaternion.identity);
+            Assert.That(_possession.InvitePartner(CharacterIds.Claude), Is.True);
+            _cameraRig.SetExternalOrbit(true, 0f, 16f, 5.0f);
+            for (int i = 0; i < 4; i++) yield return null;
+            SetKeys(Key.W);
+            for (int i = 0; i < 160; i++) yield return null;
+            SetKeys();
+            for (int i = 0; i < 120; i++) yield return null;
+
+            Assert.That(_dsActor.transform.position.y, Is.LessThan(2.0f), "DeepSeek should descend Ramp_CampToMeadow.");
+            Assert.That(_clActor.transform.position.y, Is.LessThan(3.5f), "Claude should follow down Ramp_CampToMeadow.");
+            Assert.That(FlatDist(_dsActor.transform.position, _clActor.transform.position), Is.InRange(1.0f, 4.5f));
         }
 
         [UnityTest]
@@ -287,7 +358,10 @@ namespace ContextIsles.Tests.PlayMode
             AssertShardsInactive();
         }
 
-        private void AssertDailyRestored(Vector3 savedDsPos, Vector3 savedClPos)
+        private void AssertDailyRestored(
+            Vector3 savedDsPos, Quaternion savedDsRot,
+            Vector3 savedClPos, Quaternion savedClRot,
+            float expectedYaw, float expectedPitch, float expectedDist)
         {
             Assert.That(_expedition.RunState.Phase, Is.EqualTo(ExpeditionPhase.CampCasual));
             Assert.That(_expedition.IsDailyModeActive, Is.True);
@@ -298,7 +372,13 @@ namespace ContextIsles.Tests.PlayMode
             Assert.That(_possession.PossessedCharacterId, Is.EqualTo(CharacterIds.DeepSeek));
             Assert.That(_possession.IsCompanionStrollActive, Is.True);
             Assert.That(Vector3.Distance(_dsActor.transform.position, savedDsPos), Is.LessThan(0.15f));
+            Assert.That(Quaternion.Angle(_dsActor.transform.rotation, savedDsRot), Is.LessThan(1.0f));
             Assert.That(Vector3.Distance(_clActor.transform.position, savedClPos), Is.LessThan(0.25f));
+            Assert.That(Quaternion.Angle(_clActor.transform.rotation, savedClRot), Is.LessThan(1.5f));
+            Assert.That(_cameraRig.CurrentTarget, Is.SameAs(_dsActor.transform));
+            Assert.That(Mathf.Abs(Mathf.DeltaAngle(_cameraRig.CurrentYaw, expectedYaw)), Is.LessThan(0.5f));
+            Assert.That(Mathf.Abs(_cameraRig.CurrentPitch - expectedPitch), Is.LessThan(0.5f));
+            Assert.That(Mathf.Abs(_cameraRig.DesiredDistance - expectedDist), Is.LessThan(0.05f));
         }
 
         private static void AssertShardsInactive()
