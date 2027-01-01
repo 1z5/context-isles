@@ -51,13 +51,48 @@ namespace ContextIsles.Runtime.CameraRig
         private float _smoothBlendElapsed = 1f;
         private float _smoothBlendDuration;
         private bool _isSmoothTransitioning;
+        private bool _softFramingActive;
+        private bool _softFramingSavedDistanceValid;
+        private float _preSoftFramingDistance;
+        private Vector3 _softFramingPivot;
+        private float _softFramingYaw;
+        private float _softFramingPitch;
+        private float _softFramingDistance;
 
         public Transform CurrentTarget => _target;
         public Vector3 CurrentPivotPosition { get; private set; }
         public bool IsSmoothTransitioning => _isSmoothTransitioning;
+        public bool IsSoftFramingActive => _softFramingActive;
         public float CurrentYaw => _yaw;
         public float CurrentPitch => _pitch;
         public float DesiredDistance => _distance;
+
+        public void SetSoftFramingHint(bool active, Vector3 worldPivot = default, float desiredYaw = 0f, float desiredPitch = 11f, float desiredDistance = 2.85f)
+        {
+            if (active)
+            {
+                if (!_softFramingActive)
+                {
+                    _preSoftFramingDistance = _distance;
+                    _softFramingSavedDistanceValid = true;
+                }
+
+                _softFramingActive = true;
+                _softFramingPivot = worldPivot;
+                _softFramingYaw = desiredYaw;
+                _softFramingPitch = Mathf.Clamp(desiredPitch, _minPitch, _maxPitch);
+                _softFramingDistance = Mathf.Clamp(desiredDistance, _minDistance, _maxDistance);
+            }
+            else if (_softFramingActive)
+            {
+                _softFramingActive = false;
+                if (_softFramingSavedDistanceValid)
+                {
+                    _distance = Mathf.Clamp(_preSoftFramingDistance, _minDistance, _maxDistance);
+                    _softFramingSavedDistanceValid = false;
+                }
+            }
+        }
 
         public void CaptureOrbitState(out float yaw, out float pitch, out float distance)
         {
@@ -217,7 +252,18 @@ namespace ContextIsles.Runtime.CameraRig
 
             Vector3 desiredPivot = _target.position + _pivotOffset;
             Vector3 pivot;
-            if (_isSmoothTransitioning)
+            if (_softFramingActive && !_externalOrbitEnabled && !_isUiPaused)
+            {
+                float dt = Time.unscaledDeltaTime;
+                pivot = Vector3.Lerp(
+                    CurrentPivotPosition.sqrMagnitude > 0.0001f ? CurrentPivotPosition : desiredPivot,
+                    _softFramingPivot,
+                    1f - Mathf.Exp(-2.2f * dt));
+                _yaw = Mathf.LerpAngle(_yaw, _softFramingYaw, 1f - Mathf.Exp(-2.0f * dt));
+                _pitch = Mathf.Lerp(_pitch, _softFramingPitch, 1f - Mathf.Exp(-2.0f * dt));
+                _distance = Mathf.Lerp(_distance, _softFramingDistance, 1f - Mathf.Exp(-2.0f * dt));
+            }
+            else if (_isSmoothTransitioning)
             {
                 _smoothBlendElapsed += Time.unscaledDeltaTime;
                 float u = Mathf.Clamp01(_smoothBlendElapsed / _smoothBlendDuration);
@@ -412,6 +458,11 @@ namespace ContextIsles.Runtime.CameraRig
             if (_cursorLocked || mouse.middleButton.isPressed)
             {
                 Vector2 delta = mouse.delta.ReadValue();
+                if (_softFramingActive && delta.sqrMagnitude > 4f)
+                {
+                    _softFramingActive = false;
+                    _softFramingSavedDistanceValid = false;
+                }
                 if (!IsTargetLocked)
                 {
                     _yaw += delta.x * _yawSensitivity;
@@ -423,6 +474,11 @@ namespace ContextIsles.Runtime.CameraRig
             float scrollY = mouse.scroll.ReadValue().y;
             if (Mathf.Abs(scrollY) > 0.01f)
             {
+                if (_softFramingActive)
+                {
+                    _softFramingActive = false;
+                    _softFramingSavedDistanceValid = false;
+                }
                 _distance = Mathf.Clamp(_distance - Mathf.Sign(scrollY) * _zoomStep, _minDistance, _maxDistance);
             }
         }

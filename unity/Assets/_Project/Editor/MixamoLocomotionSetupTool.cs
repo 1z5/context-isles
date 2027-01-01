@@ -200,8 +200,11 @@ namespace ContextIsles.Editor
             AnimationClip walkClip = File.Exists(walkFbxPath) ? ExtractPrimaryClip(walkFbxPath) : null;
             if (walkClip != null)
             {
-                blendTree.AddChild(walkClip, 0.42f);
-                Debug.Log($"[ContextIsles Mixamo] Added 3-point walk clip '{walkClip.name}' ({walkClip.length:F2}s) at threshold 0.42.");
+                blendTree.AddChild(walkClip, 0.29f);
+                ChildMotion[] children = blendTree.children;
+                children[1].timeScale = 1.35f;
+                blendTree.children = children;
+                Debug.Log($"[ContextIsles Mixamo] Added 3-point walk clip '{walkClip.name}' ({walkClip.length:F2}s) at threshold 0.29 (timeScale=1.35).");
             }
             blendTree.AddChild(runClip, 1f);
             sm.defaultState = locomotionState;

@@ -76,7 +76,7 @@ namespace ContextIsles.Runtime.Companion
                 DailyResidentSnapshot s = snapshots[i];
                 IslandCharacterActor r = registry.FindById(s.CharacterId);
                 if (r == null) continue;
-                r.SetObserverTransform(possessedActor != null ? possessedActor.transform : null);
+                r.SetObserverTransform((possessedActor != null && !ReferenceEquals(r, possessedActor)) ? possessedActor.transform : null);
                 CompanionBehaviorMode mode = ReferenceEquals(r, possessedActor)
                     ? CompanionBehaviorMode.PlayerControlled
                     : (ReferenceEquals(r, strollingPartner) ? CompanionBehaviorMode.FollowingPartner : CompanionBehaviorMode.AutonomousCamp);

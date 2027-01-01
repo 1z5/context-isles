@@ -41,8 +41,7 @@ namespace ContextIsles.Runtime.Characters
         private const float SlopeSnapProbeLift = 0.25f;
         private const float SlopeSnapSkinMargin = 0.025f;
         private const float DailySprintMultiplier = 1.22f;
-        private const float DailySlowWalkSpeed = 2.25f;
-        private const float DailyGroundDeceleration = 22f;
+        private const float DailySlowWalkSpeed = 1.60f;
 
         private readonly RaycastHit[] _groundProbeHits = new RaycastHit[8];
         private CharacterController _controller;
@@ -84,7 +83,11 @@ namespace ContextIsles.Runtime.Characters
 
         public float NormalizedSpeed { get; private set; }
         public bool IsDailySlowWalkActive { get; private set; }
-        public void SetDailySlowWalk(bool enabled) => _dailySlowWalkToggled = enabled;
+        public void SetDailySlowWalk(bool enabled)
+        {
+            _dailySlowWalkToggled = enabled;
+            if (!_allowCombatDodge) IsDailySlowWalkActive = enabled;
+        }
         public bool IsGrounded => _controller != null && _controller.isGrounded;
         public bool IsGliding => _isGliding;
         public float VerticalVelocity => _verticalVelocity;
@@ -400,11 +403,6 @@ namespace ContextIsles.Runtime.Characters
             if (!_allowCombatDodge)
             {
                 Keyboard kb = Keyboard.current;
-                if (!_externalInputEnabled && kb != null && kb.cKey.wasPressedThisFrame)
-                {
-                    _dailySlowWalkToggled = !_dailySlowWalkToggled;
-                }
-
                 bool ctrlHeld = !_externalInputEnabled && kb != null && (kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed);
                 IsDailySlowWalkActive = !dailySprintHeld && (_dailySlowWalkToggled || ctrlHeld);
             }
@@ -459,8 +457,7 @@ namespace ContextIsles.Runtime.Characters
                 float sprintMult = (dailySprintHeld && !_isGliding && desiredWorldDir.sqrMagnitude > 0.0001f) ? DailySprintMultiplier : 1f;
                 float activeSpeed = baseSpeed * _speedBoostMultiplier * sprintMult;
                 Vector3 targetHorizontalVelocity = desiredWorldDir * activeSpeed;
-                float decel = _allowCombatDodge ? _groundDeceleration : DailyGroundDeceleration;
-                float accel = desiredWorldDir.sqrMagnitude > 0.0001f ? _groundAcceleration : decel;
+                float accel = desiredWorldDir.sqrMagnitude > 0.0001f ? _groundAcceleration : _groundDeceleration;
                 _currentHorizontalVelocity = Vector3.MoveTowards(_currentHorizontalVelocity, targetHorizontalVelocity, accel * dt);
                 horizontalDisplacement = _currentHorizontalVelocity * dt;
 

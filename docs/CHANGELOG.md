@@ -2,6 +2,12 @@
 
 All notable milestone and tuning changes for ContextIsles are recorded here (keeping `docs/01-combat-design.md` focused on frozen gameplay rules).
 
+## Phase C1a & C1b · 干净日常主岛、自主偷看书互动与自由观察摄影 (2027-01-01)
+- **Phase C1a 日常底座与双角色独立实体**：`MainIsland.unity` 升级为默认洁净日常态（隐藏战斗栏/资源计数/自动返营战报、暂停结晶拾取）；`DeepSeek` 与 `Claude` 作为独立常驻实体存在，支持 `[1]/[2]` 零瞬移/零重建切换操控权（切至阅读态 Claude 保留书本至主动移动）、`[G]` 邀请/解散动态斜并肩同行（含悬崖保护与停步先注视 `2.4s` 再平滑共望云海）以及可选潮汐战斗快照/恢复；统一双角色 2D 半身立绘并接入 8 张像素锁定情绪差分及 Google Lyria 日常午后 BGM（受限隔离）。
+- **Phase C1b 素材管线（CC0 / MIT）**：精选入库 Kenney `Interface Sounds`（16 WAV）、`Input Prompts`（16 PNG）、`RPG Audio`（10 OGG）、`Impact Sounds`（10 OGG）、自研程序合成 24s 无缝立体声清风底噪 `amb_observatory_breeze.wav`（MIT）及 Quaternius `UAL 1 & 2` 精选 15 条 Humanoid 日常动作；`Locomotion_Local.controller` 升级为 `Idle / UAL_Walk_Loop / Run` 三段混合树（步幅实测校准为阈值 `0.29` / `timeScale=1.35`），Claude 单独覆盖 `UAL_Walk_Formal_Loop`；DeepSeek `lilToon` 发色向蓝灰渐变收敛。
+- **~20 秒自主偷看书互动（`CampReadingInteractionDirector`）**：开局静待约 4.5s 自动触发（无需按键或摆位），DeepSeek 绕过火炉轻步凑至 Claude 左肩侧探头偷看，通过叠加躯干前倾/侧转（`SetBodyLeanBias`）与更明显的护书/分书倾角演绎 5 拍互动（`PeekIn → ShiftAway → LeanCloser → SmileAndShare → SettleBack`），期间默认环绕相机执行不抢权的柔顺双人构图（方案 A，鼠标/滚轮即刻交还），`[W]`/`[1]`/`[2]` 即刻取消且零传送、不破坏同行状态。
+- **自由观察摄影（`FreeObservePhotoController` + `PhotoAlbumStorage`）与评审修复**：`[V]` 自由观察保留同行关系且**不打断进行中的偷看书互动**；修复自由观察自注视挥手 bug（清空全员 observer）；`[T]` 循环「晴空午后 / 橘金黄昏 / 极光夜空」，`[H]` 隐藏全部 UI，`[P]` 由 `RenderTexture` 直出零 HUD PNG 并原子写入 `album_index.json`；`[C]` 全局慢走（`1.60 m/s` 匹配校准步幅 + 左上角轻提示，保持原日常停步减速度 `40 m/s²`）；`IslandAudioDirector` 改为 4 路音源池实现真实音高随机化。
+
 ## M3.10b · 「鲸潮观测站」营地到草地构图重塑、坡脚过渡与下坡跳跃修复 (2026-12-30)
 - **M3.10a 尾项独立收口（已单独提交 `4e31a18`）**：`M310RgbaClipRecorder` 新增零卡顿延后静帧队列 `QueueStillForNextFrame`，修复栈顶黄金接力处因内联 `SaveStill` 引起的 `+50.1ms` 录制音画提前（复测收敛至 `+16.2ms / 0.49` 帧）；`CombatActionPromptResolver` 补齐低 Token（`<15` 提示 `普攻回 Token`）与 Claude 破防超 9m 越距（提示 `靠近再放 [Q]`）回归测试。
 - **$0 开源合规场景资产与原创观测站模型**：精选引入 **Quaternius CC0 1.0** `Stylized Nature MegaKit`（20 FBX + 11 PNG）与 `Fantasy Props MegaKit`（14 FBX + 3 PNG）至 `Assets/AssetsFree/ThirdParty/Quaternius/`（保留原档 `LICENSE.txt`）；新增无头 Blender 5.2.6 脚本 `tools/blender/generate_m310b_observatory_assets.py` 生成 13 份原创 MIT 观测站/分层浮岛岩壁/破碎星环/云海 `.fbx` 至 `Assets/AssetsFree/Models/M310b/` 与原创 MIT URP 17 HLSL `ContextIsles/StylizedCloudBank` 着色器，全数登记 `docs/ASSET_LEDGER.md`（零 `AssetsRestricted` 依赖）。

@@ -88,9 +88,15 @@ namespace ContextIsles.Runtime.Photo
             if (_isActive) return;
             if (_dailyCoordinator != null && !_dailyCoordinator.IsDailyMode) return;
             if (_expedition != null && (_expedition.IsModDraftOpen || _expedition.IsSettlementOpen || _expedition.IsBurstCinematicPlaying)) return;
-            if (_possession == null || !_possession.EnterFreeObserveMode()) return;
+            if (_possession == null) return;
 
             _isActive = true;
+            if (!_possession.EnterFreeObserveMode())
+            {
+                _isActive = false;
+                return;
+            }
+
             _isHudHidden = false;
             if (_mainCamera != null)
             {

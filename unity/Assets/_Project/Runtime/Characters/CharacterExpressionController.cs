@@ -41,12 +41,13 @@ namespace ContextIsles.Runtime.Characters
         private string _boundCharacterId = string.Empty;
         private bool _isDeepSeekMorphs, _whaleTailFlared, _hasLookWorldPoint, _isBusSubscribed;
         private SkinnedMeshRenderer _faceRenderer, _mouthRenderer;
-        private Transform _upperChestBone, _neckBone, _headBone, _leftEyeBone, _rightEyeBone, _tailRootBone, _lookTarget;
+        private Transform _spineBone, _chestBone, _upperChestBone, _neckBone, _headBone, _leftEyeBone, _rightEyeBone, _tailRootBone, _lookTarget;
         private Component _vrmInstance; private object _springBoneRuntime; private MethodInfo _setJointLevelMethod;
         private Vector3 _lastTailGravityDir, _lookWorldPoint;
         private CharacterEmotion _baseMood = CharacterEmotion.Neutral, _overrideEmotion = CharacterEmotion.Neutral;
         private float _overrideEmotionRemaining, _speechRemaining, _speechPhase, _targetGazeWeight, _currentGazeWeight, _smoothedYaw, _smoothedPitch;
         private float _biasPitch, _biasRoll, _biasYaw, _smoothedBiasPitch, _smoothedBiasRoll, _smoothedBiasYaw, _blinkTimer = 2.6f, _blinkProgress = -1f;
+        private float _bodyLeanPitch, _bodyLeanRoll, _bodyLeanYaw, _smoothedBodyLeanPitch, _smoothedBodyLeanRoll, _smoothedBodyLeanYaw;
         private float _currentBlinkWeight, _currentSmileWeight, _currentMouthWeight, _wSmile, _wFocus, _wRelax, _wSurprise;
 
         public bool HasExpressionRig { get; private set; }
@@ -108,6 +109,7 @@ namespace ContextIsles.Runtime.Characters
         public void SetLookWorldPoint(Vector3 worldPoint, float weight = 1f) { _lookTarget = null; _hasLookWorldPoint = true; _lookWorldPoint = worldPoint; _targetGazeWeight = Mathf.Clamp01(weight); }
         public void ClearLookTarget() { _lookTarget = null; _hasLookWorldPoint = false; _targetGazeWeight = 0f; }
         public void SetHeadBias(float pitchDegrees, float rollDegrees, float yawDegrees = 0f) { _biasPitch = Mathf.Clamp(pitchDegrees, -25f, 28f); _biasRoll = Mathf.Clamp(rollDegrees, -20f, 20f); _biasYaw = Mathf.Clamp(yawDegrees, -35f, 35f); }
+        public void SetBodyLeanBias(float pitchDegrees, float rollDegrees, float yawDegrees = 0f) { _bodyLeanPitch = Mathf.Clamp(pitchDegrees, -12f, 26f); _bodyLeanRoll = Mathf.Clamp(rollDegrees, -18f, 18f); _bodyLeanYaw = Mathf.Clamp(yawDegrees, -30f, 30f); }
         public void TriggerSpeechPulse(float durationSeconds) => _speechRemaining = Mathf.Max(_speechRemaining, Mathf.Max(0f, durationSeconds));
         public void ClearSpeechAndTempEmotion() { _speechRemaining = 0f; _speechPhase = 0f; _currentMouthWeight = 0f; _overrideEmotionRemaining = 0f; _overrideEmotion = CharacterEmotion.Neutral; }
         public void SetWhaleTailFlare(bool enabled) { _whaleTailFlared = enabled; ApplySpringBoneTailBias(force: true); }
@@ -173,6 +175,13 @@ namespace ContextIsles.Runtime.Characters
             float b = 1f - Mathf.Exp(-7.5f * dt);
             _currentGazeWeight = Mathf.Lerp(_currentGazeWeight, _targetGazeWeight, b);
             _smoothedBiasPitch = Mathf.Lerp(_smoothedBiasPitch, _biasPitch, b); _smoothedBiasRoll = Mathf.Lerp(_smoothedBiasRoll, _biasRoll, b); _smoothedBiasYaw = Mathf.Lerp(_smoothedBiasYaw, _biasYaw, b);
+            _smoothedBodyLeanPitch = Mathf.Lerp(_smoothedBodyLeanPitch, _bodyLeanPitch, b); _smoothedBodyLeanRoll = Mathf.Lerp(_smoothedBodyLeanRoll, _bodyLeanRoll, b); _smoothedBodyLeanYaw = Mathf.Lerp(_smoothedBodyLeanYaw, _bodyLeanYaw, b);
+            Transform root = _avatarRoot.transform;
+            if (Mathf.Abs(_smoothedBodyLeanPitch) > 0.01f || Mathf.Abs(_smoothedBodyLeanRoll) > 0.01f || Mathf.Abs(_smoothedBodyLeanYaw) > 0.01f)
+            {
+                ApplyWorldDelta(_spineBone, root.up, _smoothedBodyLeanYaw * 0.45f); ApplyWorldDelta(_spineBone, root.right, _smoothedBodyLeanPitch * 0.45f); ApplyWorldDelta(_spineBone, -root.forward, _smoothedBodyLeanRoll * 0.45f);
+                ApplyWorldDelta(_chestBone, root.up, _smoothedBodyLeanYaw * 0.55f); ApplyWorldDelta(_chestBone, root.right, _smoothedBodyLeanPitch * 0.55f); ApplyWorldDelta(_chestBone, -root.forward, _smoothedBodyLeanRoll * 0.55f);
+            }
             float targetYaw = 0f, targetPitch = 0f;
             if (_currentGazeWeight > 0.005f && _headBone != null && (_lookTarget != null || _hasLookWorldPoint))
             {
@@ -186,7 +195,6 @@ namespace ContextIsles.Runtime.Characters
             }
             _smoothedYaw = Mathf.Lerp(_smoothedYaw, targetYaw, b); _smoothedPitch = Mathf.Lerp(_smoothedPitch, targetPitch, b);
             float yaw = _smoothedYaw * _currentGazeWeight + _smoothedBiasYaw, pitch = _smoothedPitch * _currentGazeWeight + _smoothedBiasPitch;
-            Transform root = _avatarRoot.transform;
             if (_leftEyeBone != null && _rightEyeBone != null)
             {
                 ApplyWorldDelta(_neckBone, root.up, yaw * 0.35f); ApplyWorldDelta(_neckBone, root.right, pitch * 0.35f);
@@ -265,6 +273,7 @@ namespace ContextIsles.Runtime.Characters
             Animator anim = root.GetComponentInChildren<Animator>(true);
             if (anim != null && anim.isHuman)
             {
+                _spineBone = anim.GetBoneTransform(HumanBodyBones.Spine); _chestBone = anim.GetBoneTransform(HumanBodyBones.Chest);
                 _upperChestBone = anim.GetBoneTransform(HumanBodyBones.UpperChest); _neckBone = anim.GetBoneTransform(HumanBodyBones.Neck);
                 _headBone = anim.GetBoneTransform(HumanBodyBones.Head); _leftEyeBone = anim.GetBoneTransform(HumanBodyBones.LeftEye); _rightEyeBone = anim.GetBoneTransform(HumanBodyBones.RightEye);
             }
@@ -287,7 +296,7 @@ namespace ContextIsles.Runtime.Characters
         private void ClearBindings()
         {
             _avatarRoot = null; _faceRenderer = _mouthRenderer = null; _vrmInstance = null;
-            _upperChestBone = _neckBone = _headBone = _leftEyeBone = _rightEyeBone = _tailRootBone = null;
+            _spineBone = _chestBone = _upperChestBone = _neckBone = _headBone = _leftEyeBone = _rightEyeBone = _tailRootBone = null;
             _tailJoints.Clear(); _springBoneRuntime = null; _setJointLevelMethod = null; _lastTailGravityDir = Vector3.zero;
             HasExpressionRig = false; for (int i = 0; i < _m.Length; i++) _m[i] = -1;
         }

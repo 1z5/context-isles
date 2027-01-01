@@ -34,6 +34,8 @@ namespace ContextIsles.Runtime.Audio
         private AudioSource _tideBgmSource;
         private AudioSource _breezeSource;
         private AudioSource _worldSfxSource;
+        private readonly AudioSource[] _sfxPool = new AudioSource[4];
+        private int _sfxPoolCursor;
         private AudioLowPassFilter _campFilter;
         private AudioLowPassFilter _tideFilter;
         private int _foleyCursor;
@@ -93,6 +95,16 @@ namespace ContextIsles.Runtime.Audio
             _worldSfxSource.playOnAwake = false;
             _worldSfxSource.spatialBlend = 0f;
             _worldSfxSource.volume = 0.50f;
+            for (int i = 0; i < _sfxPool.Length; i++)
+            {
+                var poolGo = new GameObject($"SFX_Pool_{i}");
+                poolGo.transform.SetParent(transform, false);
+                AudioSource s = poolGo.AddComponent<AudioSource>();
+                s.playOnAwake = false;
+                s.spatialBlend = 0f;
+                s.volume = 0.50f;
+                _sfxPool[i] = s;
+            }
 
             IslandAudioOverrideSetSO overrides = IslandAudioOverrideSetSO.TryLoadLocalOverrides();
             if (overrides != null && overrides.CampBgmClip != null)
@@ -229,11 +241,13 @@ namespace ContextIsles.Runtime.Audio
 
         private void PlayVaried(AudioClip clip, float scale, float minPitch, float maxPitch)
         {
-            if (Application.isBatchMode || _worldSfxSource == null || clip == null) return;
-            float prev = _worldSfxSource.pitch;
-            _worldSfxSource.pitch = UnityEngine.Random.Range(minPitch, maxPitch);
-            _worldSfxSource.PlayOneShot(clip, scale);
-            _worldSfxSource.pitch = prev;
+            if (Application.isBatchMode || clip == null) return;
+            AudioSource src = _sfxPool[_sfxPoolCursor];
+            _sfxPoolCursor = (_sfxPoolCursor + 1) % _sfxPool.Length;
+            if (src == null) src = _worldSfxSource;
+            if (src == null) return;
+            src.pitch = UnityEngine.Random.Range(minPitch, maxPitch);
+            src.PlayOneShot(clip, scale);
         }
 
         /// <summary>16-second warm pentatonic sky-island acoustic celesta + soft pad loop (Cmaj9 -> Am9 -> Fmaj7 -> G6).</summary>

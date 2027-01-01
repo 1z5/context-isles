@@ -170,14 +170,16 @@ namespace ContextIsles.Tests.PlayMode
             float moved = Vector2.Distance(
                 new Vector2(startPos.x, startPos.z),
                 new Vector2(_dsActor.transform.position.x, _dsActor.transform.position.z));
-            Assert.That(normSpeed, Is.InRange(0.32f, 0.50f), $"Expected gentle slow-walk normalized speed near 0.41 (got {normSpeed:F2}).");
-            Assert.That(moved, Is.InRange(1.0f, 2.5f), $"Expected gentle slow-walk displacement over 0.75s (got {moved:F2}m).");
+            Assert.That(normSpeed, Is.InRange(0.24f, 0.36f), $"Expected calibrated slow-walk normalized speed near 0.29 (got {normSpeed:F2}).");
+            Assert.That(moved, Is.InRange(0.80f, 1.65f), $"Expected calibrated 1.60 m/s displacement over 0.75s (got {moved:F2}m).");
 
             yield return PressKey(Key.V);
             Assert.That(_photo.IsActive, Is.True);
             yield return PressKey(Key.Digit2);
             Assert.That(_photo.IsActive, Is.False);
             Assert.That(_possession.PossessedCharacterId, Is.EqualTo(CharacterIds.Claude));
+            Assert.That(_possession.IsDailySlowWalkEnabled, Is.True, "Global [C] slow-walk toggle must persist across character switch.");
+            Assert.That(_clActor.Mover.IsDailySlowWalkActive, Is.True, "Newly possessed Claude must inherit global slow-walk state.");
         }
 
         private IEnumerator PressKey(Key key)

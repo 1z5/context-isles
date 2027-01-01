@@ -239,10 +239,20 @@ namespace ContextIsles.Runtime.UI
 
         private void DrawHintsChip()
         {
+            bool slowWalkOn = _possession != null
+                && (_possession.IsDailySlowWalkEnabled
+                    || (_possession.PossessedActor != null && _possession.PossessedActor.Mover != null && _possession.PossessedActor.Mover.IsDailySlowWalkActive));
+
             if (!_hintsExpanded)
             {
                 DrawBox(new Rect(24f, 20f, 118f, 34f), new Color(0.06f, 0.14f, 0.24f, 0.62f));
                 GUI.Label(new Rect(24f, 20f, 118f, 34f), "[H] 键位", _chipStyle);
+                if (slowWalkOn)
+                {
+                    DrawBox(new Rect(152f, 20f, 134f, 34f), new Color(0.08f, 0.20f, 0.30f, 0.72f));
+                    DrawBox(new Rect(152f, 20f, 3f, 34f), new Color(0.46f, 0.88f, 1f, 0.92f));
+                    GUI.Label(new Rect(155f, 20f, 131f, 34f), "慢走中 · [C]", _chipStyle);
+                }
                 return;
             }
 

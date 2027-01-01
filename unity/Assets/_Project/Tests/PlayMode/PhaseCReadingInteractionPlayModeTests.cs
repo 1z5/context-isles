@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using ContextIsles.Domain.Combat;
 using ContextIsles.Runtime.Companion;
+using ContextIsles.Runtime.Photo;
 using ContextIsles.Runtime.World;
 using NUnit.Framework;
 using UnityEngine;
@@ -166,6 +167,49 @@ namespace ContextIsles.Tests.PlayMode
             Assert.That(_possession.PossessedCharacterId, Is.EqualTo(CharacterIds.Claude));
             Assert.That(_readingDirector.IsPlaying, Is.False, "Switching characters must cancel the reading interaction.");
             Assert.That(_clActor.PerformanceDirector.HasBookProp, Is.True, "Switching to Claude at her desk should preserve her reading book.");
+        }
+
+        [UnityTest]
+        public IEnumerator FreeObserveDuringReadingInteraction_DoesNotCancel_CompletesCleanly_AndDoesNotSelfWave()
+        {
+            FreeObservePhotoController photo = FindSingle<FreeObservePhotoController>();
+            Assert.That(photo, Is.Not.Null);
+
+            // Wait for natural spontaneous trigger from true initial state until PeekIn begins.
+            for (int frame = 0; frame < 600 && _readingDirector.CurrentBeat != ReadingBeat.PeekIn; frame++)
+            {
+                yield return null;
+            }
+            Assert.That(_readingDirector.CurrentBeat, Is.EqualTo(ReadingBeat.PeekIn), "Expected spontaneous PeekIn beat.");
+
+            // Press real Key.V mid-interaction — must NOT cancel reading vignette!
+            InputSystem.QueueStateEvent(_kb, new KeyboardState(Key.V));
+            yield return null;
+            InputSystem.QueueStateEvent(_kb, new KeyboardState());
+            yield return null;
+
+            Assert.That(photo.IsActive, Is.True, "Key.V must enter Free Observe.");
+            Assert.That(_readingDirector.IsPlaying, Is.True, "Entering Free Observe mid-interaction must NOT cancel reading vignette.");
+
+            // Let all remaining beats finish naturally in Free Observe.
+            for (int frame = 0; frame < 900 && !_readingDirector.HasCompletedOnce; frame++)
+            {
+                yield return null;
+            }
+            Assert.That(_readingDirector.HasCompletedOnce, Is.True, "Reading vignette must complete cleanly while observing freely.");
+
+            // Verify zero self-observer waving after completion in Free Observe.
+            for (int frame = 0; frame < 30; frame++)
+            {
+                Assert.That(_dsActor.PerformanceDirector.IsWaveActive, Is.False,
+                    "DeepSeek must never treat herself as an approaching player in Free Observe.");
+                yield return null;
+            }
+
+            InputSystem.QueueStateEvent(_kb, new KeyboardState(Key.V));
+            yield return null;
+            InputSystem.QueueStateEvent(_kb, new KeyboardState());
+            yield return null;
         }
     }
 }

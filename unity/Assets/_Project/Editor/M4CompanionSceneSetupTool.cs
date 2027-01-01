@@ -94,7 +94,7 @@ namespace ContextIsles.Editor
                 CharacterIds.DeepSeek,
                 expedition);
 
-            readingDirector.ConfigureForSetup(registry, possession, dailyCoordinator, expedition, audioDirector);
+            readingDirector.ConfigureForSetup(registry, possession, dailyCoordinator, expedition, audioDirector, orbitRig);
             photoController.ConfigureForSetup(possession, dailyCoordinator, expedition, orbitRig, cam, atmosphere, audioDirector);
             readingDirector.SetFreeObserveActiveQuery(() => photoController.IsActive);
 

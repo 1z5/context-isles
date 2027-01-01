@@ -2,6 +2,7 @@ using System;
 using ContextIsles.Domain.Combat;
 using ContextIsles.Domain.Dialogue;
 using ContextIsles.Runtime.Audio;
+using ContextIsles.Runtime.CameraRig;
 using ContextIsles.Runtime.World;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -25,7 +26,7 @@ namespace ContextIsles.Runtime.Companion
         private const float LeanCloserDuration = 4.0f;
         private const float SmileShareDuration = 6.5f;
         private const float SettleBackDuration = 2.5f;
-        private const float ApproachSpeed = 1.95f;
+        private const float ApproachSpeed = 1.55f;
         private const float CompleteCooldownSeconds = 45f;
         private const float CancelCooldownSeconds = 18f;
 
@@ -34,6 +35,7 @@ namespace ContextIsles.Runtime.Companion
         [SerializeField] private DailyModeCoordinator _dailyCoordinator;
         [SerializeField] private MainIslandExpeditionController _expedition;
         [SerializeField] private IslandAudioDirector _audioDirector;
+        [SerializeField] private SimpleOrbitCameraRig _cameraRig;
 
         private float _normalIdleDelay = 4.5f;
         private float _freeObserveIdleDelay = 1.5f;
@@ -43,6 +45,7 @@ namespace ContextIsles.Runtime.Companion
         private float _beatElapsed;
         private bool _isApproaching;
         private bool _isPlaying;
+        private bool _softFramingReleasedByUser;
         private bool _playedShiftCloth;
         private bool _playedShareFlip;
         private bool _usingHearthWaypoint;
@@ -64,13 +67,15 @@ namespace ContextIsles.Runtime.Companion
             DailyPossessionController possession,
             DailyModeCoordinator dailyCoordinator,
             MainIslandExpeditionController expedition,
-            IslandAudioDirector audioDirector)
+            IslandAudioDirector audioDirector,
+            SimpleOrbitCameraRig cameraRig = null)
         {
             _registry = registry;
             _possession = possession;
             _dailyCoordinator = dailyCoordinator;
             _expedition = expedition;
             _audioDirector = audioDirector;
+            if (cameraRig != null) _cameraRig = cameraRig;
             if (isActiveAndEnabled) SyncPossessionSubscriptions();
         }
 
@@ -122,7 +127,13 @@ namespace ContextIsles.Runtime.Companion
         private void HandlePossessionChanged(IslandCharacterActor _, IslandCharacterActor __)
         {
             // Entering Free Observe fires PossessionChanged(prev, null); allow observing freely!
-            if (_isFreeObserveQuery != null && _isFreeObserveQuery()) return;
+            bool inFreeObserve = (_possession != null && _possession.IsFreeObserveActive)
+                || (_isFreeObserveQuery != null && _isFreeObserveQuery());
+            if (inFreeObserve)
+            {
+                _cameraRig?.SetSoftFramingHint(false);
+                return;
+            }
             if (_isPlaying) CancelCleanly();
         }
 
@@ -182,12 +193,13 @@ namespace ContextIsles.Runtime.Companion
             _beatElapsed = 0f;
             _playedShiftCloth = false;
             _playedShareFlip = false;
+            _softFramingReleasedByUser = false;
             _campIdleSeconds = 0f;
             CurrentBeat = ReadingBeat.IdleSeparate;
             ActiveSubtitle = string.Empty;
 
             Vector3 clPos = _clActor.transform.position;
-            _basePeekSpot = clPos + (-_clActor.transform.right) * 0.96f + _clActor.transform.forward * 0.44f;
+            _basePeekSpot = clPos + (-_clActor.transform.right) * 0.68f - _clActor.transform.forward * 0.10f;
             _basePeekSpot.y = clPos.y;
             _usingHearthWaypoint = _dsActor.transform.position.z < -32.8f && _dsActor.transform.position.x < 2.1f;
 
@@ -224,6 +236,7 @@ namespace ContextIsles.Runtime.Companion
                 CurrentBeat = ReadingBeat.PeekIn;
                 if (_dsActor.Mover != null) _dsActor.Mover.SetExternalNormalizedSpeed(0f);
                 if (_dsActor.Locomotion != null) _dsActor.Locomotion.SetExternalLocomotionTelemetry(true, 0f, true, 0f);
+                TryApplySoftFraming();
                 return;
             }
 
@@ -234,13 +247,32 @@ namespace ContextIsles.Runtime.Companion
 
             _dsActor.transform.rotation = Quaternion.RotateTowards(
                 _dsActor.transform.rotation, Quaternion.LookRotation(dir, Vector3.up), 260f * dt);
-            if (_dsActor.Mover != null) _dsActor.Mover.SetExternalNormalizedSpeed(0.41f);
-            if (_dsActor.Locomotion != null) _dsActor.Locomotion.SetExternalLocomotionTelemetry(true, 0.41f, true, -2f);
+            if (_dsActor.Mover != null) _dsActor.Mover.SetExternalNormalizedSpeed(0.29f);
+            if (_dsActor.Locomotion != null) _dsActor.Locomotion.SetExternalLocomotionTelemetry(true, 0.29f, true, -2f);
+        }
+
+        private void TryApplySoftFraming()
+        {
+            if (_cameraRig == null || _softFramingReleasedByUser) return;
+            if ((_possession != null && _possession.IsFreeObserveActive) || (_isFreeObserveQuery != null && _isFreeObserveQuery())) return;
+
+            Vector3 clFwd = _clActor.transform.forward;
+            Vector3 clRight = _clActor.transform.right;
+            Vector3 duoMid = (_dsActor.transform.position + _clActor.transform.position) * 0.5f + Vector3.up * 1.24f;
+            Vector3 viewFromDir = (clFwd * 0.78f + clRight * 0.62f).normalized;
+            float desiredYaw = Mathf.Atan2(-viewFromDir.x, -viewFromDir.z) * Mathf.Rad2Deg;
+            _cameraRig.SetSoftFramingHint(true, duoMid, desiredYaw, 11f, 2.85f);
         }
 
         private void UpdateBeatChoreography(float dt)
         {
             _beatElapsed += dt;
+            if (_cameraRig != null && !_softFramingReleasedByUser)
+            {
+                if (_cameraRig.IsSoftFramingActive) TryApplySoftFraming();
+                else if (CurrentBeat != ReadingBeat.IdleSeparate && !(_possession != null && _possession.IsFreeObserveActive))
+                    _softFramingReleasedByUser = true;
+            }
             Vector3 clPos = _clActor.transform.position;
             Vector3 dsEye = _dsActor.transform.position + Vector3.up * 1.44f;
             Vector3 bookPos = ResolveBookWorldPos(clPos);
@@ -248,10 +280,12 @@ namespace ContextIsles.Runtime.Companion
             switch (CurrentBeat)
             {
                 case ReadingBeat.PeekIn:
-                    ActiveSubtitle = "DeepSeek 悄悄凑到书页旁边探头看……";
+                    ActiveSubtitle = "DeepSeek 悄悄从肩后探头看书页……";
                     FaceToward(_dsActor.transform, bookPos, 240f, dt);
-                    SetExpr(_dsActor, CharacterEmotion.Focused, bookPos, 0.95f, 14f, -12f, 12f, tailFlare: true);
+                    SetExpr(_dsActor, CharacterEmotion.Focused, bookPos, 0.95f, 14f, -10f, 14f, tailFlare: true);
+                    _dsActor.Expression?.SetBodyLeanBias(17f, -10f, 10f);
                     SetExpr(_clActor, CharacterEmotion.Focused, bookPos, 0.0f, 14f, 0f, 0f, tailFlare: false);
+                    _clActor.Expression?.SetBodyLeanBias(4f, 0f, 0f);
                     _clActor.PerformanceDirector?.SetReadingInteractionOverride(true, 0f, 0f);
                     if (_beatElapsed >= PeekInDuration) AdvanceBeat(ReadingBeat.ShiftAway);
                     break;
@@ -260,20 +294,24 @@ namespace ContextIsles.Runtime.Companion
                     ActiveSubtitle = "Claude 轻咳一声，把手账往旁边挪开了一点。";
                     if (!_playedShiftCloth) { _playedShiftCloth = true; _audioDirector?.PlayClothRustle(); }
                     float shiftT = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(_beatElapsed / 0.85f));
-                    _clActor.PerformanceDirector?.SetReadingInteractionOverride(true, 24f * shiftT, 0.12f * shiftT);
-                    SetExpr(_clActor, _beatElapsed < 0.7f ? CharacterEmotion.Surprised : CharacterEmotion.Focused, dsEye, 0.85f, 4f, 4f, 12f, false);
-                    SetExpr(_dsActor, CharacterEmotion.Surprised, bookPos, 0.95f, 10f, -10f, 10f, true);
+                    _clActor.PerformanceDirector?.SetReadingInteractionOverride(true, 34f * shiftT, 0.16f * shiftT);
+                    SetExpr(_clActor, _beatElapsed < 0.7f ? CharacterEmotion.Surprised : CharacterEmotion.Focused, dsEye, 0.85f, 4f, 4f, 16f, false);
+                    _clActor.Expression?.SetBodyLeanBias(2f, 6f * shiftT, 24f * shiftT);
+                    SetExpr(_dsActor, CharacterEmotion.Surprised, bookPos, 0.95f, 10f, -10f, 12f, true);
+                    _dsActor.Expression?.SetBodyLeanBias(12f, -8f, 8f);
                     if (_beatElapsed >= ShiftAwayDuration) AdvanceBeat(ReadingBeat.LeanCloser);
                     break;
 
                 case ReadingBeat.LeanCloser:
                     ActiveSubtitle = "DeepSeek 不死心地又凑近了半步……";
-                    Vector3 closerSpot = _basePeekSpot + _clActor.transform.right * 0.16f + _clActor.transform.forward * 0.06f;
+                    Vector3 closerSpot = _basePeekSpot + _clActor.transform.forward * 0.24f + _clActor.transform.right * 0.08f;
                     MoveSoftly(_dsActor, _dsController, closerSpot, 0.85f, dt);
                     FaceToward(_dsActor.transform, bookPos, 240f, dt);
-                    _clActor.PerformanceDirector?.SetReadingInteractionOverride(true, 24f, 0.12f);
-                    SetExpr(_clActor, CharacterEmotion.Focused, dsEye, 0.78f, 6f, 6f, 10f, false);
-                    SetExpr(_dsActor, CharacterEmotion.Focused, bookPos, 1.0f, 16f, -16f, 20f, true);
+                    _clActor.PerformanceDirector?.SetReadingInteractionOverride(true, 34f, 0.16f);
+                    SetExpr(_clActor, CharacterEmotion.Focused, dsEye, 0.78f, 6f, 6f, 14f, false);
+                    _clActor.Expression?.SetBodyLeanBias(2f, 6f, 24f);
+                    SetExpr(_dsActor, CharacterEmotion.Focused, bookPos, 1.0f, 16f, -12f, 20f, true);
+                    _dsActor.Expression?.SetBodyLeanBias(22f, -14f, 18f);
                     if (_beatElapsed >= LeanCloserDuration) AdvanceBeat(ReadingBeat.SmileAndShare);
                     break;
 
@@ -281,22 +319,26 @@ namespace ContextIsles.Runtime.Companion
                     ActiveSubtitle = "Claude 无奈地笑了一下，把手账往她那边轻轻移了过来。";
                     if (!_playedShareFlip) { _playedShareFlip = true; _audioDirector?.PlayBookFlip(); }
                     float shareT = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(_beatElapsed / 1.15f));
-                    _clActor.PerformanceDirector?.SetReadingInteractionOverride(true, Mathf.Lerp(24f, -20f, shareT), Mathf.Lerp(0.12f, -0.10f, shareT));
+                    _clActor.PerformanceDirector?.SetReadingInteractionOverride(true, Mathf.Lerp(34f, -28f, shareT), Mathf.Lerp(0.16f, -0.14f, shareT));
                     CharacterEmotion clMood = _beatElapsed < 2.0f ? CharacterEmotion.Teasing : CharacterEmotion.Happy;
-                    bool mutualGlance = _beatElapsed >= 2.8f && _beatElapsed <= 4.3f;
-                    SetExpr(_clActor, clMood, mutualGlance ? dsEye : bookPos, mutualGlance ? 0.9f : 0.45f, 10f, -4f, -6f, false);
+                    bool mutualGlance = _beatElapsed >= 3.0f && _beatElapsed <= 4.4f;
+                    SetExpr(_clActor, clMood, mutualGlance ? dsEye : bookPos, mutualGlance ? 0.9f : 0.45f, 10f, -4f, -8f, false);
+                    _clActor.Expression?.SetBodyLeanBias(4f, -6f * shareT, Mathf.Lerp(24f, -16f, shareT));
                     SetExpr(_dsActor, CharacterEmotion.Happy, mutualGlance ? (clPos + Vector3.up * 1.50f) : bookPos, 0.95f, 10f, -6f, 8f, true);
+                    _dsActor.Expression?.SetBodyLeanBias(11f, -6f, 8f);
                     if (_beatElapsed >= SmileShareDuration) AdvanceBeat(ReadingBeat.SettleBack);
                     break;
 
                 case ReadingBeat.SettleBack:
                     ActiveSubtitle = string.Empty;
                     float settleT = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(_beatElapsed / SettleBackDuration));
-                    _clActor.PerformanceDirector?.SetReadingInteractionOverride(true, Mathf.Lerp(-20f, 0f, settleT), Mathf.Lerp(-0.10f, 0f, settleT));
-                    Vector3 retreatSpot = _basePeekSpot - _clActor.transform.right * 0.35f;
+                    _clActor.PerformanceDirector?.SetReadingInteractionOverride(true, Mathf.Lerp(-28f, 0f, settleT), Mathf.Lerp(-0.14f, 0f, settleT));
+                    Vector3 retreatSpot = _basePeekSpot - _clActor.transform.right * 0.36f;
                     MoveSoftly(_dsActor, _dsController, retreatSpot, 0.9f, dt);
                     SetExpr(_clActor, CharacterEmotion.Relaxed, bookPos, 0f, 14f, 0f, 0f, false);
+                    _clActor.Expression?.SetBodyLeanBias(Mathf.Lerp(4f, 0f, settleT), Mathf.Lerp(-6f, 0f, settleT), Mathf.Lerp(-16f, 0f, settleT));
                     SetExpr(_dsActor, CharacterEmotion.Relaxed, clPos + Vector3.up * 1.48f, 0.55f, 0f, 0f, 0f, true);
+                    _dsActor.Expression?.SetBodyLeanBias(Mathf.Lerp(11f, 0f, settleT), Mathf.Lerp(-6f, 0f, settleT), Mathf.Lerp(8f, 0f, settleT));
                     if (_beatElapsed >= SettleBackDuration) StopInteraction(completed: true, cancelCooldown: CompleteCooldownSeconds);
                     break;
             }
@@ -314,13 +356,23 @@ namespace ContextIsles.Runtime.Companion
             CurrentBeat = ReadingBeat.IdleSeparate;
             ActiveSubtitle = string.Empty;
             if (completed) HasCompletedOnce = true;
+            _cameraRig?.SetSoftFramingHint(false);
 
             if (_dsActor != null)
             {
-                if (_dsActor.Mover != null) { _dsActor.Mover.SetExternalBrainDrivingMotion(false); _dsActor.Mover.SetExternalNormalizedSpeed(0f); }
-                if (_dsActor.Locomotion != null) _dsActor.Locomotion.SetExternalLocomotionTelemetry(false, 0f, true, 0f);
-                if (_dsActor.Expression != null) { _dsActor.Expression.ClearLookTarget(); _dsActor.Expression.SetHeadBias(0f, 0f, 0f); }
-                if (_dsActor.PerformanceDirector != null && _dsActor.BehaviorMode != CompanionBehaviorMode.FollowingPartner && _dsActor.BehaviorMode != CompanionBehaviorMode.VignetteDirected)
+                bool dsStillFollowing = _dsActor.BehaviorMode == CompanionBehaviorMode.FollowingPartner;
+                if (!dsStillFollowing)
+                {
+                    if (_dsActor.Mover != null) { _dsActor.Mover.SetExternalBrainDrivingMotion(false); _dsActor.Mover.SetExternalNormalizedSpeed(0f); }
+                    if (_dsActor.Locomotion != null) _dsActor.Locomotion.SetExternalLocomotionTelemetry(false, 0f, true, 0f);
+                }
+                if (_dsActor.Expression != null)
+                {
+                    _dsActor.Expression.ClearLookTarget();
+                    _dsActor.Expression.SetHeadBias(0f, 0f, 0f);
+                    _dsActor.Expression.SetBodyLeanBias(0f, 0f, 0f);
+                }
+                if (_dsActor.PerformanceDirector != null && !dsStillFollowing && _dsActor.BehaviorMode != CompanionBehaviorMode.VignetteDirected)
                 {
                     _dsActor.PerformanceDirector.enabled = true;
                 }
@@ -329,7 +381,12 @@ namespace ContextIsles.Runtime.Companion
             if (_clActor != null)
             {
                 _clActor.PerformanceDirector?.SetReadingInteractionOverride(false, 0f, 0f);
-                if (_clActor.Expression != null) { _clActor.Expression.ClearLookTarget(); _clActor.Expression.SetHeadBias(14f, 0f, 0f); }
+                if (_clActor.Expression != null)
+                {
+                    _clActor.Expression.ClearLookTarget();
+                    _clActor.Expression.SetHeadBias(14f, 0f, 0f);
+                    _clActor.Expression.SetBodyLeanBias(0f, 0f, 0f);
+                }
             }
         }
 

@@ -268,9 +268,9 @@ namespace ContextIsles.Runtime.Companion
             {
                 Vector3 dir = toTarget / distToSlot;
                 float targetSpeed = (flatDistToLeader > 2.6f || distToSlot > 0.65f) ? CatchUpSpeed : NormalFollowSpeed;
-                if (leaderFlatSpeed >= 0.08f && leaderFlatSpeed <= 0.56f && flatDistToLeader < 2.6f && distToSlot < 1.35f)
+                if (leaderFlatSpeed >= 0.08f && leaderFlatSpeed <= 0.42f && flatDistToLeader < 2.6f && distToSlot < 1.35f)
                 {
-                    targetSpeed = Mathf.Min(targetSpeed, 2.35f);
+                    targetSpeed = Mathf.Min(targetSpeed, 1.65f);
                 }
                 float slowFactor = Mathf.Clamp01(distToSlot / 0.72f);
                 targetSpeed *= Mathf.Max(0.24f, slowFactor);

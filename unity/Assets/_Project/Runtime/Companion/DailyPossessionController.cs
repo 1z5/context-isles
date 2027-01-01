@@ -35,6 +35,7 @@ namespace ContextIsles.Runtime.Companion
         private IslandCharacterActor _strollingPartner;
         private bool _isDailyActive = true;
         private bool _isFreeObserveActive;
+        private bool _isDailySlowWalkEnabled;
         private string _preObservePossessedId;
         private bool _isInputPaused;
         private bool _waitForDigitRelease;
@@ -48,9 +49,26 @@ namespace ContextIsles.Runtime.Companion
         public IslandCharacterActor PossessedActor => _possessedActor;
         public bool IsDailyActive => _isDailyActive;
         public bool IsFreeObserveActive => _isFreeObserveActive;
+        public bool IsDailySlowWalkEnabled => _isDailySlowWalkEnabled;
         public bool IsInputPaused => _isInputPaused;
         public bool IsCompanionStrollActive => _strollingPartner != null && (_isFreeObserveActive || _strollingPartner != _possessedActor);
         public IslandCharacterActor StrollingPartnerActor => IsCompanionStrollActive ? _strollingPartner : null;
+
+        public void SetDailySlowWalkEnabled(bool enabled)
+        {
+            _isDailySlowWalkEnabled = enabled;
+            SyncSlowWalkToAllResidents();
+        }
+
+        private void SyncSlowWalkToAllResidents()
+        {
+            if (_registry == null) return;
+            for (int i = 0; i < _registry.Residents.Count; i++)
+            {
+                IslandCharacterActor r = _registry.Residents[i];
+                if (r != null && r.Mover != null) r.Mover.SetDailySlowWalk(_isDailySlowWalkEnabled);
+            }
+        }
 
         public event Action<IslandCharacterActor, IslandCharacterActor> PossessionChanged;
         public event Action<bool, IslandCharacterActor> StrollStateChanged;
@@ -140,11 +158,12 @@ namespace ContextIsles.Runtime.Companion
                 IslandCharacterActor r = _registry.Residents[i];
                 if (r == null) continue;
                 r.gameObject.SetActive(true);
-                r.SetObserverTransform(target != null ? target.transform : null);
+                r.SetObserverTransform(ReferenceEquals(r, target) ? null : (target != null ? target.transform : null));
                 r.SetBehaviorMode(
                     ReferenceEquals(r, target) ? CompanionBehaviorMode.PlayerControlled : CompanionBehaviorMode.AutonomousCamp,
                     preserveReadingPose: false);
             }
+            SyncSlowWalkToAllResidents();
 
             if (_cameraRig != null && target != null)
             {
@@ -195,8 +214,9 @@ namespace ContextIsles.Runtime.Companion
             for (int i = 0; i < _registry.Residents.Count; i++)
             {
                 IslandCharacterActor r = _registry.Residents[i];
-                if (r != null && !ReferenceEquals(r, target)) r.SetObserverTransform(target.transform);
+                if (r != null) r.SetObserverTransform(ReferenceEquals(r, target) ? null : target.transform);
             }
+            SyncSlowWalkToAllResidents();
 
             if (_cameraRig != null)
             {
@@ -286,6 +306,12 @@ namespace ContextIsles.Runtime.Companion
 
             _isFreeObserveActive = true;
             _possessedActor = null;
+            for (int i = 0; i < _registry.Residents.Count; i++)
+            {
+                IslandCharacterActor r = _registry.Residents[i];
+                if (r != null) r.SetObserverTransform(null);
+            }
+
             if (prev != null)
             {
                 prev.SetBehaviorMode(CompanionBehaviorMode.AutonomousCamp, preserveReadingPose: prevHeldBook);
@@ -325,11 +351,13 @@ namespace ContextIsles.Runtime.Companion
             for (int i = 0; i < _registry.Residents.Count; i++)
             {
                 IslandCharacterActor r = _registry.Residents[i];
-                if (r == null || ReferenceEquals(r, target)) continue;
-                r.SetObserverTransform(target.transform);
+                if (r == null) continue;
+                r.SetObserverTransform(ReferenceEquals(r, target) ? null : target.transform);
+                if (ReferenceEquals(r, target)) continue;
                 bool isStroller = hadStroll && ReferenceEquals(r, _strollingPartner);
                 r.SetBehaviorMode(isStroller ? CompanionBehaviorMode.FollowingPartner : CompanionBehaviorMode.AutonomousCamp, preserveReadingPose: false);
             }
+            SyncSlowWalkToAllResidents();
 
             if (_cameraRig != null)
             {
@@ -370,6 +398,11 @@ namespace ContextIsles.Runtime.Companion
                     SwitchToSlot(i);
                     return;
                 }
+            }
+
+            if (kb.cKey.wasPressedThisFrame)
+            {
+                SetDailySlowWalkEnabled(!_isDailySlowWalkEnabled);
             }
 
             if (kb.gKey.wasPressedThisFrame)
