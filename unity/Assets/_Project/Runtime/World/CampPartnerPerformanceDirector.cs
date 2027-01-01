@@ -34,6 +34,11 @@ namespace ContextIsles.Runtime.World
         private Material _proceduralCoverMat, _proceduralPageMat;
         private float _noticedTimer, _waveTimer, _chatRemaining;
         private bool _hasGreetedCurrentApproach;
+        private bool _holdPossessedReadingPose;
+        private bool _closingBookForMove;
+        private float _bookCloseProgress;
+        private bool _restAwayFromDesk;
+        private bool _isPlayerControlled;
 
         public CampPerformanceState CurrentState { get; private set; } = CampPerformanceState.Reading;
         public float LookUpProgress { get; private set; }
@@ -41,6 +46,77 @@ namespace ContextIsles.Runtime.World
         public bool HasBookProp => _attachedBookProp != null && _attachedBookProp.activeSelf;
         public GameObject AttachedBookProp => _attachedBookProp;
         public bool IsWaveActive { get; private set; }
+        public bool IsHoldingPossessedReadingPose => _holdPossessedReadingPose;
+        public bool IsClosingBook => _closingBookForMove;
+
+        public void SetObserverTransform(Transform observer) => _playerTransform = observer;
+        public void SetRestAwayFromDesk(bool away) => _restAwayFromDesk = away;
+        public void SetPlayerControlled(bool controlled) => _isPlayerControlled = controlled;
+
+        public void EnterPossessedReadingHold()
+        {
+            if (!IsClaudePartner) return;
+            _closingBookForMove = false;
+            _bookCloseProgress = 0f;
+            _holdPossessedReadingPose = true;
+            CurrentState = CampPerformanceState.Reading;
+            if (_attachedBookProp == null) SpawnHandheldBook();
+            if (_attachedBookProp != null) _attachedBookProp.SetActive(true);
+            if (_expression != null)
+            {
+                _expression.SetBaseMood(CharacterEmotion.Focused);
+                _expression.ClearLookTarget();
+                _expression.SetHeadBias(14f, 0f, 0f);
+            }
+        }
+
+        public void BeginNaturalBookClose()
+        {
+            if (!IsClaudePartner) return;
+            _holdPossessedReadingPose = false;
+            if (_attachedBookProp == null || !_attachedBookProp.activeSelf)
+            {
+                _closingBookForMove = false;
+                _bookCloseProgress = 1f;
+                return;
+            }
+
+            _closingBookForMove = true;
+            _bookCloseProgress = 0f;
+            if (_expression != null) _expression.SetHeadBias(0f, 0f, 0f);
+        }
+
+        public void StowBookImmediately()
+        {
+            _holdPossessedReadingPose = false;
+            _closingBookForMove = false;
+            _bookCloseProgress = 1f;
+            if (_attachedBookProp != null) _attachedBookProp.SetActive(false);
+            if (_expression != null) _expression.SetHeadBias(0f, 0f, 0f);
+        }
+
+        public void ResetToCampReadingIfClaude()
+        {
+            if (!IsClaudePartner) return;
+            _holdPossessedReadingPose = false;
+            _closingBookForMove = false;
+            _bookCloseProgress = 0f;
+            _restAwayFromDesk = false;
+            _noticedTimer = 0f;
+            _chatRemaining = 0f;
+            CurrentState = CampPerformanceState.Reading;
+            LookUpProgress = 0f;
+            BookLowerProgress = 0f;
+            if (_attachedBookProp == null) SpawnHandheldBook();
+            else _attachedBookProp.SetActive(true);
+            if (_expression != null)
+            {
+                _expression.SetWhaleTailFlare(false);
+                _expression.SetBaseMood(CharacterEmotion.Focused);
+                _expression.ClearLookTarget();
+                _expression.SetHeadBias(14f, 0f, 0f);
+            }
+        }
 
         public void Configure(CharacterExpressionController expression, Transform playerTransform, StylizedVisualLibrarySO visualLibrary = null)
         {
@@ -116,6 +192,40 @@ namespace ContextIsles.Runtime.World
             if (_avatarRoot == null || !_avatarRoot.activeInHierarchy) return;
             float dt = Mathf.Min(Time.deltaTime, 0.05f); if (dt <= 0f) dt = 1f / 60f;
             if (_chatRemaining > 0f) _chatRemaining = Mathf.Max(0f, _chatRemaining - dt);
+
+            if (_closingBookForMove)
+            {
+                _bookCloseProgress = Mathf.Clamp01(_bookCloseProgress + dt / 0.28f);
+                float remain = 1f - _bookCloseProgress;
+                ApplyClaudeBookCradlePose(weightScale: remain);
+                if (_bookCloseProgress >= 1f)
+                {
+                    _closingBookForMove = false;
+                    if (_attachedBookProp != null) _attachedBookProp.SetActive(false);
+                    if (_expression != null) _expression.SetHeadBias(0f, 0f, 0f);
+                }
+                return;
+            }
+
+            if (_holdPossessedReadingPose && IsClaudePartner)
+            {
+                LookUpProgress = Mathf.MoveTowards(LookUpProgress, 0f, dt * 3f);
+                BookLowerProgress = Mathf.MoveTowards(BookLowerProgress, 0f, dt * 3f);
+                if (_expression != null)
+                {
+                    _expression.SetBaseMood(CharacterEmotion.Focused);
+                    _expression.ClearLookTarget();
+                    _expression.SetHeadBias(Mathf.Lerp(14f, 0f, LookUpProgress), 0f, 0f);
+                }
+                ApplyClaudeBookCradlePose(1f);
+                return;
+            }
+
+            if (_isPlayerControlled)
+            {
+                return;
+            }
+
             float dist = _playerTransform != null
                 ? Vector2.Distance(new Vector2(transform.position.x, transform.position.z), new Vector2(_playerTransform.position.x, _playerTransform.position.z))
                 : 99f;
@@ -126,6 +236,29 @@ namespace ContextIsles.Runtime.World
         private void UpdateClaudePerformance(float dt, float dist)
         {
             IsWaveActive = false;
+            if (_restAwayFromDesk)
+            {
+                if (_attachedBookProp != null && _attachedBookProp.activeSelf) _attachedBookProp.SetActive(false);
+                CurrentState = _chatRemaining > 0f ? CampPerformanceState.Chatting : CampPerformanceState.Noticed;
+                if (_expression != null)
+                {
+                    _expression.SetBaseMood(CurrentState == CampPerformanceState.Chatting ? CharacterEmotion.Happy : CharacterEmotion.Relaxed);
+                    if (_playerTransform != null && (dist <= ClaudeNoticeDistance || CurrentState == CampPerformanceState.Chatting))
+                    {
+                        _expression.SetLookWorldPoint(_playerTransform.position + Vector3.up * 1.46f, 0.9f);
+                        _expression.SetHeadBias(CurrentState == CampPerformanceState.Chatting ? Mathf.Sin(Time.time * 4.2f) * 3f : 0f, 3f, 0f);
+                    }
+                    else
+                    {
+                        _expression.ClearLookTarget();
+                        _expression.SetHeadBias(0f, 0f, 0f);
+                    }
+                }
+                return;
+            }
+
+            if (_attachedBookProp == null) SpawnHandheldBook();
+            if (_attachedBookProp != null && !_attachedBookProp.activeSelf) _attachedBookProp.SetActive(true);
             if (_chatRemaining > 0f) CurrentState = CampPerformanceState.Chatting;
             else if (CurrentState == CampPerformanceState.Reading) { if (dist <= ClaudeNoticeDistance) { CurrentState = CampPerformanceState.Noticed; _noticedTimer = 0f; } }
             else if (dist > ClaudeResumeReadingDistance) { CurrentState = CampPerformanceState.Reading; _noticedTimer = 0f; }
@@ -163,11 +296,11 @@ namespace ContextIsles.Runtime.World
             ApplyClaudeBookCradlePose();
         }
 
-        private void ApplyClaudeBookCradlePose()
+        private void ApplyClaudeBookCradlePose(float weightScale = 1f)
         {
             Transform root = _avatarRoot.transform;
             float lower = BookLowerProgress;
-            float armWeight = Mathf.Lerp(0.97f, 0.95f, lower);
+            float armWeight = Mathf.Lerp(0.97f, 0.95f, lower) * Mathf.Clamp01(weightScale);
 
             // Symmetric forearm cradle: relaxed elbows near ribs, wrists spaced (~18cm) so palms seat
             // directly under the open cover boards while white lacy sleeve cuffs stay clear of corners.

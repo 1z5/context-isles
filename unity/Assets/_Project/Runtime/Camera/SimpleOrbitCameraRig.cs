@@ -47,6 +47,14 @@ namespace ContextIsles.Runtime.CameraRig
         private float _impactZoomDelta;
         private float _impactZoomRemainingUnscaled;
         private float _impactZoomDuration;
+        private Vector3 _smoothPivotFrom;
+        private float _smoothBlendElapsed = 1f;
+        private float _smoothBlendDuration;
+        private bool _isSmoothTransitioning;
+
+        public Transform CurrentTarget => _target;
+        public Vector3 CurrentPivotPosition { get; private set; }
+        public bool IsSmoothTransitioning => _isSmoothTransitioning;
 
         public bool IsTargetLocked => _isTargetLocked && _lockOnCandidate != null && _lockOnCandidate.gameObject.activeInHierarchy;
         public bool IsCursorLocked => Cursor.lockState == CursorLockMode.Locked;
@@ -103,7 +111,26 @@ namespace ContextIsles.Runtime.CameraRig
         public void SetTargetImmediate(Transform target)
         {
             _target = target;
+            _isSmoothTransitioning = false;
+            _smoothBlendElapsed = 1f;
             _currentDistance = _distance;
+            if (_target != null) CurrentPivotPosition = _target.position + _pivotOffset;
+        }
+
+        public void SetTargetSmooth(Transform target, float transitionSeconds = 0.35f)
+        {
+            if (target == null || target == _target) return;
+            if (_target == null || transitionSeconds <= 0.01f)
+            {
+                SetTargetImmediate(target);
+                return;
+            }
+
+            _smoothPivotFrom = CurrentPivotPosition.sqrMagnitude > 0.0001f ? CurrentPivotPosition : (_target.position + _pivotOffset);
+            _target = target;
+            _smoothBlendElapsed = 0f;
+            _smoothBlendDuration = Mathf.Max(0.05f, transitionSeconds);
+            _isSmoothTransitioning = true;
         }
 
         public void SetTargetLocked(bool locked)
@@ -168,7 +195,22 @@ namespace ContextIsles.Runtime.CameraRig
                 HandleLookAndZoom();
             }
 
-            Vector3 pivot = _target.position + _pivotOffset;
+            Vector3 desiredPivot = _target.position + _pivotOffset;
+            Vector3 pivot;
+            if (_isSmoothTransitioning)
+            {
+                _smoothBlendElapsed += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(_smoothBlendElapsed / _smoothBlendDuration);
+                float eased = Mathf.SmoothStep(0f, 1f, u);
+                pivot = Vector3.Lerp(_smoothPivotFrom, desiredPivot, eased);
+                if (u >= 1f) _isSmoothTransitioning = false;
+            }
+            else
+            {
+                pivot = desiredPivot;
+            }
+
+            CurrentPivotPosition = pivot;
             if (!_externalOrbitEnabled && IsTargetLocked)
             {
                 Vector3 toLock = _lockOnCandidate.position - _target.position;
@@ -298,7 +340,10 @@ namespace ContextIsles.Runtime.CameraRig
 
         private bool IsPartOfTarget(Transform candidate)
         {
-            return _target != null && (candidate == _target || candidate.IsChildOf(_target));
+            if (candidate == null) return false;
+            if (_target != null && (candidate == _target || candidate.IsChildOf(_target))) return true;
+            // Ignore companion resident character capsules so strolling partners never snap the orbit camera.
+            return candidate.GetComponentInParent<ContextIsles.Runtime.Companion.IslandCharacterActor>() != null;
         }
 
         private void HandleCursorToggle()

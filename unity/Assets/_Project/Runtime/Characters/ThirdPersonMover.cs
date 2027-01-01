@@ -55,6 +55,8 @@ namespace ContextIsles.Runtime.Characters
         private Vector3 _dodgeDirection;
         private bool _attackMovementPaused;
         private bool _uiInputPaused;
+        private bool _poseMovementHold;
+        private bool _playerControlActive = true;
         private Vector3 _queuedLungeDisplacement;
         private Vector3 _activeLungeVelocity;
         private float _activeLungeRemaining;
@@ -76,6 +78,8 @@ namespace ContextIsles.Runtime.Characters
         public bool IsGliding => _isGliding;
         public float VerticalVelocity => _verticalVelocity;
         public bool IsDodging => _dodgeRemaining > 0f;
+        public bool IsMovementHeldForPose => _poseMovementHold;
+        public bool IsPlayerControlActive => _playerControlActive;
         public bool IsInvulnerable => _dodgeIFramesRemaining > 0f;
         public bool IsInPerfectDodgeWindow => _perfectDodgeRemaining > 0f;
         public int CurrentDodgeId => _currentDodgeId;
@@ -90,6 +94,55 @@ namespace ContextIsles.Runtime.Characters
             {
                 _currentHorizontalVelocity = Vector3.zero;
             }
+        }
+
+        public void SetMovementHoldForPose(bool hold)
+        {
+            _poseMovementHold = hold;
+            if (hold)
+            {
+                _currentHorizontalVelocity = Vector3.zero;
+                NormalizedSpeed = 0f;
+            }
+        }
+
+        public void SetPlayerControlActive(bool active)
+        {
+            _playerControlActive = active;
+            if (!active)
+            {
+                _currentHorizontalVelocity = Vector3.zero;
+                _queuedLungeDisplacement = Vector3.zero;
+                _activeLungeRemaining = 0f;
+                _dodgeRemaining = 0f;
+                _isGliding = false;
+                _wasGroundedLastFrame = false;
+                _hasJumpedSinceGrounded = false;
+                _coyoteTimeRemaining = 0f;
+                _airborneSeconds = 0f;
+                NormalizedSpeed = 0f;
+            }
+        }
+
+        public void SetExternalNormalizedSpeed(float normalizedSpeed) => NormalizedSpeed = Mathf.Clamp01(normalizedSpeed);
+
+        public bool HasActiveMovementIntent()
+        {
+            if (_externalInputEnabled)
+            {
+                return _externalMoveInput.sqrMagnitude > 0.01f || _externalJumpQueued || _externalDodgeQueued;
+            }
+
+            Keyboard kb = Keyboard.current;
+            if (kb != null && (kb.wKey.isPressed || kb.aKey.isPressed || kb.sKey.isPressed || kb.dKey.isPressed
+                || kb.upArrowKey.isPressed || kb.downArrowKey.isPressed || kb.leftArrowKey.isPressed || kb.rightArrowKey.isPressed
+                || kb.spaceKey.wasPressedThisFrame))
+            {
+                return true;
+            }
+
+            Gamepad gp = Gamepad.current;
+            return gp != null && (gp.leftStick.ReadValue().sqrMagnitude > 0.06f || gp.dpad.ReadValue().sqrMagnitude > 0.06f);
         }
 
         public void SetUiInputPaused(bool paused)
@@ -243,7 +296,12 @@ namespace ContextIsles.Runtime.Characters
 
         private void Update()
         {
-            if (_uiInputPaused)
+            if (!_playerControlActive)
+            {
+                return;
+            }
+
+            if (_uiInputPaused || _poseMovementHold)
             {
                 NormalizedSpeed = 0f;
                 return;
