@@ -109,6 +109,7 @@ namespace ContextIsles.Runtime.Characters
         public void ClearLookTarget() { _lookTarget = null; _hasLookWorldPoint = false; _targetGazeWeight = 0f; }
         public void SetHeadBias(float pitchDegrees, float rollDegrees, float yawDegrees = 0f) { _biasPitch = Mathf.Clamp(pitchDegrees, -25f, 28f); _biasRoll = Mathf.Clamp(rollDegrees, -20f, 20f); _biasYaw = Mathf.Clamp(yawDegrees, -35f, 35f); }
         public void TriggerSpeechPulse(float durationSeconds) => _speechRemaining = Mathf.Max(_speechRemaining, Mathf.Max(0f, durationSeconds));
+        public void ClearSpeechAndTempEmotion() { _speechRemaining = 0f; _speechPhase = 0f; _currentMouthWeight = 0f; _overrideEmotionRemaining = 0f; _overrideEmotion = CharacterEmotion.Neutral; }
         public void SetWhaleTailFlare(bool enabled) { _whaleTailFlared = enabled; ApplySpringBoneTailBias(force: true); }
 
         private void LateUpdate()

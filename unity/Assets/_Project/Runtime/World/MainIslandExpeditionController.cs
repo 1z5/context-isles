@@ -71,6 +71,7 @@ namespace ContextIsles.Runtime.World
         private IslandWorldInteractable _nearbyInteractable;
 
         private Func<ThirdPersonMover> _dailyActiveMoverProvider;
+        private Func<string> _dailyActiveCharacterIdProvider;
         private Func<string> _dailyActivePartnerIdProvider;
         private Func<Transform> _dailyActivePartnerTransformProvider;
         private Func<IslandWorldInteractable> _dailyPartnerInteractableProvider;
@@ -82,9 +83,11 @@ namespace ContextIsles.Runtime.World
             Func<string> activePartnerIdProvider,
             Func<Transform> activePartnerTransformProvider,
             Func<IslandWorldInteractable> partnerInteractableProvider,
-            Action<string, float> partnerChatStartedHandler)
+            Action<string, float> partnerChatStartedHandler,
+            Func<string> activeCharacterIdProvider = null)
         {
             _dailyActiveMoverProvider = activeMoverProvider;
+            _dailyActiveCharacterIdProvider = activeCharacterIdProvider;
             _dailyActivePartnerIdProvider = activePartnerIdProvider;
             _dailyActivePartnerTransformProvider = activePartnerTransformProvider;
             _dailyPartnerInteractableProvider = partnerInteractableProvider;
@@ -109,6 +112,19 @@ namespace ContextIsles.Runtime.World
             }
         }
         public Transform ActivePlayerTransform => ActiveMover != null ? ActiveMover.transform : null;
+        public string ActiveCharacterId
+        {
+            get
+            {
+                if (IsDailyModeActive && _dailyActiveCharacterIdProvider != null)
+                {
+                    string dailyId = _dailyActiveCharacterIdProvider();
+                    if (!string.IsNullOrEmpty(dailyId)) return dailyId;
+                }
+
+                return _encounter != null ? _encounter.ActiveCharacterId : CharacterIds.DeepSeek;
+            }
+        }
         public Transform ActivePartnerTransform =>
             IsDailyModeActive && _dailyActivePartnerTransformProvider != null
                 ? _dailyActivePartnerTransformProvider()

@@ -29,6 +29,18 @@ namespace ContextIsles.Runtime.Characters
         private Animator _animator;
         private bool _hasParameters;
         private bool _hasCombatParameters;
+        private bool _useExternalTelemetry;
+        private float _externalSpeed;
+        private bool _externalGrounded = true;
+        private float _externalVerticalVelocity;
+
+        public void SetExternalLocomotionTelemetry(bool enabled, float normalizedSpeed, bool isGrounded, float verticalVelocity)
+        {
+            _useExternalTelemetry = enabled;
+            _externalSpeed = Mathf.Clamp01(normalizedSpeed);
+            _externalGrounded = isGrounded;
+            _externalVerticalVelocity = verticalVelocity;
+        }
 
         public Animator BoundAnimator => _animator;
         public bool HasCombatAnimations => _animator != null && _hasCombatParameters;
@@ -142,7 +154,14 @@ namespace ContextIsles.Runtime.Characters
                 return;
             }
 
-            if (_mover != null)
+            if (_useExternalTelemetry)
+            {
+                _animator.SetFloat(SpeedHash, _externalSpeed, 0.08f, Time.deltaTime);
+                _animator.SetBool(IsGroundedHash, _externalGrounded);
+                _animator.SetFloat(VerticalVelocityHash, _externalVerticalVelocity);
+                _animator.SetBool(IsDodgingHash, false);
+            }
+            else if (_mover != null)
             {
                 _animator.SetFloat(SpeedHash, _mover.NormalizedSpeed, 0.08f, Time.deltaTime);
                 _animator.SetBool(IsGroundedHash, _mover.IsGrounded);

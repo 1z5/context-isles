@@ -22,6 +22,7 @@ namespace ContextIsles.Runtime.Companion
 
         [SerializeField] private IslandResidentRegistry _registry;
         [SerializeField] private DailyModeCoordinator _dailyCoordinator;
+        [SerializeField] private MainIslandExpeditionController _expedition;
         [SerializeField] private SimpleOrbitCameraRig _cameraRig;
         [SerializeField] private CombatHudController _combatHud;
         [SerializeField] private CombatEventBus _eventBus;
@@ -51,10 +52,12 @@ namespace ContextIsles.Runtime.Companion
             SimpleOrbitCameraRig cameraRig,
             CombatHudController combatHud,
             CombatEventBus eventBus,
-            string initialPossessedId = CharacterIds.DeepSeek)
+            string initialPossessedId = CharacterIds.DeepSeek,
+            MainIslandExpeditionController expedition = null)
         {
             _registry = registry;
             _dailyCoordinator = dailyCoordinator;
+            if (expedition != null) _expedition = expedition;
             _cameraRig = cameraRig;
             _combatHud = combatHud;
             _eventBus = eventBus;
@@ -72,14 +75,46 @@ namespace ContextIsles.Runtime.Companion
 
         private void BindCoordinatorHooks()
         {
-            if (_dailyCoordinator == null) return;
-            _dailyCoordinator.BindDailyResidentHooks(
-                CaptureResidentSnapshots,
-                () => PossessedCharacterId,
-                () => IsCompanionStrollActive,
-                () => _strollingPartner != null ? _strollingPartner.CharacterId : string.Empty,
-                SetDailyResidentsVisible,
-                RestoreFromSnapshots);
+            if (_dailyCoordinator != null)
+            {
+                _dailyCoordinator.BindDailyResidentHooks(
+                    CaptureResidentSnapshots,
+                    () => PossessedCharacterId,
+                    () => IsCompanionStrollActive,
+                    () => _strollingPartner != null ? _strollingPartner.CharacterId : string.Empty,
+                    SetDailyResidentsVisible,
+                    RestoreFromSnapshots);
+            }
+
+            if (_expedition != null)
+            {
+                _expedition.BindDailyActorAccessors(
+                    () => _possessedActor != null ? _possessedActor.Mover : null,
+                    () =>
+                    {
+                        IslandCharacterActor near = FindNearestPartnerInRange();
+                        if (near != null) return near.CharacterId;
+                        return _registry != null && _possessedActor != null
+                            ? (_registry.FindPartnerOf(_possessedActor.CharacterId)?.CharacterId ?? string.Empty)
+                            : string.Empty;
+                    },
+                    () =>
+                    {
+                        IslandCharacterActor near = FindNearestPartnerInRange();
+                        if (near != null) return near.transform;
+                        return _strollingPartner != null ? _strollingPartner.transform : null;
+                    },
+                    GetNearestPartnerInteractable,
+                    (partnerId, duration) =>
+                    {
+                        IslandCharacterActor actor = _registry != null ? _registry.FindById(partnerId) : null;
+                        if (actor != null && actor.PerformanceDirector != null)
+                        {
+                            actor.PerformanceDirector.NotifyDialogueStarted(duration, driveExpression: false);
+                        }
+                    },
+                    () => PossessedCharacterId);
+            }
         }
 
         public void InitializeDailyState(bool instantCamera = true)
@@ -161,6 +196,9 @@ namespace ContextIsles.Runtime.Companion
 
             if (_combatHud != null && _combatHud.IsCampDialogueActive)
             {
+                string speakerId = _combatHud.ActiveDialogue != null ? _combatHud.ActiveDialogue.SpeakerId : string.Empty;
+                IslandCharacterActor speaker = !string.IsNullOrEmpty(speakerId) ? _registry.FindById(speakerId) : null;
+                speaker?.Expression?.ClearSpeechAndTempEmotion();
                 _combatHud.DismissCampDialogue();
             }
 

@@ -87,7 +87,9 @@ namespace ContextIsles.Runtime.UI
         public bool HasActiveChargeOrb => _eligiblePayload != null && _eligiblePayload.IsActive && _eligiblePayload.Type == PayloadType.ChargeOrb;
         public float LastMeasuredBannerHeight { get; private set; }
         public string ActiveBannerText => _bannerRemaining > 0f ? _bannerText : string.Empty;
-        public string ActiveCharacterId => _encounter != null ? _encounter.ActiveCharacterId : CharacterIds.DeepSeek;
+        public string ActiveCharacterId => ResolveExpedition() != null
+            ? ResolveExpedition().ActiveCharacterId
+            : (_encounter != null ? _encounter.ActiveCharacterId : CharacterIds.DeepSeek);
         public DialogueLine ActiveDialogue => _dialogueRemaining > 0f ? _activeDialogue : null;
         public bool HasActiveDialogueBubble => _dialogueRemaining > 0f && _activeDialogue != null;
         public bool IsCampDialogueActive => IsDailyCampMode && HasActiveDialogueBubble
