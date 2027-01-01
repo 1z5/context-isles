@@ -20,13 +20,12 @@
 - M4 combat expansion remains **indefinitely frozen**; `M310CaptureHarness.cs` stays frozen (do not expand); no live LLM, no complex agent BT, no full day-night schedule, no 3rd AI girl, no heavy dress-up/studio/housing systems, no duplicated daily `.unity` scene.
 - Every playable sub-phase (`C1a`, `C1b`, `C2`, `C3`) delivers: (1) double-clickable macOS local build (`ContextIslesMainIslandDemo.app`), (2) brief changelog, (3) suggested playtest scenes & controls, (4) known issues & next steps. Engineering pass and owner aesthetic sign-off are tracked separately.
 
-## Review Focus
-
-1. **Reading-pose preservation on switching to Claude (`[2]`)**: Switching control to Claude while she is reading at the desk must keep her reading posture and handheld book intact until the player sends active directional input, then release cleanly with zero stuck limbs or snapped teleport. *(Pinned in Task 2)*
-2. **Stroll state preservation across leader swaps & Free Observe**: Swapping leaders (`1`/`2`) or entering/exiting Free Observe (`[V]`) during an active stroll must preserve `FollowingPartner`, invite choices, and visited landmarks without resetting actors to camp or teleporting. *(Pinned in Task 3 & Task 6)*
-3. **Optional Tide handoff & clean daily isolation**: Entering `TideActive` mid-stroll and retreating/settling must snapshot and restore daily actor positions, control ownership, and companionship, while pausing `ComputeShard` (`+15 结晶`) pickups/prompts and suppressing auto `CampReturnVictory/Defeat` combat-stat banners in `CampCasual`. *(Pinned in Task 1)*
-4. **Cancel-safe story memory & honest no-photo desk prop**: Cancelling《顺风的下午》mid-way must never overwrite prior `StoryChoices`, `FirstCompletedUtc`, or `UnlockedCgIds`; completing without snapping a photo must display the commemorative CG or observation record on the desk rather than fabricating a photo. *(Pinned in Task 9, Task 11 & Task 15)*
-5. **Backward-compatible `v1 → v2` save migration & zero-restricted Public builds**: Loading legacy `schema_version = 1` saves must preserve all prior progression and upgrade cleanly to `schema_version = 2` on atomic write while keeping `schema_version > 2` write-protected; `PublicMainIsland` must stay `RestrictedAssets=0` after adding DeepSeek 2D portrait, daily animations, audio, and 2D CG. *(Pinned in Task 9, Task 13 & Task 14)*
+- **Review Focus:**
+  1. **Reading-pose preservation on switching to Claude (`[2]`)**: Switching control to Claude while she is reading at the desk must keep her reading posture and handheld book intact until the player sends real active directional input (`Key.W`/stick), then release cleanly on the same frame with zero stuck limbs or snapped teleport. *(Pinned in Task 2 & Task 4)*
+  2. **Stroll state preservation across leader swaps & Free Observe**: Swapping leaders (`1`/`2`) or entering/exiting Free Observe (`[V]`) during an active stroll must preserve `FollowingPartner`, invite choices, and visited landmarks without resetting actors to camp or teleporting. *(Pinned in Task 3, Task 4 & Task 6)*
+  3. **Optional Tide handoff, input isolation & clean daily shell**: Daily mode must disable combat inputs (`LMB`/`E`/`Q`/`R`) without locking shared camera or dialogue; Blue Anchor (`[F]`) takes priority over a following partner; confirming settlement via `[F]` must not bleed through to re-launch Tide on the same frame; entering `TideActive` mid-stroll and exiting via abandon/defeat/victory restores exact daily positions, leader, facing, companionship, and camera while keeping `ComputeShard` inactive and suppressing auto combat-return banners in `CampCasual`. *(Pinned in Task 1 & Task 4)*
+  4. **Cancel-safe story memory & honest per-outing desk photo**: Cancelling《顺风的下午》mid-way must never overwrite prior `StoryChoices`, `FirstCompletedUtc`, or `UnlockedCgIds` (while any photo snapped stays independently in the album); desk display binds to the specific `LastStoryPhotoId` of the latest completed outing (never global `AlbumPhotos.Count > 0`), showing commemorative CG or observation record when absent or missing on disk, and ordinary scenery photos never replace story memory. *(Pinned in Task 9, Task 11 & Task 15)*
+  5. **Backward-compatible `v1 → v2` save migration, zero-combat persistence & zero-restricted Public builds**: Loading legacy `schema_version = 1` saves with zero combat runs preserves all prior progression and upgrades cleanly to `schema_version = 2` via `MainIslandSaveCoordinator` (preserving write-protection on `>2`, write-failure retry, and reload verification); `PublicMainIsland` must stay `RestrictedAssets=0` via an explicit `BuildPublicMainIslandStandalone` gate and diff privacy scan (never treating skipped Unity in `verify_all.sh` as pass). *(Pinned in Task 9, Task 13, Task 14 & Task 15)*
 
 ---
 
@@ -34,7 +33,7 @@
 
 | Sub-phase | Deliverable Scope | Reused Modules | Asset Dependencies & Sourcing | Key Technical Risks & Mitigations | Engineering Gate | Human Aesthetic Focus |
 | --- | --- | --- | --- | --- | --- | --- |
-| **`C1a`** *(earliest playable)* | Clean daily shell, Tide snapshot/restore, dual independent resident entities (`DeepSeek` + `Claude`), smooth non-teleporting possession (reading-pose preserved), basic `[F]` invite/dismiss & free-stroll following, `assets_staging/` cleanup | `MainIsland.unity`, `ThirdPersonMover`, `CharacterAvatarSpawner`, `CharacterLocomotionAnimator`, `CharacterExpressionController`, `CampPartnerPerformanceDirector`, `SimpleOrbitCameraRig`, `MainIslandExpeditionController` | **Zero blocking new external art assets** — reuses existing `lilToon` VRMs, handheld book, Mixamo locomotion, and observatory geometry | Dual `CharacterController` + camera transition collision; combat `PlayerRoot` conflicting with daily actors → keep daily actors inactive during `TideActive` and disable mover input when not possessed | Core C1a PlayMode suite + existing `DomainTests` (`69/69`) + `PublicMainIsland` `RestrictedAssets=0` + local `C1a` app build | **Earliest hands-on check**: Is simply strolling together comfortably fun? Does switching into reading Claude feel natural? |
+| **`C1a`** *(earliest playable)* | Clean daily shell, combat input isolation, Tide snapshot/restore (no same-frame `[F]` re-launch), dual independent resident entities (`DeepSeek` + `Claude`), smooth non-teleporting possession (reading-pose preserved until real `W`), `[F]` chat + `[G]` invite/dismiss & free-stroll following, full test/harness migration | `MainIsland.unity`, `ThirdPersonMover`, `CharacterAvatarSpawner`, `CharacterLocomotionAnimator`, `CharacterExpressionController`, `CampPartnerPerformanceDirector`, `SimpleOrbitCameraRig`, `MainIslandExpeditionController` | **Zero blocking new external art assets** — reuses existing `lilToon` VRMs, handheld book, Mixamo locomotion, and observatory geometry | Dual `CharacterController`, shared input ownership, duplicate `CampPartnerNpc` & camera snap → `SetCombatInputEnabled(false)` distinct from `SetInputPausedForUi`, remove duplicate NPC from scene, modal key consumption, migrate MainIsland tests & harness | Domain (`69/69`) + full EditMode/PlayMode (incl. real-MainIsland C1a integration) + explicit `PublicMainIsland` `RestrictedAssets=0` + local `C1a` app build + independent reviewer pass | **Earliest hands-on check**: Is simply strolling together comfortably fun? Does switching into reading Claude feel natural? |
 | **`C1b`** *(model audit gate)* | Spontaneous ~20s reading peek-and-share interaction, Free Observe (`[V]`), lightweight photo capture (`[P]`/`[H]`/`[T]` Sunset preview) saving PNG to `Album/`, daily animations, DeepSeek hair/stance polish, real healing BGM + breeze/page-turn/shutter SFX | `IslandAtmosphereController`, `IslandAudioDirector`, `CampPartnerPerformanceDirector`, `CharacterExpressionController`, `LocalVrmLilToonMigrationTool` | Free/CC0 healing sky-island BGM & ambient SFX (wind/pages/birds/shutter); curated Mixamo/OSS daily idle/walk/wave/chat clips; fallback procedural audio kept for Public build | Claude V3 lacks finger/eye/hair-spring bones; PNG capture must strip UI cleanly without corrupting input state → capture via `ScreenCapture`/`RenderTexture` after single-frame UI hide; run C1b 6-point audit honestly | C1b PlayMode tests (peek loop, `[V]` preserve follow, `[P]` PNG created UI-free) + `ASSET_LEDGER.md` updated + local `C1b` app build | Do they feel alive with distinct personalities? **Mandatory 6-criteria model audit**: decide whether to upgrade Claude 3D before C2/C3 |
 | **`C2`** | Pure C# `Companion/` domain layer + `SaveData` v2 migration, perspective-aware invite (`immediate` / `finish_page`), 3 optional landmark banters, Cloud-Sea Overlook 3D multi-camera vignette, whale cloud naming & optional photo pause | `SaveSystem.cs`, `DialogueSystem.cs`, `SimpleOrbitCameraRig.SetCinematicOverride`, `CharacterExpressionController`, `StylizedCloudBank.shader` | Small MIT Blender meshes (`WhaleCloud.fbx`, `OverlookWindChimeSeat.fbx`); zero paid packs required | Vignette cancellation leaving actors stuck in `VignetteDirected` or overwriting prior memory → `try/finally`-equivalent exit reset + commit memory only on explicit `Completed` event | `dotnet test` (domain v1→v2, cancel-safety, branching) + C2 PlayMode tests + `PublicMainIsland` zero-restricted + local `C2` app build | Are there genuinely memorable, screenshot-worthy moments in《顺风的下午》? |
 | **`C3`** | Symmetric DeepSeek 2D camp bust import, 《顺风的下午》2D commemorative CG (rough-draft batch → owner pick → polish), `[J]` Observatory Journal (real 3D album + 2D CG + dual character profiles), honest desk photo/record prop & cross-session memory callbacks | `ICharacterPortraitProvider`, `LocalPortraitOverrideSetupTool`, `CampDialogueBustOverlay`, `ContextIslesBuildTool`, `M39StylizedAssetBinder` | Local DeepSeek `631×1120` RGBA PNG (imported via CLI/env/picker, no personal path); 2D CG drafts/polish (AI-assisted + owner approval, 3D overlook snapshot fallback first); MIT desk frame prop | Personal path leak; 2D CG license conflation with 3D model; missing photo fabricating memory → automated privacy grep + independent `ASSET_LEDGER.md` entry + explicit `AlbumPhotos.Count > 0` branch | Full milestone gate: `dotnet test` + EditMode + PlayMode + `Public`/`PublicMainIsland` zero-restricted + 60s 1080p Metal benchmark + local `C3` app build | On reopening the game, does the observatory truly feel like it remembers you and the afternoon together? |
@@ -83,19 +82,23 @@
 
 ## Sub-Phase `C1a`: Earliest Playable Living Observatory (Tasks 1–4)
 
-### Task 1: Daily Clean-World Shell & `CampCasual <-> TideActive` Handoff Contract
+### Task 1: Shared Companion Types, Daily Clean-World Shell, Combat Input Isolation & `CampCasual <-> TideActive` Handoff
 
 **Files:**
-- Create: `unity/Assets/_Project/Runtime/Companion/DailyModeCoordinator.cs`
+- Create: `unity/Assets/_Project/Runtime/Companion/CompanionTypes.cs` *(plus `.meta`)*
+- Create: `unity/Assets/_Project/Runtime/Companion/DailyModeCoordinator.cs` *(plus `.meta`)*
+- Modify: `unity/Assets/_Project/Runtime/Combat/CombatEncounterController.cs`
+- Modify: `unity/Assets/_Project/Runtime/World/MainIslandWorldStatePresenter.cs`
 - Modify: `unity/Assets/_Project/Runtime/World/MainIslandExpeditionController.cs`
 - Modify: `unity/Assets/_Project/Runtime/UI/ExpeditionHudOverlay.cs`
 - Modify: `unity/Assets/_Project/Runtime/UI/CombatHudController.cs`
-- Test: `unity/Assets/_Project/Tests/PlayMode/PhaseCDailyModePlayModeTests.cs`
+- Test: `unity/Assets/_Project/Tests/PlayMode/PhaseCDailyModePlayModeTests.cs` *(plus `.meta`)*
 
 **Interfaces:**
 - Produces:
   ```csharp
-  public struct DailyResidentSnapshot { public string CharacterId; public Vector3 Position; public Quaternion Rotation; public CompanionBehaviorMode Mode; public bool WasFollowing; }
+  public enum CompanionBehaviorMode { PlayerControlled = 0, AutonomousCamp = 1, FollowingPartner = 2, VignetteDirected = 3 }
+  public struct DailyResidentSnapshot { public string CharacterId; public Vector3 Position; public Quaternion Rotation; public CompanionBehaviorMode Mode; public bool WasFollowing; public bool WasHoldingReadingPose; }
   public sealed class DailyModeCoordinator : MonoBehaviour {
       public bool IsDailyMode { get; }
       public bool AreShardsActive { get; }
@@ -103,34 +106,22 @@
       public void EnterDailyMode();
       public void PrepareTideTransition(out string activeCharacterId, out Vector3 activePosition, out Quaternion activeRotation);
       public void RestoreAfterTideReturn();
+      public void MarkModalDismissedThisFrame(bool interactKeyCurrentlyHeld);
+      public bool ConsumeWorldInteractAllowed(bool interactKeyCurrentlyPressed);
       public IReadOnlyList<DailyResidentSnapshot> CaptureSnapshot();
   }
+  // On CombatEncounterController:
+  public bool IsCombatInputEnabled { get; }
+  public void SetCombatInputEnabled(bool enabled);
   ```
 
-- [ ] **Step 1: Write failing PlayMode test for Review Focus #3 (`DailyModeCoordinator` + clean daily shell)**
-  In `PhaseCDailyModePlayModeTests.cs`, assert:
-  - In `CampCasual`: `IsDailyMode == true`, `AreShardsActive == false`, `SuppressAutoCombatReturnBanner == true`; `ExpeditionHudOverlay` hides crystal/clear profile pill and top objective compass; `CombatHudController` hides combat cluster and `[F8]` badge; `TideAnchor` prompt reads `"[F] 开启算力潮汐冒险（可选）"`.
-  - Calling `StartComputeTide()` snapshots daily state, enables `AreShardsActive == true`, activates `PlayerRoot`, and calling `FinishExpedition(ExpeditionOutcome.Abandoned)` then `ConfirmSettlementAndReturnToCamp()` restores `IsDailyMode == true`, pauses shards again, and publishes NO `CampReturnVictory`/`CampReturnDefeat` combat-stat dialogue line on the event bus.
-
+- [ ] **Step 1: Write failing PlayMode test in lightweight fixture (`PhaseCDailyModePlayModeTests.cs`)**
+  Assert: `IsDailyMode == true`, `AreShardsActive == false`, `SuppressAutoCombatReturnBanner == true`; `SetCombatInputEnabled(false)` blocks combat input (`LMB`/`E`/`Q`/`R`) without locking `_cameraRig.IsUiPaused` or blocking dialogue; `ComputeShard` remains inactive & non-triggerable in `CampCasual` across reload and Tide return; modal confirmation via `[F]` consumes the press so same-frame world `[F]` cannot re-launch Tide; abandon path runs via public `TriggerInteractable(tideAnchor)` (never private `FinishExpedition`). *(Full dual-resident round-trip across abandon/defeat/victory is verified on rebuilt `MainIsland.unity` in Task 4.)*
 - [ ] **Step 2: Run PlayMode test to verify it fails**
-  Run: `/Applications/Unity/Hub/Editor/6000.7.1f1/Unity.app/Contents/MacOS/Unity -batchmode -projectPath unity -runTests -testPlatform PlayMode -testFilter "PhaseCDailyModePlayModeTests" -testResults "assets_staging/playmode-c1a-t1-fail.xml"`
-  Expected: FAIL (`DailyModeCoordinator` missing / daily chrome still visible).
-
-- [ ] **Step 3: Implement `DailyModeCoordinator.cs` and wire minimal guards in `MainIslandExpeditionController.cs`, `ExpeditionHudOverlay.cs`, `CombatHudController.cs`**
-  - Keep `ComputeShard` colliders/prompts hidden/inactive while `!AreShardsActive` (without modifying saved `CollectedShardIds`).
-  - Keep `CampReturnVictory`/`CampReturnDefeat` and `Abandoned` auto-banners skipped when `SuppressAutoCombatReturnBanner == true` (settlement modal still shows full run stats).
-  - Add `[SerializeField] private bool _suppressDailyChrome = true;` on `ExpeditionHudOverlay` / `CombatHudController` driven by `IsDailyMode`.
-  - Update `TideAnchor` default label in `MainIslandExpeditionController` to `"[F] 开启算力潮汐冒险（可选）"`.
-
-- [ ] **Step 4: Run `PhaseCDailyModePlayModeTests` to verify it passes**
-  Run: same command writing `assets_staging/playmode-c1a-t1-pass.xml`
-  Expected: PASS (0 failures, test count > 0).
-
-- [ ] **Step 5: Commit Task 1**
-  ```bash
-  git add unity/Assets/_Project/Runtime/Companion/DailyModeCoordinator.cs unity/Assets/_Project/Runtime/World/MainIslandExpeditionController.cs unity/Assets/_Project/Runtime/UI/ExpeditionHudOverlay.cs unity/Assets/_Project/Runtime/UI/CombatHudController.cs unity/Assets/_Project/Tests/PlayMode/PhaseCDailyModePlayModeTests.cs
-  git commit -m "feat(c1a): add clean daily world shell and Tide handoff coordinator"
-  ```
+- [ ] **Step 3: Implement `CompanionTypes.cs`, `DailyModeCoordinator.cs`, `CombatEncounterController.SetCombatInputEnabled`, shard guards in `MainIslandWorldStatePresenter`, modal consumption & daily handoff in `MainIslandExpeditionController`, and daily chrome hiding in `ExpeditionHudOverlay` / `CombatHudController`**
+  Suppress legacy camp welcome banner and auto `CampReturnVictory`/`Defeat`/`Abandoned` feedback when `SuppressAutoCombatReturnBanner == true`. Keep `CombatHudController` resolving active player/partner dynamically (never blind `FindAnyObjectByType<ThirdPersonMover>()`).
+- [ ] **Step 4: Run `PhaseCDailyModePlayModeTests` to verify PASS**
+- [ ] **Step 5: Commit Task 1 (including `Companion.meta` and all new `.meta` files)**
 
 ---
 
@@ -144,15 +135,15 @@
 - Test: `unity/Assets/_Project/Tests/PlayMode/PhaseCPossessionPlayModeTests.cs`
 
 **Interfaces:**
-- Consumes: `CharacterIds`, `CharacterBaseSO`, `CharacterAvatarSpawner`, `ThirdPersonMover`, `CharacterLocomotionAnimator`, `CharacterExpressionController`, `CampPartnerPerformanceDirector`, `SimpleOrbitCameraRig`.
+- Consumes: `CompanionBehaviorMode` (from Task 1 `CompanionTypes.cs`), `CharacterIds`, `CharacterBaseSO`, `CharacterAvatarSpawner`, `ThirdPersonMover`, `CharacterLocomotionAnimator`, `CharacterExpressionController`, `CampPartnerPerformanceDirector`, `SimpleOrbitCameraRig`.
 - Produces:
   ```csharp
-  public enum CompanionBehaviorMode { PlayerControlled = 0, AutonomousCamp = 1, FollowingPartner = 2, VignetteDirected = 3 }
   public sealed class IslandResidentRegistry : MonoBehaviour {
       public IReadOnlyList<IslandCharacterActor> Residents { get; }
       public void Register(IslandCharacterActor actor);
       public IslandCharacterActor FindById(string characterId);
       public IslandCharacterActor GetAtSlot(int index);
+      public IslandCharacterActor FindPartnerOf(string characterId);
   }
   public sealed class IslandCharacterActor : MonoBehaviour {
       public string CharacterId { get; }
@@ -160,25 +151,21 @@
       public bool IsHoldingReadingPose { get; }
       public GameObject SpawnedAvatar { get; }
       public void SetBehaviorMode(CompanionBehaviorMode mode, bool preserveReadingPose = false);
-      public void NotifyActivePlayerMovement();
+      public void NotifyActivePlayerMovement(); // auxiliary helper; real input intercepted at order -50
   }
   public sealed class DailyPossessionController : MonoBehaviour {
-      public string PossessedCharacterId { get; } // null when in Free Observe
-      public bool IsFreeObserve { get; }
-      public bool SwitchToCharacterId(string characterId);
+      public string PossessedCharacterId { get; }
+      public bool IsDailyActive { get; }
+      public bool SwitchToCharacterId(string characterId, bool instantCamera = false);
       public bool SwitchToSlot(int slotIndex);
-      public void EnterFreeObserve();
-      public void ExitFreeObserve();
   }
   // Added on SimpleOrbitCameraRig:
   public void SetTargetSmooth(Transform target, float transitionSeconds = 0.35f);
+  public void SetTargetImmediate(Transform target);
   ```
 
-- [ ] **Step 1: Write failing PlayMode tests for non-teleporting switch & Review Focus #1 (reading-pose preservation)**
-  In `PhaseCPossessionPlayModeTests.cs`, assert:
-  - Both `"deepseek"` and `"claude"` exist simultaneously as distinct `IslandCharacterActor` instances with cached `SpawnedAvatar` object references.
-  - Pressing `SwitchToCharacterId(CharacterIds.Claude)` keeps **both** actors' world positions unchanged (`delta < 0.05f`), keeps `SpawnedAvatar` instance IDs identical (zero destroy/rebuild), updates `PossessedCharacterId == "claude"`, and transitions camera smoothly toward Claude over `~0.35s`.
-  - When Claude is in `AutonomousCamp` with `IsHoldingReadingPose == true`, switching control to her keeps `IsHoldingReadingPose == true` while standing still for `0.5s`, and releases to `false` within `0.15s` after active directional input (`NotifyActivePlayerMovement()` / virtual `W` press) with her book lowered/stowed cleanly and limbs responsive.
+- [ ] **Step 1: Write failing PlayMode tests in lightweight fixture (`PhaseCPossessionPlayModeTests.cs`)**
+  Using real `InputSystem` virtual `Keyboard` (`Key.Digit2`, `Key.W`): both `"deepseek"` and `"claude"` exist simultaneously; switching keeps both world positions unchanged (`delta < 0.05m`) and `SpawnedAvatar` instance IDs identical; switching to reading Claude keeps `IsHoldingReadingPose == true` and `HasBookProp == true` while standing still (`0.4s`); pressing real virtual `Key.W` releases reading pose at order `-50`, triggers natural book close (`HasBookProp == false` within `0.45s`), and moves Claude forward on that same input!
 
 - [ ] **Step 2: Run PlayMode test to verify it fails**
   Expected: FAIL (missing `IslandResidentRegistry` / `DailyPossessionController` / `SetTargetSmooth`).
@@ -250,39 +237,32 @@
 
 ---
 
-### Task 4: Scene Wiring, Staging Cache Cleanup & `C1a` Earliest Playable Build
+### Task 4: Scene Wiring, Existing Test/Harness Migration, `.meta` Completeness & `C1a` Earliest Playable Build
 
 **Files:**
-- Create: `unity/Assets/_Project/Editor/M4CompanionSceneSetupTool.cs`
-- Modify: `unity/Assets/_Project/Editor/M2MainIslandSetupTool.cs`
-- Modify: `unity/Assets/_Project/Runtime/Companion/DailyModeCoordinator.cs`
-- Test: `unity/Assets/_Project/Tests/EditMode/PhaseCSceneEditModeTests.cs`
+- Create: `unity/Assets/_Project/Editor/M4CompanionSceneSetupTool.cs` *(plus `.meta`)*
+- Modify: `unity/Assets/_Project/Editor/M2MainIslandSetupTool.cs` (remove duplicate `CampPartnerNpc` GameObject; keep `CampPartnerNpc.cs` compiling for frozen `M310CaptureHarness.cs`; call `M4CompanionSceneSetupTool.AttachToScene`)
+- Modify: `unity/Assets/_Project/Runtime/Diagnostics/MainIslandVerificationHarness.cs` (resolve `ActiveMover` in Camp, rebind `CombatMover` / `CombatSwitcher` when Tide starts)
+- Modify: `unity/Assets/_Project/Tests/EditMode/M310bObservatoryEditModeTests.cs` (exempt `Resident_*` alongside `CampPartnerNpc`)
+- Migrate MainIsland PlayMode suites (preserving all valid book-reading, `[F]` chat, cancel, movement, combat & save guarantees — zero deleted/skipped tests): `M2MainIslandPlayModeTests.cs`, `M310bMovementPlayModeTests.cs`, `M310cCharacterPerformancePlayModeTests.cs`, `M310dPortraitAndAudioPlayModeTests.cs`, `M35IslandPolishPlayModeTests.cs`, `M37PolishPlayModeTests.cs`, `M38CombatAndLabPlayModeTests.cs`, `M310CombatConnectionPlayModeTests.cs`
+- Create: `unity/Assets/_Project/Tests/EditMode/PhaseCSceneEditModeTests.cs` *(plus `.meta`)*
+- Create: `unity/Assets/_Project/Tests/PlayMode/PhaseCMainIslandC1aIntegrationPlayModeTests.cs` *(plus `.meta`)*
 
-**Interfaces:**
-- Produces: `M4CompanionSceneSetupTool.AttachToScene(...)` called automatically by `M2MainIslandSetupTool.BuildMainIslandScene()`.
+**Interaction Disambiguation Rule (`C1a`):**
+- Within `TideAnchor` radius (`3.8m`), `[F]` ALWAYS prioritizes `TideAnchor` (`"[F] 开启算力潮汐冒险（可选）"`) so a following companion never blocks Tide launch.
+- Outside `TideAnchor` radius near a non-possessed partner, `[F]` opens Camp chat (preserving M3.10d.1 bust & `Cue_CampChat`) and `[G]` (or clickable button during chat) toggles **Invite to Stroll / Dismiss to Rest**.
 
-- [ ] **Step 1: Write failing EditMode test verifying `MainIsland.unity` resident wiring & zero restricted refs**
-  Assert scene contains `IslandResidentRegistry`, `DailyPossessionController`, `DailyModeCoordinator`, `DailyCompanionHudOverlay`, and two distinct `IslandCharacterActor` objects (`"deepseek"` at camp overlook railing, `"claude"` beside observation desk) referencing only public `CharacterBaseSO` assets.
-
-- [ ] **Step 2: Implement `M4CompanionSceneSetupTool.cs` and rebuild `MainIsland.unity`**
-  Keep existing 5 platforms, ramps, bridge, Tide anchor, and combat `PlayerRoot` intact; place daily residents at exact camp positions; verify `MainIsland.unity` compiles with zero missing references.
-
-- [ ] **Step 3: Clean stale `.rgba` capture caches inside `assets_staging/`**
-  Delete stale raw `.rgba` blobs from `assets_staging/m310*/` while keeping final `.mp4`/`.png` summaries if desired; confirm `git status` unaffected.
-
-- [ ] **Step 4: Run verification gates & build `C1a` Local Playable App + Public zero-restricted check**
-  - `dotnet build tests/DomainCompat/ContextIsles.Domain.csproj && dotnet test tests/DomainTests/DomainTests.csproj` (expect `69/69`)
-  - EditMode (`PhaseCSceneEditModeTests` + `M0BootstrapEditModeTests` + `M310bObservatoryEditModeTests`)
-  - PlayMode (`PhaseCDailyModePlayModeTests` + `PhaseCPossessionPlayModeTests` + `PhaseCFollowingPlayModeTests` + `M2MainIslandPlayModeTests`)
-  - Build `ContextIslesBuildTool.BuildPublicMainIslandStandalone` (`RestrictedAssets=0, VRM=0, Mixamo=0`)
-  - Build `ContextIslesBuildTool.BuildLocalDevMainIslandStandalone` → deliverable `assets_staging/Builds/LocalDevMainIsland/ContextIslesMainIslandDemo.app`
-
-- [ ] **Step 5: Commit Task 4 & Deliver `C1a` Playtest Bundle**
-  ```bash
-  git add unity/Assets/_Project/Editor/M4CompanionSceneSetupTool.cs unity/Assets/_Project/Editor/M2MainIslandSetupTool.cs unity/Assets/_Project/Runtime/Companion/DailyModeCoordinator.cs unity/Assets/_Project/Scenes/MainIsland.unity unity/Assets/_Project/Tests/EditMode/PhaseCSceneEditModeTests.cs
-  git commit -m "feat(c1a): wire MainIsland daily residents and verify earliest playable build"
-  ```
-  Deliver: app path, short changelog, playtest scenes/keys (`1`/`2`, `[F]` invite/dismiss, optional blue pillar), known issues (daily clips/BGM/reading peek arriving in `C1b`).
+- [ ] **Step 1: Write failing EditMode test (`PhaseCSceneEditModeTests.cs`) & full MainIsland integration test (`PhaseCMainIslandC1aIntegrationPlayModeTests.cs`)**
+  Cover all 4 rows of Codex's C1a matrix with real virtual keyboard keys: enter & reading-Claude first-`W` release; chat + stroll + ramp + leader swap + dismiss + quiet `E`/`Q`/`LMB`; Blue Anchor `[F]` priority + round-trip via **abandon (anchor `Key.F`)**, **defeat (hazard)**, and **victory (Boss defeated)** confirmed via `Key.F` (zero second launch, zero accidental chat, zero auto combat-return banner, exact restoration of leader/positions/facing/follow/camera) + `Key.Enter` return; shards silent in daily mode.
+- [ ] **Step 2: Implement `M4CompanionSceneSetupTool.cs`, rebuild `MainIsland.unity`, update `MainIslandVerificationHarness.cs` and migrate existing MainIsland tests**
+- [ ] **Step 3: Do NOT delete any historical `.rgba` files in `assets_staging/`** *(cleanup deferred to a separate user-confirmed list).*
+- [ ] **Step 4: Run full verification gates & explicit standalone builds**
+  - `dotnet build tests/DomainCompat/ContextIsles.Domain.csproj -c Release && dotnet test tests/DomainTests/DomainTests.csproj -c Release`
+  - Full Unity EditMode & PlayMode headless runs (independent XMLs, `total > 0 && failed == 0`)
+  - Explicit `ContextIsles.Editor.ContextIslesBuildTool.BuildPublicMainIslandStandalone` (`RestrictedAssets=0, VRM=0, Mixamo=0`)
+  - Explicit `ContextIsles.Editor.ContextIslesBuildTool.BuildLocalDevMainIslandStandalone` → `assets_staging/Builds/LocalDevMainIsland/ContextIslesMainIslandDemo.app`
+  - Privacy scan across diff + verify every new `.cs` and folder `.meta` is tracked (clean-clone reproducible)
+- [ ] **Step 5: Commit Task 4 (all scripts, `.meta`, folder `.meta`, `MainIsland.unity`, tests) locally & hand off to independent whole-C1a reviewer before delivering `C1a` bundle**
 
 ---
 
@@ -309,7 +289,7 @@
   ```
 
 - [ ] **Step 1: Write failing PlayMode test**
-  Verify when both residents are in `AutonomousCamp` near the observation desk (no player input), the director cycles `PeekIn → ShiftAway → LeanCloser → SmileAndShare → SettleBack` over ~20s with mutual gaze active, and calling `SwitchToCharacterId` mid-interaction immediately triggers `CancelCleanly()` leaving neither actor stuck tilted or locked.
+  Must start from the **normal initial camp state** (DeepSeek at railing, Claude reading at desk — no manual staging, no `[V]` toggle, and no `ForceTriggerForTest()` in the primary acceptance test!). Verify DeepSeek organically walks over when camp sits idle, triggers `PeekIn → ShiftAway → LeanCloser → SmileAndShare → SettleBack` over ~20s without fighting `CampPartnerPerformanceDirector`'s approach book-lowering logic, and any player movement intent or `SwitchToCharacterId` cancels immediately without yanking from afar or leaving limbs stuck.
 
 - [ ] **Step 2: Run test to verify FAIL**
 
@@ -580,14 +560,15 @@
 - Modify: `docs/05-roadmap-and-milestones.md` & `docs/CHANGELOG.md`
 - Test: `unity/Assets/_Project/Tests/PlayMode/PhaseCJournalAndMemoryPlayModeTests.cs`
 
-- [ ] **Step 1: Write failing PlayMode test for Review Focus #4 (honest no-photo desk prop & callback memory)**
+- [ ] **Step 1: Write failing PlayMode test for Review Focus #4 (honest per-outing desk photo & zero-combat persistence)**
   Verify:
-  - Completed `"breeze_afternoon"` with `AlbumPhotos.Count == 0` renders the commemorative CG / observation record prop (and **never** shows a fake player-snapped photo label or broken white texture).
-  - Completed `"breeze_afternoon"` with `AlbumPhotos.Count >= 1` renders the latest real album photo thumbnail on the desk frame prop.
+  - Desk frame binds strictly to `LastStoryPhotoId` of the latest completed vignette (never global `AlbumPhotos.Count > 0`): if unset or the PNG file is missing on disk, render the commemorative CG / observation record (never a fake photo label or broken white texture); taking a later ordinary scenery photo must NOT replace the vignette memory frame.
+  - Cancelled replay preserves prior completion/choices while any photo snapped during the replay remains independently in the album; C1b PNGs already in `Album/` can be back-indexed without fabricating story context.
+  - Full zero-combat save test via `MainIslandSaveCoordinator`: legacy `v1` save → photo → complete vignette → exit/reload → verify `v2` + preserved legacy fields + cloud name + first date + album, plus `>2` write-protection, write-failure retry, and cancel replay.
   - Camp daily dialogue callbacks quote the saved `whale_cloud_name` and `invite_pace` accurately after reloading from disk.
 - [ ] **Step 2: Implement `CampMemoryPropPresenter.cs` & wire callback lines into camp chat**
-- [ ] **Step 3: Execute Full C3 Milestone Gate (`./tools/verify_all.sh --metal`)**
-  Verify: Domain (`netstandard2.1` + `net11.0`, 0 warnings/failures), EditMode (all green), PlayMode (all green including Phase C + existing combat regression), `Public` & `PublicMainIsland` (`RestrictedAssets=0 / VRM=0 / Mixamo=0`), privacy grep (`0` personal path hits), and 60s 1080p Apple M5 Metal benchmark (`p95 <= 16.7ms`, `onePercentLow >= 50`, `errorShaderCount == 0`).
+- [ ] **Step 3: Execute Full C3 Milestone Gate (explicit `BuildPublicMainIslandStandalone` + privacy scan + `./tools/verify_all.sh --metal`)**
+  Never treat `verify_all.sh` exit 0 as pass if Unity was skipped! Explicitly run `ContextIsles.Editor.ContextIslesBuildTool.BuildPublicMainIslandStandalone`, inspect `BuildReport` logs (`RestrictedAssets=0 / VRM=0 / Mixamo=0`), run explicit diff privacy grep (`0` personal path/session hits), verify Domain (`netstandard2.1` + `net11.0`, 0 warnings/failures), EditMode, PlayMode (all green including Phase C + existing combat regression), and 60s 1080p Apple M5 Metal benchmark (`p95 <= 16.7ms`, `onePercentLow >= 50`, `errorShaderCount == 0`).
 - [ ] **Step 4: Update `docs/05-roadmap-and-milestones.md` & `docs/CHANGELOG.md`, commit, and deliver `C3` Complete Playable Local Build**
   ```bash
   git commit -m "feat(c3): add honest desk memory prop, cross-session callbacks and finalize Phase C"
