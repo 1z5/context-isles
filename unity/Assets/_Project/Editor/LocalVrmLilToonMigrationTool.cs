@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using ContextIsles.Runtime.Characters;
 using UnityEditor;
@@ -114,7 +115,10 @@ namespace ContextIsles.Editor
             }
 
             string matDir = $"{VariantsRootDir}/Materials/{charId}";
+            string texDir = $"{VariantsRootDir}/Textures/{charId}";
             EnsureFolder(matDir);
+            EnsureFolder(texDir);
+            var extractedCache = new Dictionary<Texture, Texture2D>();
 
             GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(sourcePrefab);
             try
@@ -142,7 +146,8 @@ namespace ContextIsles.Editor
                         }
 
                         dstMats[m] = ConvertMaterialToLilToon(
-                            src, matDir, lilOpaque, lilOpaqueOutline, lilCutout, lilCutoutOutline, lilTransparent,
+                            src, matDir, texDir, extractedCache,
+                            lilOpaque, lilOpaqueOutline, lilCutout, lilCutoutOutline, lilTransparent,
                             forceFaceSafeSingleAtlas);
                         convertedCount++;
                     }
@@ -163,6 +168,8 @@ namespace ContextIsles.Editor
         private static Material ConvertMaterialToLilToon(
             Material src,
             string matDir,
+            string texDir,
+            Dictionary<Texture, Texture2D> extractedCache,
             Shader lilOpaque,
             Shader lilOpaqueOutline,
             Shader lilCutout,
@@ -256,6 +263,11 @@ namespace ContextIsles.Editor
                 mainCol = new Color(0.62f, 0.28f, 0.30f, 1f);
             }
 
+            mainTex = ExtractCompressedVrmTexture(mainTex, texDir, isNormalMap: false, extractedCache);
+            shadeTex = ExtractCompressedVrmTexture(shadeTex, texDir, isNormalMap: false, extractedCache);
+            bumpTex = ExtractCompressedVrmTexture(bumpTex, texDir, isNormalMap: true, extractedCache);
+            emissionTex = ExtractCompressedVrmTexture(emissionTex, texDir, isNormalMap: false, extractedCache);
+
             SetTex(dst, "_MainTex", mainTex);
             SetColor(dst, "_Color", mainCol);
             SetFloat(dst, "_Cutoff", Mathf.Clamp(cutoff, 0.1f, 0.9f));
@@ -304,12 +316,13 @@ namespace ContextIsles.Editor
             if (!promotedEmissionToAlbedo && (emissionTex != null || emissionCol.maxColorComponent > 0.02f))
             {
                 SetFloat(dst, "_UseEmission", 1f);
-                SetTex(dst, "_EmissionMap", emissionTex);
+                if (dst.HasProperty("_EmissionMap")) dst.SetTexture("_EmissionMap", emissionTex);
                 SetColor(dst, "_EmissionColor", emissionCol);
             }
             else
             {
                 SetFloat(dst, "_UseEmission", 0f);
+                if (dst.HasProperty("_EmissionMap")) dst.SetTexture("_EmissionMap", null);
                 SetColor(dst, "_EmissionColor", Color.black);
             }
 
@@ -400,6 +413,16 @@ namespace ContextIsles.Editor
 
             EditorUtility.SetDirty(dst);
             return dst;
+        }
+
+        private static Texture ExtractCompressedVrmTexture(
+            Texture srcTex,
+            string texDir,
+            bool isNormalMap,
+            Dictionary<Texture, Texture2D> extractedCache)
+        {
+            if (!(srcTex is Texture2D tex2d)) return srcTex;
+            return VrmGlbTextureExtractor.ExtractAndImportCompressed(tex2d, texDir, isNormalMap, extractedCache);
         }
 
         private static Texture GetTex(Material m, string a, string b)

@@ -292,7 +292,11 @@ namespace ContextIsles.Runtime.Photo
 
             if (mouse != null)
             {
+#if UNITY_WEBGL && !UNITY_EDITOR
+                bool lookActive = mouse.leftButton.isPressed || mouse.rightButton.isPressed || mouse.middleButton.isPressed;
+#else
                 bool lookActive = Cursor.lockState == CursorLockMode.Locked || mouse.rightButton.isPressed || mouse.middleButton.isPressed;
+#endif
                 if (lookActive)
                 {
                     Vector2 delta = mouse.delta.ReadValue();

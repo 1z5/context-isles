@@ -33,6 +33,7 @@ namespace ContextIsles.Runtime.Core
         [SerializeField] private Shader _hydroStreamShader;
         [SerializeField] private Shader _skillVfxShader;
         [SerializeField] private Shader _cloudBankShader;
+        [SerializeField] private Shader _webGLAnimeToonShader;
 
         [Header("M3.10c Camp Performance Props")]
         [SerializeField] public GameObject ObservatoryHandheldBookPrefab;
@@ -53,6 +54,7 @@ namespace ContextIsles.Runtime.Core
         public Shader HydroStreamShader => _hydroStreamShader;
         public Shader SkillVfxShader => _skillVfxShader;
         public Shader CloudBankShader => _cloudBankShader;
+        public Shader WebGLAnimeToonShader => _webGLAnimeToonShader;
 
         private void OnEnable()
         {
@@ -77,7 +79,8 @@ namespace ContextIsles.Runtime.Core
             Shader hydroStreamShader = null,
             Shader skillVfxShader = null,
             Shader cloudBankShader = null,
-            GameObject observatoryHandheldBookPrefab = null)
+            GameObject observatoryHandheldBookPrefab = null,
+            Shader webGLAnimeToonShader = null)
         {
             _abyssalWhaleMesh = abyssalWhaleMesh;
             _slashArcMesh = slashArcMesh;
@@ -95,6 +98,7 @@ namespace ContextIsles.Runtime.Core
             _hydroStreamShader = hydroStreamShader;
             _skillVfxShader = skillVfxShader;
             _cloudBankShader = cloudBankShader;
+            _webGLAnimeToonShader = webGLAnimeToonShader;
             ObservatoryHandheldBookPrefab = observatoryHandheldBookPrefab;
         }
 #endif

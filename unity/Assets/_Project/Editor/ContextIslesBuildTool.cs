@@ -30,17 +30,7 @@ namespace ContextIsles.Editor
             BuildReport report = BuildStandalone(outputPath);
             EnsureBuildSucceeded(report, "Public");
             LogBuildReportWarnings(report, "Public");
-
-            int restrictedCount = CountPackedPathsContaining(report, "Assets/AssetsRestricted/");
-            int vrmCount = CountPackedPathsEndingWith(report, ".vrm");
-            int mixamoCount = CountPackedPathsContaining(report, "FreeLicensed/Mixamo/");
-            Debug.Log($"[ContextIsles Build] Public report: packedAssets={CountTotalPackedAssets(report)}, RestrictedAssets={restrictedCount}, VRM={vrmCount}, Mixamo={mixamoCount}, Warnings={report.summary.totalWarnings}");
-
-            if (restrictedCount > 0 || vrmCount > 0 || mixamoCount > 0)
-            {
-                throw new InvalidOperationException(
-                    $"Public build leaked restricted assets! Restricted={restrictedCount}, VRM={vrmCount}, Mixamo={mixamoCount}");
-            }
+            VerifyPublicBuildIsolation(report, "Public");
         }
 
         [MenuItem("ContextIsles/Build/Public MainIsland macOS (Zero Restricted Playable Demo)")]
@@ -55,17 +45,7 @@ namespace ContextIsles.Editor
             BuildReport report = BuildStandalone(outputPath, firstScenePath: M2MainIslandSetupTool.MainIslandScenePath);
             EnsureBuildSucceeded(report, "PublicMainIsland");
             LogBuildReportWarnings(report, "PublicMainIsland");
-
-            int restrictedCount = CountPackedPathsContaining(report, "Assets/AssetsRestricted/");
-            int vrmCount = CountPackedPathsEndingWith(report, ".vrm");
-            int mixamoCount = CountPackedPathsContaining(report, "FreeLicensed/Mixamo/");
-            Debug.Log($"[ContextIsles Build] PublicMainIsland report: packedAssets={CountTotalPackedAssets(report)}, RestrictedAssets={restrictedCount}, VRM={vrmCount}, Mixamo={mixamoCount}, Warnings={report.summary.totalWarnings}");
-
-            if (restrictedCount > 0 || vrmCount > 0 || mixamoCount > 0)
-            {
-                throw new InvalidOperationException(
-                    $"PublicMainIsland build leaked restricted assets! Restricted={restrictedCount}, VRM={vrmCount}, Mixamo={mixamoCount}");
-            }
+            VerifyPublicBuildIsolation(report, "PublicMainIsland");
         }
 
         [MenuItem("ContextIsles/Build/LocalDev Standalone macOS (With Local Models)")]
@@ -198,26 +178,7 @@ namespace ContextIsles.Editor
 
             EnsureBuildSucceeded(report, "LocalDevMainIsland");
             LogBuildReportWarnings(report, "LocalDevMainIsland");
-            int deepSeekCount = CountPackedPathsContaining(report, "DeepSeek-chan.vrm");
-            int claudeCount = CountPackedPathsContaining(report, "ClaudeV3")
-                + CountPackedPathsContaining(report, "ClaudeOfficial")
-                + CountPackedPathsContaining(report, "ClaudePlaceholder.vrm");
-            int controllerCount = CountPackedPathsContaining(report, "Locomotion_Local.controller");
-            int portraitCount = CountPackedPathsContaining(report, DefaultCharacterPortraitProvider.RuntimeLocalBuildOverridesResourceName)
-                + CountPackedPathsContaining(report, "CommunityNC/Portraits/");
-            int audioCount = CountPackedPathsContaining(report, IslandAudioOverrideSetSO.RuntimeLocalBuildOverridesResourceName)
-                + CountPackedPathsContaining(report, "FreeLicensed/Audio/");
-            Debug.Log($"[ContextIsles Build] LocalDevMainIsland report: packedAssets={CountTotalPackedAssets(report)}, DeepSeekVrm={deepSeekCount}, ClaudeAssets={claudeCount}, LocomotionController={controllerCount}, LocalPortraits={portraitCount}, LocalAudio={audioCount}, Warnings={report.summary.totalWarnings}");
-
-            if (expectsPortraits && portraitCount == 0)
-            {
-                throw new InvalidOperationException("LocalDevMainIsland build did not include LocalPortraitOverrides / local portrait sprites!");
-            }
-
-            if (expectsAudio && audioCount == 0)
-            {
-                throw new InvalidOperationException("LocalDevMainIsland build did not include LocalAudioOverrides / local Camp BGM!");
-            }
+            VerifyLocalMainIslandAssets(report, "LocalDevMainIsland", expectsPortraits, expectsAudio);
         }
 
         private static void OpenPlaygroundScene()
@@ -226,7 +187,7 @@ namespace ContextIsles.Editor
             EditorSceneManager.OpenScene(M0SceneSetupTool.PlaygroundScenePath, OpenSceneMode.Single);
         }
 
-        private static BuildReport BuildStandalone(string outputPath, bool combatFirst = false, string firstScenePath = null)
+        internal static string[] BuildSceneList(bool combatFirst = false, string firstScenePath = null)
         {
             var sceneList = new System.Collections.Generic.List<string>();
             if (!string.IsNullOrEmpty(firstScenePath) && File.Exists(firstScenePath))
@@ -254,9 +215,16 @@ namespace ContextIsles.Editor
                 }
             }
 
+            return sceneList.ToArray();
+        }
+
+        private static BuildReport BuildStandalone(string outputPath, bool combatFirst = false, string firstScenePath = null)
+        {
+            ContextIslesCrossPlatformBuildTool.ConfigureMacOSUniversalArchitecture();
+
             var options = new BuildPlayerOptions
             {
-                scenes = sceneList.ToArray(),
+                scenes = BuildSceneList(combatFirst, firstScenePath),
                 locationPathName = outputPath,
                 target = BuildTarget.StandaloneOSX,
                 options = BuildOptions.None
@@ -265,17 +233,76 @@ namespace ContextIsles.Editor
             return BuildPipeline.BuildPlayer(options);
         }
 
-        private static void EnsureBuildSucceeded(BuildReport report, string label)
+        internal static void EnsureBuildSucceeded(BuildReport report, string label)
         {
             if (report == null || report.summary.result != BuildResult.Succeeded)
             {
                 string result = report != null ? report.summary.result.ToString() : "NULL";
                 int errors = report != null ? report.summary.totalErrors : -1;
-                throw new InvalidOperationException($"{label} standalone build failed: result={result}, errors={errors}");
+                throw new InvalidOperationException($"{label} build failed: result={result}, errors={errors}");
             }
         }
 
-        private static void LogBuildReportWarnings(BuildReport report, string label)
+        internal static void VerifyPublicBuildIsolation(BuildReport report, string label)
+        {
+            int restrictedCount = CountPackedPathsContaining(report, "Assets/AssetsRestricted/");
+            int vrmCount = CountPackedPathsEndingWith(report, ".vrm");
+            int mixamoCount = CountPackedPathsContaining(report, "FreeLicensed/Mixamo/");
+            Debug.Log($"[ContextIsles Build] {label} report: packedAssets={CountTotalPackedAssets(report)}, RestrictedAssets={restrictedCount}, VRM={vrmCount}, Mixamo={mixamoCount}, Warnings={report.summary.totalWarnings}");
+
+            if (restrictedCount > 0 || vrmCount > 0 || mixamoCount > 0)
+            {
+                throw new InvalidOperationException(
+                    $"{label} build leaked restricted assets! Restricted={restrictedCount}, VRM={vrmCount}, Mixamo={mixamoCount}");
+            }
+        }
+
+        internal static void VerifyLocalMainIslandAssets(BuildReport report, string label, bool expectsPortraits, bool expectsAudio)
+        {
+            bool expectsDeepSeek = File.Exists(M0SceneSetupTool.LocalDeepSeekVrmPath);
+            bool expectsClaude = File.Exists(M0SceneSetupTool.LocalClaudeV3VrmPath)
+                || File.Exists(LocalVrmLilToonMigrationTool.LocalClaudeCommunityFbxPath)
+                || File.Exists(M0SceneSetupTool.LocalClaudeVrmPath);
+            bool expectsController = File.Exists(MixamoLocomotionSetupTool.ControllerPath);
+
+            int deepSeekCount = CountPackedPathsContaining(report, "DeepSeek-chan.vrm");
+            int claudeCount = CountPackedPathsContaining(report, "ClaudeV3")
+                + CountPackedPathsContaining(report, "ClaudeOfficial")
+                + CountPackedPathsContaining(report, "ClaudePlaceholder.vrm");
+            int controllerCount = CountPackedPathsContaining(report, "Locomotion_Local.controller");
+            int portraitCount = CountPackedPathsContaining(report, DefaultCharacterPortraitProvider.RuntimeLocalBuildOverridesResourceName)
+                + CountPackedPathsContaining(report, "CommunityNC/Portraits/");
+            int audioCount = CountPackedPathsContaining(report, IslandAudioOverrideSetSO.RuntimeLocalBuildOverridesResourceName)
+                + CountPackedPathsContaining(report, "FreeLicensed/Audio/");
+            Debug.Log($"[ContextIsles Build] {label} report: packedAssets={CountTotalPackedAssets(report)}, DeepSeekVrm={deepSeekCount}, ClaudeAssets={claudeCount}, LocomotionController={controllerCount}, LocalPortraits={portraitCount}, LocalAudio={audioCount}, Warnings={report.summary.totalWarnings}");
+
+            if (expectsDeepSeek && deepSeekCount == 0)
+            {
+                throw new InvalidOperationException($"{label} build did not include DeepSeek-chan.vrm!");
+            }
+
+            if (expectsClaude && claudeCount == 0)
+            {
+                throw new InvalidOperationException($"{label} build did not include any local Claude character model!");
+            }
+
+            if (expectsController && controllerCount == 0)
+            {
+                throw new InvalidOperationException($"{label} build did not include Locomotion_Local.controller!");
+            }
+
+            if (expectsPortraits && portraitCount == 0)
+            {
+                throw new InvalidOperationException($"{label} build did not include LocalPortraitOverrides / local portrait sprites!");
+            }
+
+            if (expectsAudio && audioCount == 0)
+            {
+                throw new InvalidOperationException($"{label} build did not include LocalAudioOverrides / local Camp BGM!");
+            }
+        }
+
+        internal static void LogBuildReportWarnings(BuildReport report, string label)
         {
             if (report == null || report.steps == null) return;
             int idx = 0;
@@ -296,7 +323,7 @@ namespace ContextIsles.Editor
             }
         }
 
-        private static void StageTempLocalResources()
+        internal static void StageTempLocalResources()
         {
             CleanupTempLocalResources();
             EnsureFolder(TempLocalResourcesDir);
@@ -320,7 +347,7 @@ namespace ContextIsles.Editor
             AssetDatabase.Refresh();
         }
 
-        private static void CleanupTempLocalResources()
+        internal static void CleanupTempLocalResources()
         {
             if (AssetDatabase.IsValidFolder(TempLocalBuildRoot))
             {
@@ -340,7 +367,7 @@ namespace ContextIsles.Editor
             }
         }
 
-        private static int CountTotalPackedAssets(BuildReport report)
+        internal static int CountTotalPackedAssets(BuildReport report)
         {
             int count = 0;
             for (int i = 0; i < report.packedAssets.Length; i++)
@@ -351,7 +378,7 @@ namespace ContextIsles.Editor
             return count;
         }
 
-        private static int CountPackedPathsContaining(BuildReport report, string needle)
+        internal static int CountPackedPathsContaining(BuildReport report, string needle)
         {
             int count = 0;
             for (int i = 0; i < report.packedAssets.Length; i++)
@@ -370,7 +397,7 @@ namespace ContextIsles.Editor
             return count;
         }
 
-        private static int CountPackedPathsEndingWith(BuildReport report, string suffix)
+        internal static int CountPackedPathsEndingWith(BuildReport report, string suffix)
         {
             int count = 0;
             for (int i = 0; i < report.packedAssets.Length; i++)

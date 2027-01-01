@@ -21,6 +21,7 @@ namespace ContextIsles.Runtime.UI
 
         private Texture2D _whiteTex;
         private Font _cjkFont;
+        private bool _ownsCjkFont;
         private Camera _mainCam;
         private GUIStyle _titleStyle;
         private GUIStyle _centerBold;
@@ -45,14 +46,13 @@ namespace ContextIsles.Runtime.UI
             _whiteTex = new Texture2D(1, 1, TextureFormat.RGBA32, false);
             _whiteTex.SetPixel(0, 0, Color.white);
             _whiteTex.Apply();
-            _cjkFont = Font.CreateDynamicFontFromOSFont(
-                new[] { "PingFang SC", "Hiragino Sans GB", "Heiti SC", "STHeiti", "Arial" }, 22);
+            _cjkFont = RuntimeUiFontProvider.AcquireFont(22, out _ownsCjkFont);
         }
 
         private void OnDestroy()
         {
             if (_whiteTex != null) Destroy(_whiteTex);
-            if (_cjkFont != null) Destroy(_cjkFont);
+            RuntimeUiFontProvider.ReleaseIfOwned(ref _cjkFont, ref _ownsCjkFont);
         }
 
         private void OnGUI()

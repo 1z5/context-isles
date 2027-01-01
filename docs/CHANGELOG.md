@@ -2,6 +2,13 @@
 
 All notable milestone and tuning changes for ContextIsles are recorded here (keeping `docs/01-combat-design.md` focused on frozen gameplay rules).
 
+## Phase C1b 跨平台打包里程碑 · macOS Universal / Windows x64 / WebGL 2.0 (2027-01-01)
+- **内置跨平台中文字体（SIL OFL 1.1）**：引入 `NotoSansSC-Medium.otf`（8.0 MB，`AssetsFree/Resources/Fonts/`）与统一 `RuntimeUiFontProvider`，替换全部 4 处 macOS 专属系统字体调用，根治 Windows/Linux/WebGL 中文缺失方块问题。
+- **VRM 贴图 GLB 原始块无损提取与大幅瘦身**：新增 `VrmGlbTextureExtractor` 直接从 `.vrm` 二进制 `JSON/BIN` 块提取全部 9 张原始贴图并配置 Standalone `2048/CompressedHQ` 与 WebGL `1024/Crunch` 压缩，修复 `ClaudeV3` 残留 `_EmissionMap` 内嵌引用（`DeepSeek-chan.vrm` `322.2 MB → 10.2 MB`、`ClaudeV3/model.vrm` `69.8 MB → 5.8 MB`）；macOS Universal 完整包由 `541 MB`（单 `arm64`）降至 **`255 MB`**（双架构 `x86_64 + arm64`）。
+- **三端构建管线与架构锁定**：安装 Unity `windows-mono` 模块，新增 `ContextIslesCrossPlatformBuildTool` 显式锁定 `OSArchitecture.x64ARM64`（macOS Universal）与 `OSArchitecture.x64`（修复 Apple Silicon 宿主默认打出 Windows ARM64 的问题），并提供 `PublicMainIsland`（零受限）与 `LocalDevMainIsland` 三端构建入口与自动化 `BuildReport` 隔离校验。
+- **WebGL 2.0 适配与实机浏览器验证**：新增 `ContextIslesWebGLBridge.jslib` + `WebGLPlatformBridge`（IndexedDB `FS.syncfs` 存档同步与 `[P]` 照片浏览器直下 PNG）、`SaveService`/`PhotoAlbumStorage` `File.Replace` 回退、自定义暗夜星空 `WebGLTemplates/ContextIsles/index.html`；针对 `lilToon 2.4.1` `UsePass` 命中 `target 4.5` 在 WebGL 2.0 回退白模的问题，新增仅 WebGL 启用的 MIT `#pragma target 3.0` `ContextIsles/WebGLAnimeToon` 着色器及 `WebGLCharacterShaderShim`；WebGL 下改为拖拽旋转镜头避免 `WrongDocumentError`。实机浏览器验证 **0 报错 / 0 404**，双角色完整彩色卡通着色、阴影与 `[P]` 下载 **1.91 MB** 零 HUD 高清 PNG 全部通过。
+- **全量回归与分发包**：`DomainTests` **70/70**、EditMode **29/29**、PlayMode **130/130** 全绿；打包生成 macOS Universal（`255 MB` app）、Windows x64（`234 MB` 文件夹）与 WebGL（`53 MB` 文件夹）三份含说明与署名的朋友试玩 zip。
+
 ## Phase C1a & C1b · 干净日常主岛、自主偷看书互动与自由观察摄影 (2027-01-01)
 - **Phase C1a 日常底座与双角色独立实体**：`MainIsland.unity` 升级为默认洁净日常态（隐藏战斗栏/资源计数/自动返营战报、暂停结晶拾取）；`DeepSeek` 与 `Claude` 作为独立常驻实体存在，支持 `[1]/[2]` 零瞬移/零重建切换操控权（切至阅读态 Claude 保留书本至主动移动）、`[G]` 邀请/解散动态斜并肩同行（含悬崖保护与停步先注视 `2.4s` 再平滑共望云海）以及可选潮汐战斗快照/恢复；统一双角色 2D 半身立绘并接入 8 张像素锁定情绪差分及 Google Lyria 日常午后 BGM（受限隔离）。
 - **Phase C1b 素材管线（CC0 / MIT）**：精选入库 Kenney `Interface Sounds`（16 WAV）、`Input Prompts`（16 PNG）、`RPG Audio`（10 OGG）、`Impact Sounds`（10 OGG）、自研程序合成 24s 无缝立体声清风底噪 `amb_observatory_breeze.wav`（MIT）及 Quaternius `UAL 1 & 2` 精选 15 条 Humanoid 日常动作；`Locomotion_Local.controller` 升级为 `Idle / UAL_Walk_Loop / Run` 三段混合树（步幅实测校准为阈值 `0.29` / `timeScale=1.35`），Claude 单独覆盖 `UAL_Walk_Formal_Loop`；DeepSeek `lilToon` 发色向蓝灰渐变收敛。

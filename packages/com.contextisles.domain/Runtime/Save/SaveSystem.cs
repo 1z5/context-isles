@@ -131,7 +131,16 @@ namespace ContextIsles.Domain.Save
 
             if (File.Exists(filePath))
             {
-                File.Replace(tmpPath, filePath, null);
+                try
+                {
+                    File.Replace(tmpPath, filePath, null);
+                }
+                catch (Exception)
+                {
+                    // Emscripten / WebGL IDBFS and some filesystems do not support atomic File.Replace.
+                    File.Delete(filePath);
+                    File.Move(tmpPath, filePath);
+                }
             }
             else
             {

@@ -1,6 +1,7 @@
 using System;
 using ContextIsles.Domain.Progression;
 using ContextIsles.Domain.Save;
+using ContextIsles.Runtime.Platform;
 
 namespace ContextIsles.Runtime.World
 {
@@ -66,6 +67,7 @@ namespace ContextIsles.Runtime.World
             try
             {
                 SaveService.SaveAtomic(_saveFilePath, _saveData);
+                WebGLPlatformBridge.SyncPersistentStorage();
                 error = string.Empty;
                 _lastError = string.Empty;
                 _hasUnsavedSettlement = false;

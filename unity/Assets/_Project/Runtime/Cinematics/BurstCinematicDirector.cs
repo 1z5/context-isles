@@ -45,6 +45,7 @@ namespace ContextIsles.Runtime.Cinematics
         private AudioClip _claudeUltClip;
         private Texture2D _blackTex;
         private Font _cjkFont;
+        private bool _ownsCjkFont;
         private GUIStyle _titleStyle;
         private GUIStyle _subStyle;
 
@@ -94,8 +95,7 @@ namespace ContextIsles.Runtime.Cinematics
             _blackTex = new Texture2D(1, 1, TextureFormat.RGBA32, false);
             _blackTex.SetPixel(0, 0, Color.black);
             _blackTex.Apply();
-            _cjkFont = Font.CreateDynamicFontFromOSFont(
-                new[] { "PingFang SC", "Hiragino Sans GB", "Heiti SC", "STHeiti", "Arial" }, 34);
+            _cjkFont = UI.RuntimeUiFontProvider.AcquireFont(34, out _ownsCjkFont);
 
             if (!Application.isBatchMode)
             {
@@ -116,7 +116,7 @@ namespace ContextIsles.Runtime.Cinematics
         {
             CancelImmediate();
             if (_blackTex != null) Destroy(_blackTex);
-            if (_cjkFont != null) Destroy(_cjkFont);
+            UI.RuntimeUiFontProvider.ReleaseIfOwned(ref _cjkFont, ref _ownsCjkFont);
             if (_deepSeekUltClip != null) Destroy(_deepSeekUltClip);
             if (_claudeUltClip != null) Destroy(_claudeUltClip);
         }

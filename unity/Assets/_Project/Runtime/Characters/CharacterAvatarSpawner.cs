@@ -102,6 +102,7 @@ namespace ContextIsles.Runtime.Characters
                     _characterData.PlaceholderColor);
             }
 
+            WebGLCharacterShaderShim.ApplyIfNeeded(_spawnedInstance, _ownedRuntimeMaterials);
             LogVisualDiagnostics();
             CharacterExpressionController expression = GetComponent<CharacterExpressionController>();
             if (expression != null)

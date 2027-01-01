@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="data:,">
+    <title>算力群岛 · {{{ PRODUCT_NAME }}}</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: radial-gradient(circle at 50% 25%, #1d3557 0%, #0d1b2a 65%, #070f1a 100%);
+        color: #e8f1fb;
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+      }
+      #app-shell {
+        width: 100vw;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 12px 16px 10px;
+        gap: 8px;
+      }
+      #unity-fullscreen-container {
+        position: relative;
+        width: min(100%, calc((100vh - 54px) * 16 / 9));
+        aspect-ratio: 16 / 9;
+        background: #0b1624;
+        border-radius: 10px;
+        overflow: hidden;
+        box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+        border: 1px solid rgba(135, 196, 255, 0.2);
+      }
+      #unity-canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+        outline: none;
+        background: #0b1624;
+      }
+      #unity-loading-container {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        background: linear-gradient(180deg, rgba(16, 36, 61, 0.94) 0%, rgba(10, 22, 36, 0.96) 100%);
+        z-index: 5;
+      }
+      .loading-title {
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        color: #eef6ff;
+      }
+      .loading-subtitle {
+        font-size: 13px;
+        color: #9ec5ee;
+      }
+      #unity-progress-bar-empty {
+        width: min(360px, 72vw);
+        height: 10px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.14);
+        overflow: hidden;
+      }
+      #unity-progress-bar-full {
+        width: 0%;
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #5cc8ff 0%, #8be0ff 55%, #ffd27d 100%);
+        transition: width 0.12s ease-out;
+      }
+      #unity-warning {
+        position: fixed;
+        top: 10px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 20;
+        display: none;
+        max-width: 82vw;
+        border-radius: 8px;
+        overflow: hidden;
+        font-size: 13px;
+      }
+      #bottom-bar {
+        width: min(100%, calc((100vh - 54px) * 16 / 9));
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        font-size: 12px;
+        color: rgba(220, 236, 255, 0.85);
+      }
+      #controls-hint {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #unity-fullscreen-button {
+        flex-shrink: 0;
+        border: 1px solid rgba(135, 196, 255, 0.38);
+        background: rgba(31, 64, 104, 0.72);
+        color: #eef6ff;
+        padding: 4px 12px;
+        border-radius: 6px;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      #unity-fullscreen-button:hover {
+        background: rgba(54, 107, 168, 0.85);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="unity-warning"></div>
+    <div id="app-shell">
+      <div id="unity-fullscreen-container">
+        <canvas id="unity-canvas" tabindex="0"></canvas>
+        <div id="unity-loading-container">
+          <div class="loading-title">正在加载《算力群岛 · 鲸潮观测站》...</div>
+          <div id="unity-progress-bar-empty">
+            <div id="unity-progress-bar-full"></div>
+          </div>
+          <div class="loading-subtitle" id="loading-percent">准备资源中...</div>
+        </div>
+      </div>
+      <div id="bottom-bar">
+        <div id="controls-hint">WASD 移动 · 鼠标拖动镜头 · 1/2 切人 · F 交谈 · G 邀请同行 · V 观察/拍照 · P 拍照下载 · C 慢走</div>
+        <button id="unity-fullscreen-button" type="button">全屏</button>
+      </div>
+    </div>
+    <script>
+      const canvas = document.querySelector("#unity-canvas");
+      const loadingContainer = document.querySelector("#unity-loading-container");
+      const progressBarFull = document.querySelector("#unity-progress-bar-full");
+      const loadingPercent = document.querySelector("#loading-percent");
+      const warningBanner = document.querySelector("#unity-warning");
+      const fullscreenButton = document.querySelector("#unity-fullscreen-button");
+
+      function unityShowBanner(msg, type) {
+        function updateBannerVisibility() {
+          warningBanner.style.display = warningBanner.children.length ? "block" : "none";
+        }
+        const div = document.createElement("div");
+        div.textContent = msg;
+        div.style.padding = "8px 14px";
+        div.style.marginBottom = "4px";
+        if (type === "error") {
+          div.style.background = "#b82d2d";
+          div.style.color = "#fff";
+        } else {
+          div.style.background = type === "warning" ? "#b38314" : "#1f4068";
+          div.style.color = "#fff";
+          setTimeout(function () {
+            if (div.parentNode) warningBanner.removeChild(div);
+            updateBannerVisibility();
+          }, 5000);
+        }
+        warningBanner.appendChild(div);
+        updateBannerVisibility();
+      }
+
+      const buildUrl = "Build";
+      const loaderUrl = buildUrl + "/{{{ LOADER_FILENAME }}}";
+      const config = {
+        arguments: [],
+#if PROGRESSIVE_ASSET_LOADING
+        primaryDataUrls: {{{ JSON.stringify(PRIMARY_DATA_FILES) }}},
+        secondaryDataUrls: {{{ JSON.stringify(SECONDARY_DATA_FILES) }}},
+#else
+        dataUrl: buildUrl + "/{{{ DATA_FILENAME }}}",
+#endif
+        frameworkUrl: buildUrl + "/{{{ FRAMEWORK_FILENAME }}}",
+#if USE_WASM
+        codeUrl: buildUrl + "/{{{ CODE_FILENAME }}}",
+#endif
+#if SYMBOLS_FILENAME
+        symbolsUrl: buildUrl + "/{{{ SYMBOLS_FILENAME }}}",
+#endif
+        streamingAssetsUrl: "StreamingAssets",
+        fullscreenElementID: "unity-fullscreen-container",
+        companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+        productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+        productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+        autoSyncPersistentDataPath: true,
+        showBanner: unityShowBanner
+      };
+
+      canvas.addEventListener("pointerdown", function () {
+        canvas.focus();
+      });
+
+      window.addEventListener("keydown", function (e) {
+        if (document.activeElement === canvas && ["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].indexOf(e.code) >= 0) {
+          e.preventDefault();
+        }
+      }, { passive: false });
+
+      const script = document.createElement("script");
+      script.src = loaderUrl;
+      script.onload = function () {
+        createUnityInstance(canvas, config, function (progress) {
+          const pct = Math.min(100, Math.round(progress * 100));
+          progressBarFull.style.width = pct + "%";
+          loadingPercent.textContent = pct < 100 ? ("加载进度 " + pct + "%") : "正在初始化场景...";
+        }).then(function (unityInstance) {
+          loadingContainer.style.display = "none";
+          canvas.focus();
+          fullscreenButton.onclick = function () {
+            unityInstance.SetFullscreen(1);
+          };
+        }).catch(function (message) {
+          loadingPercent.textContent = "加载失败：" + message;
+          unityShowBanner("启动失败：" + message, "error");
+        });
+      };
+      script.onerror = function () {
+        loadingPercent.textContent = "无法加载 WebGL 启动脚本，请通过本地 HTTP 服务打开本页面。";
+        unityShowBanner("无法加载 " + loaderUrl, "error");
+      };
+      document.body.appendChild(script);
+    </script>
+  </body>
+</html>

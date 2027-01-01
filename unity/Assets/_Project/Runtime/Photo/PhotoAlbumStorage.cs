@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using ContextIsles.Runtime.Platform;
 using UnityEngine;
 
 namespace ContextIsles.Runtime.Photo
@@ -64,6 +65,8 @@ namespace ContextIsles.Runtime.Photo
                 SceneTag = SanitizeToken(sceneTag, "MainIsland")
             };
             AppendIndexEntryAtomic(entry);
+            WebGLPlatformBridge.DownloadPng(fileName, pngBytes);
+            WebGLPlatformBridge.SyncPersistentStorage();
             return fullPath;
         }
 
@@ -141,8 +144,23 @@ namespace ContextIsles.Runtime.Photo
 
         private static void ReplaceFileAtomic(string tmpPath, string targetPath)
         {
-            if (File.Exists(targetPath)) File.Replace(tmpPath, targetPath, null);
-            else File.Move(tmpPath, targetPath);
+            if (File.Exists(targetPath))
+            {
+                try
+                {
+                    File.Replace(tmpPath, targetPath, null);
+                }
+                catch (Exception)
+                {
+                    // Emscripten / WebGL IDBFS and some filesystems do not support File.Replace.
+                    File.Delete(targetPath);
+                    File.Move(tmpPath, targetPath);
+                }
+            }
+            else
+            {
+                File.Move(tmpPath, targetPath);
+            }
         }
     }
 }

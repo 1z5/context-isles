@@ -429,7 +429,9 @@ namespace ContextIsles.Runtime.CameraRig
             }
             else if (_lockCursorOnLeftClick && mouse != null && mouse.leftButton.wasPressedThisFrame && !_cursorLocked)
             {
+#if !UNITY_WEBGL || UNITY_EDITOR
                 SetCursorLock(true);
+#endif
             }
         }
 
@@ -455,7 +457,12 @@ namespace ContextIsles.Runtime.CameraRig
                 return;
             }
 
-            if (_cursorLocked || mouse.middleButton.isPressed)
+#if UNITY_WEBGL && !UNITY_EDITOR
+            bool lookPressed = mouse.leftButton.isPressed || mouse.rightButton.isPressed || mouse.middleButton.isPressed;
+#else
+            bool lookPressed = _cursorLocked || mouse.middleButton.isPressed;
+#endif
+            if (lookPressed)
             {
                 Vector2 delta = mouse.delta.ReadValue();
                 if (_softFramingActive && delta.sqrMagnitude > 4f)
@@ -485,9 +492,15 @@ namespace ContextIsles.Runtime.CameraRig
 
         private void SetCursorLock(bool locked)
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            _cursorLocked = false;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+#else
             _cursorLocked = locked;
             Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !locked;
+#endif
         }
 
         private void OnDisable()

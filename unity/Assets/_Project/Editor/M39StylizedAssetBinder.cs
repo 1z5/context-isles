@@ -35,6 +35,14 @@ namespace ContextIsles.Editor
             Debug.Log("[ContextIsles M3.9] Rebuilt stylized visual library, public fallback figurines, and all 4 scenes.");
         }
 
+        public static void BindVisualLibraryBatch()
+        {
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            EnsureVisualLibrary();
+            AssetDatabase.SaveAssets();
+            Debug.Log("[ContextIsles M3.9] Updated M39StylizedVisualLibrary.asset bindings.");
+        }
+
         public static Mesh LoadMesh(string fbxFileName) => LoadMeshAtPath($"{ModelsDir}/{fbxFileName}");
 
         public static Mesh LoadM310bMesh(string fbxFileName) => LoadMeshAtPath($"{M310bModelsDir}/{fbxFileName}");
@@ -146,7 +154,8 @@ namespace ContextIsles.Editor
                 hydroStreamShader: Shader.Find("ContextIsles/HydroStreamVfx"),
                 skillVfxShader: Shader.Find("ContextIsles/StylizedSkillVfx"),
                 cloudBankShader: Shader.Find("ContextIsles/StylizedCloudBank"),
-                observatoryHandheldBookPrefab: EnsureHandheldBookPrefab());
+                observatoryHandheldBookPrefab: EnsureHandheldBookPrefab(),
+                webGLAnimeToonShader: Shader.Find("ContextIsles/WebGLAnimeToon"));
 
             EditorUtility.SetDirty(lib);
             StylizedVisualLibrarySO.Active = lib;
