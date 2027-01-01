@@ -254,62 +254,13 @@ namespace ContextIsles.Runtime.Companion
         }
 
         public DailyChatSituation GetChatSituationForPartner(string partnerId)
-        {
-            IslandCharacterActor partner = _registry != null ? _registry.FindById(partnerId) : null;
-            if (partner == null) return DailyChatSituation.CampDefault;
-            if (IsCompanionStrollActive && ReferenceEquals(partner, _strollingPartner))
-            {
-                CompanionActorBrain brain = partner.GetComponent<CompanionActorBrain>();
-                bool leaderMoving = _possessedActor != null && _possessedActor.Mover != null && _possessedActor.Mover.NormalizedSpeed > 0.1f;
-                bool partnerMoving = brain != null && (brain.IsMovingTowardLeader || brain.CurrentHorizontalSpeed > 0.25f);
-                return (leaderMoving || partnerMoving) ? DailyChatSituation.StrollingWalking : DailyChatSituation.StrollingPaused;
-            }
-
-            float homeDist = Vector2.Distance(
-                new Vector2(partner.transform.position.x, partner.transform.position.z),
-                new Vector2(partner.HomePosition.x, partner.HomePosition.z));
-            return homeDist > 5.0f ? DailyChatSituation.RestingAwayFromDesk : DailyChatSituation.CampDefault;
-        }
-
-        private void PublishStrollResponse(IslandCharacterActor partner, DialogueTrigger trigger)
-        {
-            if (!_isDailyActive || _eventBus == null || partner == null) return;
-            DialogueContext ctx = new DialogueContext { ActiveCharacterId = partner.CharacterId };
-            DialogueLine line = _strollResponseProvider.TryProduceLine(trigger, ctx, Time.unscaledTimeAsDouble);
-            if (line == null) return;
-            _eventBus.PublishDialogueLine(line.WithExplicitCampChat(false));
-            if (partner.PerformanceDirector != null && partner.PerformanceDirector.isActiveAndEnabled)
-            {
-                partner.PerformanceDirector.NotifyDialogueStarted(line.DisplaySeconds, driveExpression: false);
-            }
-        }
+            => DailyStrollDialogueHelper.GetChatSituationForPartner(_registry, _possessedActor, _strollingPartner, IsCompanionStrollActive, partnerId);
 
         public IslandCharacterActor FindNearestPartnerInRange(float maxDistance = -1f)
-        {
-            if (_registry == null || _possessedActor == null) return null;
-            bool useInteractableCheck = maxDistance < 0f;
-            float range = maxDistance > 0f ? maxDistance : _partnerInteractRange;
-            IslandCharacterActor best = null;
-            float bestDist = float.PositiveInfinity;
-            Vector3 leaderPos = _possessedActor.transform.position;
+            => DailyStrollDialogueHelper.FindNearestPartnerInRange(_registry, _possessedActor, _partnerInteractRange, maxDistance);
 
-            for (int i = 0; i < _registry.Residents.Count; i++)
-            {
-                IslandCharacterActor r = _registry.Residents[i];
-                if (r == null || ReferenceEquals(r, _possessedActor) || !r.gameObject.activeInHierarchy) continue;
-                if (useInteractableCheck && r.Interactable != null && !r.Interactable.IsPlayerInRange(leaderPos)) continue;
-                float d = Vector2.Distance(
-                    new Vector2(leaderPos.x, leaderPos.z),
-                    new Vector2(r.transform.position.x, r.transform.position.z));
-                if (d <= range && d < bestDist && Mathf.Abs(leaderPos.y - r.transform.position.y) <= 2.8f)
-                {
-                    best = r;
-                    bestDist = d;
-                }
-            }
-
-            return best;
-        }
+        private void PublishStrollResponse(IslandCharacterActor partner, DialogueTrigger trigger)
+            => DailyStrollDialogueHelper.PublishStrollResponse(_strollResponseProvider, _eventBus, _isDailyActive, partner, trigger);
 
         public IslandWorldInteractable GetNearestPartnerInteractable()
         {
@@ -370,35 +321,13 @@ namespace ContextIsles.Runtime.Companion
                 _hasSavedCameraOrbit = false;
             }
 
-            var list = new List<DailyResidentSnapshot>(_registry != null ? _registry.Residents.Count : 0);
-            if (_registry == null) return list;
-            for (int i = 0; i < _registry.Residents.Count; i++)
-            {
-                IslandCharacterActor r = _registry.Residents[i];
-                if (r == null) continue;
-                list.Add(new DailyResidentSnapshot
-                {
-                    CharacterId = r.CharacterId,
-                    Position = r.transform.position,
-                    Rotation = r.transform.rotation,
-                    Mode = r.BehaviorMode,
-                    WasFollowing = IsCompanionStrollActive && ReferenceEquals(r, _strollingPartner),
-                    WasHoldingReadingPose = r.IsHoldingReadingPose
-                });
-            }
-
-            return list;
+            return DailyResidentSnapshotHelper.CaptureSnapshots(_registry, _strollingPartner, IsCompanionStrollActive);
         }
 
         private void SetDailyResidentsVisible(bool visible)
         {
             _isDailyActive = visible;
-            if (_registry == null) return;
-            for (int i = 0; i < _registry.Residents.Count; i++)
-            {
-                IslandCharacterActor r = _registry.Residents[i];
-                if (r != null) r.gameObject.SetActive(visible);
-            }
+            DailyResidentSnapshotHelper.SetResidentsVisible(_registry, visible);
         }
 
         private void RestoreFromSnapshots(
@@ -408,30 +337,9 @@ namespace ContextIsles.Runtime.Companion
             string savedPartnerId)
         {
             if (_registry == null) return;
-            for (int i = 0; i < snapshots.Count; i++)
-            {
-                DailyResidentSnapshot s = snapshots[i];
-                IslandCharacterActor r = _registry.FindById(s.CharacterId);
-                if (r == null) continue;
-                r.gameObject.SetActive(true);
-                r.TeleportQuietly(s.Position, s.Rotation);
-            }
-
-            _possessedActor = _registry.FindById(savedPossessedId) ?? _registry.GetAtSlot(0);
-            _strollingPartner = savedStrollActive ? _registry.FindById(savedPartnerId) : null;
-            if (ReferenceEquals(_strollingPartner, _possessedActor)) _strollingPartner = null;
-
-            for (int i = 0; i < snapshots.Count; i++)
-            {
-                DailyResidentSnapshot s = snapshots[i];
-                IslandCharacterActor r = _registry.FindById(s.CharacterId);
-                if (r == null) continue;
-                r.SetObserverTransform(_possessedActor != null ? _possessedActor.transform : null);
-                CompanionBehaviorMode mode = ReferenceEquals(r, _possessedActor)
-                    ? CompanionBehaviorMode.PlayerControlled
-                    : (ReferenceEquals(r, _strollingPartner) ? CompanionBehaviorMode.FollowingPartner : CompanionBehaviorMode.AutonomousCamp);
-                r.SetBehaviorMode(mode, preserveReadingPose: s.WasHoldingReadingPose);
-            }
+            DailyResidentSnapshotHelper.RestoreResidents(
+                _registry, snapshots, savedPossessedId, savedStrollActive, savedPartnerId,
+                out _possessedActor, out _strollingPartner);
 
             if (_cameraRig != null && _possessedActor != null)
             {

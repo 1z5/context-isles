@@ -145,7 +145,7 @@ namespace ContextIsles.Runtime.Characters
                 _coyoteTimeRemaining = 0f;
                 _airborneSeconds = 0f;
                 _justReleasedPoseHold = false;
-                NormalizedSpeed = 0f;
+                NormalizedSpeed = _moveSpeed > 0.001f ? Mathf.Clamp01(_currentHorizontalVelocity.magnitude / _moveSpeed) : 0f;
                 // Keep _verticalVelocity & horizontal momentum damped smoothly by StepPassiveGravity
                 // so airborne switches never freeze a character mid-air.
             }
@@ -553,7 +553,7 @@ namespace ContextIsles.Runtime.Characters
         {
             if (_controller == null || !_controller.enabled) return;
 
-            _currentHorizontalVelocity = Vector3.MoveTowards(_currentHorizontalVelocity, Vector3.zero, 20f * dt);
+            _currentHorizontalVelocity = Vector3.MoveTowards(_currentHorizontalVelocity, Vector3.zero, 28f * dt);
             bool grounded = _controller.isGrounded;
             if (grounded && _verticalVelocity <= 0.1f)
             {
@@ -572,7 +572,7 @@ namespace ContextIsles.Runtime.Characters
 
             _controller.Move(_currentHorizontalVelocity * dt + Vector3.up * (_verticalVelocity * dt));
             _wasGroundedLastFrame = _controller.isGrounded;
-            NormalizedSpeed = 0f;
+            NormalizedSpeed = _moveSpeed > 0.001f ? Mathf.Clamp01(_currentHorizontalVelocity.magnitude / _moveSpeed) : 0f;
 
             if (_enableKillPlaneReset && transform.position.y < _killPlaneY)
             {

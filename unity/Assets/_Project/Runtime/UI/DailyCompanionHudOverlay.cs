@@ -18,6 +18,9 @@ namespace ContextIsles.Runtime.UI
         [SerializeField] private DailyPossessionController _possession;
         [SerializeField] private CombatHudController _combatHud;
 
+        private const float InviteChipSeconds = 3.0f;
+        private const float StillRevealSeconds = 0.6f;
+
         private Texture2D _whiteTex;
         private Font _cjkFont;
         private GUIStyle _promptStyle;
@@ -25,6 +28,10 @@ namespace ContextIsles.Runtime.UI
         private GUIStyle _hintStyle;
         private GUIStyle _buttonStyle;
         private bool _hintsExpanded;
+        private bool _wasStrollingState;
+        private float _sinceInviteSeconds;
+        private float _leaderStillSeconds;
+        private DailyPossessionController _subscribedPossession;
 
         public bool AreHintsExpanded => _hintsExpanded;
         public bool IsShowingChatPrompt { get; private set; }
@@ -40,6 +47,7 @@ namespace ContextIsles.Runtime.UI
             _expedition = expedition;
             _possession = possession;
             _combatHud = combatHud;
+            if (isActiveAndEnabled) SyncStrollSubscription();
         }
 
         private void Awake()
@@ -54,11 +62,44 @@ namespace ContextIsles.Runtime.UI
         private void OnEnable()
         {
             if (_expedition != null) _expedition.HasCustomDailyInteractPrompt = true;
+            SyncStrollSubscription();
+            _wasStrollingState = _possession != null && _possession.IsCompanionStrollActive;
+            _sinceInviteSeconds = _wasStrollingState ? InviteChipSeconds : 0f;
+            _leaderStillSeconds = 0f;
         }
 
         private void OnDisable()
         {
             if (_expedition != null) _expedition.HasCustomDailyInteractPrompt = false;
+            if (_subscribedPossession != null)
+            {
+                _subscribedPossession.StrollStateChanged -= HandleStrollStateChanged;
+                _subscribedPossession = null;
+            }
+        }
+
+        private void SyncStrollSubscription()
+        {
+            if (ReferenceEquals(_subscribedPossession, _possession)) return;
+            if (_subscribedPossession != null) _subscribedPossession.StrollStateChanged -= HandleStrollStateChanged;
+            _subscribedPossession = _possession;
+            if (_subscribedPossession != null) _subscribedPossession.StrollStateChanged += HandleStrollStateChanged;
+        }
+
+        private void HandleStrollStateChanged(bool active, IslandCharacterActor _)
+        {
+            if (active && !_wasStrollingState)
+            {
+                _sinceInviteSeconds = 0f;
+                _leaderStillSeconds = 0f;
+            }
+            else if (!active)
+            {
+                _sinceInviteSeconds = 0f;
+                _leaderStillSeconds = 0f;
+            }
+
+            _wasStrollingState = active;
         }
 
         private void OnDestroy()
@@ -78,6 +119,36 @@ namespace ContextIsles.Runtime.UI
 
             Keyboard kb = Keyboard.current;
             if (kb != null && kb.hKey.wasPressedThisFrame) _hintsExpanded = !_hintsExpanded;
+            SyncStrollSubscription();
+
+            float dt = Time.deltaTime;
+            bool strolling = _possession != null && _possession.IsCompanionStrollActive;
+            if (strolling)
+            {
+                if (!_wasStrollingState)
+                {
+                    _wasStrollingState = true;
+                    _sinceInviteSeconds = 0f;
+                    _leaderStillSeconds = 0f;
+                }
+                else
+                {
+                    _sinceInviteSeconds += dt;
+                }
+
+                float leaderSpeed = _possession.PossessedActor != null && _possession.PossessedActor.Mover != null
+                    ? _possession.PossessedActor.Mover.NormalizedSpeed
+                    : 0f;
+                if (leaderSpeed >= 0.05f) _leaderStillSeconds = 0f;
+                else _leaderStillSeconds += dt;
+            }
+            else
+            {
+                _wasStrollingState = false;
+                _sinceInviteSeconds = 0f;
+                _leaderStillSeconds = 0f;
+            }
+
             ResolveDailyPromptState(out _, out _, out _, out _, out _);
         }
 
@@ -179,6 +250,7 @@ namespace ContextIsles.Runtime.UI
             showBar = false;
             isCompactChip = false;
             text = string.Empty;
+            LastPromptText = string.Empty;
 
             if (chatting)
             {
@@ -195,6 +267,24 @@ namespace ContextIsles.Runtime.UI
                 text = nearby.PromptLabel;
                 LastPromptText = text;
                 return;
+            }
+
+            if (strolling && _possession.StrollingPartnerActor != null)
+            {
+                if (_sinceInviteSeconds < InviteChipSeconds)
+                {
+                    IsShowingInvitePrompt = true;
+                    showBar = true;
+                    isCompactChip = true;
+                    text = $"与 {_possession.StrollingPartnerActor.DisplayName} 散步中   ·   [G] 原地休息";
+                    LastPromptText = text;
+                    return;
+                }
+
+                if (_leaderStillSeconds < StillRevealSeconds)
+                {
+                    return;
+                }
             }
 
             if (canChatPartner)

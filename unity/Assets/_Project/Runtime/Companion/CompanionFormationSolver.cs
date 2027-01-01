@@ -17,6 +17,9 @@ namespace ContextIsles.Runtime.Companion
         private const float ClearanceRadius = 0.22f;
         private const float StepSafetyLookahead = 0.42f;
 
+        private static readonly RaycastHit[] s_rayHits = new RaycastHit[32];
+        private static readonly Collider[] s_overlaps = new Collider[32];
+
         public static bool TryFindSafeGroundAt(
             Vector3 candidate,
             float refY,
@@ -27,14 +30,14 @@ namespace ContextIsles.Runtime.Companion
         {
             groundedPos = candidate;
             Vector3 origin = new Vector3(candidate.x, refY + GroundProbeUp, candidate.z);
-            RaycastHit[] hits = Physics.RaycastAll(origin, Vector3.down, GroundProbeDist, ~0, QueryTriggerInteraction.Ignore);
+            int hitCount = Physics.RaycastNonAlloc(origin, Vector3.down, s_rayHits, GroundProbeDist, ~0, QueryTriggerInteraction.Ignore);
 
             bool found = false;
             float bestDist = float.PositiveInfinity;
             RaycastHit bestHit = default;
-            for (int i = 0; i < hits.Length; i++)
+            for (int i = 0; i < hitCount; i++)
             {
-                RaycastHit h = hits[i];
+                RaycastHit h = s_rayHits[i];
                 if (h.collider == null || IsIgnored(h.collider.transform, selfRoot, leaderRoot)) continue;
                 if (h.normal.y < WalkableNormalMinY) continue;
                 if (h.point.y <= killPlaneY + 0.5f) continue;
@@ -52,10 +55,10 @@ namespace ContextIsles.Runtime.Companion
             // Lift bottom hemisphere center so walkable ramps up to 45 deg never self-block the clearance capsule.
             Vector3 p0 = bestHit.point + Vector3.up * 0.62f;
             Vector3 p1 = bestHit.point + Vector3.up * 1.48f;
-            Collider[] overlaps = Physics.OverlapCapsule(p0, p1, ClearanceRadius, ~0, QueryTriggerInteraction.Ignore);
-            for (int i = 0; i < overlaps.Length; i++)
+            int overlapCount = Physics.OverlapCapsuleNonAlloc(p0, p1, ClearanceRadius, s_overlaps, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < overlapCount; i++)
             {
-                Collider c = overlaps[i];
+                Collider c = s_overlaps[i];
                 if (c != null && !IsIgnored(c.transform, selfRoot, leaderRoot)) return false;
             }
 
@@ -84,10 +87,10 @@ namespace ContextIsles.Runtime.Companion
             float dist = diff.magnitude;
             if (dist < 0.05f) return true;
 
-            RaycastHit[] hits = Physics.RaycastAll(a, diff / dist, dist, ~0, QueryTriggerInteraction.Ignore);
-            for (int i = 0; i < hits.Length; i++)
+            int hitCount = Physics.RaycastNonAlloc(a, diff / dist, s_rayHits, dist, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < hitCount; i++)
             {
-                Collider c = hits[i].collider;
+                Collider c = s_rayHits[i].collider;
                 if (c != null && !IsIgnored(c.transform, selfRoot, leaderRoot)) return false;
             }
 

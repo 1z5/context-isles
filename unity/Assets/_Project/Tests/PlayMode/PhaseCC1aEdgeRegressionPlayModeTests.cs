@@ -143,6 +143,17 @@ namespace ContextIsles.Tests.PlayMode
             yield return Frames(110);
             Assert.That(_clActor.transform.position.y - clGroundY, Is.LessThan(0.14f));
             Assert.That(_clActor.PerformanceDirector.HasBookProp, Is.True, "Claude resumes reading once landed beside desk.");
+
+            // Run-out check: switching away while running decays NormalizedSpeed smoothly and stops cleanly.
+            SetKeys(Key.W);
+            yield return Frames(24);
+            Vector3 switchPos = _dsActor.transform.position;
+            yield return PressKey(Key.Digit2);
+            SetKeys();
+            Assert.That(_dsActor.Mover.NormalizedSpeed, Is.GreaterThan(0.05f), "Switched-away runner keeps smooth run-out speed.");
+            yield return Frames(40);
+            Assert.That(FlatDist(switchPos, _dsActor.transform.position), Is.LessThan(1.2f), "Run-out stops within short distance.");
+            Assert.That(_dsActor.Mover.NormalizedSpeed, Is.LessThan(0.02f), "Run-out settles cleanly to idle.");
         }
 
         [UnityTest]
@@ -373,10 +384,15 @@ namespace ContextIsles.Tests.PlayMode
             _dsActor.TeleportQuietly(new Vector3(7.9f, 8.08f, -25.0f), Quaternion.identity);
             yield return Frames(10);
             SetKeys(Key.W);
-            yield return Frames(100);
+            yield return Frames(190);
+            Assert.That(_dailyHud.IsShowingChatPrompt, Is.False, "Bottom chat prompt must hide while walking past invite chip window.");
+            Assert.That(_dailyHud.LastPromptText, Is.EqualTo(string.Empty),
+                $"Bottom stroll bar must hide while moving (t={Time.time:F2}, clPos={_clActor.transform.position}, dsPos={_dsActor.transform.position}, spd={_clActor.Mover.NormalizedSpeed:F2}, chat={_combatHud.IsCampDialogueActive}, nearby={_expedition.NearbyInteractable?.Kind}).");
             float downhillLagZ = Mathf.Abs(_clActor.transform.position.z - _dsActor.transform.position.z);
             SetKeys();
-            yield return Frames(90);
+            yield return Frames(45);
+            Assert.That(_dailyHud.IsShowingChatPrompt, Is.True, "Prompt bar must return smoothly after stopping.");
+            yield return Frames(45);
 
             float meadowDist = FlatDist(_clActor.transform.position, _dsActor.transform.position);
             Assert.That(downhillLagZ, Is.LessThan(1.6f), $"Downhill side-by-side lag too large: {downhillLagZ:F2}m");

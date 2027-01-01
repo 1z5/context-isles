@@ -1,7 +1,5 @@
 using ContextIsles.Domain.Combat;
-using ContextIsles.Domain.Dialogue;
 using ContextIsles.Runtime.Characters;
-using ContextIsles.Runtime.World;
 using UnityEngine;
 
 namespace ContextIsles.Runtime.Companion
@@ -10,7 +8,7 @@ namespace ContextIsles.Runtime.Companion
     /// Dynamic side-by-side autonomous companion brain attached to each IslandCharacterActor.
     /// Drives cliff- and obstacle-aware oblique-abreast strolling, sharp-turn buffering,
     /// synced vertical gravity across switch/dismiss handoffs, anti-loop safe recovery,
-    /// and alive stop choreography (brief eye contact, then looking out over scenery together).
+    /// and delegates stop choreography / autonomous facing to CompanionGazeChoreographer.
     /// </summary>
     [RequireComponent(typeof(IslandCharacterActor))]
     public sealed class CompanionActorBrain : MonoBehaviour
@@ -20,19 +18,17 @@ namespace ContextIsles.Runtime.Companion
         private const float SlotResumeThreshold = 0.42f;
         private const float SlotArriveThreshold = 0.22f;
         private const float NormalFollowSpeed = 5.6f;
-        private const float CatchUpSpeed = 6.9f;
-        private const float MinLeaderSeparation = 0.82f;
+        private const float CatchUpSpeed = 7.5f;
+        private const float MinLeaderSeparation = 0.90f;
+        private const float MaxFollowTurnDegPerSec = 420f;
         private const float Gravity = -20f;
         private const float SafetyTeleportDistance = 22.0f;
         private const float KillPlaneY = -3.5f;
         private const float RescueCooldownSeconds = 0.55f;
-        private const float AutonomousNoticeDistance = 5.5f;
-        private const float AutonomousReturnHomeRotDistance = 6.4f;
-        private const float HomeTurnAreaRadius = 2.2f;
-        private const float StopLookLeaderSeconds = 3.5f;
 
         [SerializeField] private DailyPossessionController _possession;
 
+        private readonly CompanionGazeChoreographer _gaze = new CompanionGazeChoreographer();
         private IslandCharacterActor _actor;
         private CharacterController _controller;
         private bool _isMovingTowardLeader;
@@ -47,7 +43,6 @@ namespace ContextIsles.Runtime.Companion
         private float _sideLockTimer;
         private float _sharpTurnBufferTimer;
         private float _rescueCooldownTimer;
-        private float _stoppedSeconds;
         private Vector3 _smoothedLeaderForward = Vector3.forward;
         private Vector3 _smoothedSlotPos;
         private Vector3 _lastSafeSelfPos;
@@ -90,7 +85,7 @@ namespace ContextIsles.Runtime.Companion
                 _hasSmoothedSlot = false;
                 _isMovingTowardLeader = false;
                 _currentHorizSpeed = 0f;
-                _stoppedSeconds = 0f;
+                _gaze.Reset();
                 if (_actor.Locomotion != null)
                 {
                     _actor.Locomotion.SetExternalLocomotionTelemetry(false, 0f, true, 0f);
@@ -98,7 +93,7 @@ namespace ContextIsles.Runtime.Companion
 
                 if (_actor.BehaviorMode == CompanionBehaviorMode.AutonomousCamp)
                 {
-                    UpdateAutonomousTurn(dt);
+                    _gaze.UpdateAutonomousTurn(_actor, FollowTarget, dt);
                 }
 
                 return;
@@ -119,9 +114,11 @@ namespace ContextIsles.Runtime.Companion
                 _smoothedLeaderForward.y = 0f;
                 if (_smoothedLeaderForward.sqrMagnitude < 0.001f) _smoothedLeaderForward = Vector3.forward;
                 _smoothedLeaderForward.Normalize();
-                _activeSide = _preferredSide;
+                Vector3 leaderRight = Vector3.Cross(Vector3.up, _smoothedLeaderForward).normalized;
+                float currentLat = Vector3.Dot(transform.position - leader.transform.position, leaderRight);
+                _activeSide = Mathf.Abs(currentLat) > 0.15f ? Mathf.Sign(currentLat) : _preferredSide;
                 _hasSmoothedSlot = false;
-                _stoppedSeconds = 0f;
+                _gaze.Reset();
             }
 
             UpdateFollow(leader, dt);
@@ -253,7 +250,7 @@ namespace ContextIsles.Runtime.Companion
                 _actor.Locomotion.SetExternalLocomotionTelemetry(true, normSpeed, grounded, _verticalVelocity);
             }
 
-            UpdateStopChoreographyAndGaze(leaderPos, leaderFlatSpeed, dt);
+            _gaze.UpdateStopChoreographyAndGaze(_actor, leaderPos, _smoothedLeaderForward, _isMovingTowardLeader, leaderFlatSpeed, dt);
         }
 
         private Vector3 ComputeHorizontalStep(
@@ -269,14 +266,14 @@ namespace ContextIsles.Runtime.Companion
             if (_isMovingTowardLeader && distToSlot > 0.05f)
             {
                 Vector3 dir = toTarget / distToSlot;
-                float targetSpeed = (flatDistToLeader > 3.2f || distToSlot > 0.85f) ? CatchUpSpeed : NormalFollowSpeed;
+                float targetSpeed = (flatDistToLeader > 2.6f || distToSlot > 0.65f) ? CatchUpSpeed : NormalFollowSpeed;
                 float slowFactor = Mathf.Clamp01(distToSlot / 0.72f);
                 targetSpeed *= Mathf.Max(0.24f, slowFactor);
                 _currentHorizSpeed = Mathf.MoveTowards(_currentHorizSpeed, targetSpeed, 30f * dt);
                 horizMove = dir * (_currentHorizSpeed * dt);
 
                 Quaternion lookRot = Quaternion.LookRotation(dir, Vector3.up);
-                transform.rotation = Quaternion.Slerp(transform.rotation, lookRot, 1f - Mathf.Exp(-10f * dt));
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, lookRot, MaxFollowTurnDegPerSec * dt);
             }
             else
             {
@@ -287,13 +284,16 @@ namespace ContextIsles.Runtime.Companion
                 }
             }
 
-            // Gentle separation so dresses/capsules never clip on sudden stops.
+            // Sidestep & firm separation so 180-degree reversals never clip avatars together.
             Vector3 away = myPos + horizMove - leaderPos;
             away.y = 0f;
             float sep = away.magnitude;
             if (sep > 0.001f && sep < MinLeaderSeparation)
             {
-                Vector3 push = (away / sep) * Mathf.Min((MinLeaderSeparation - sep), 3.0f * dt);
+                Vector3 awayDir = away / sep;
+                float inward = Vector3.Dot(horizMove, awayDir);
+                if (inward < 0f) horizMove -= awayDir * inward;
+                Vector3 push = awayDir * Mathf.Min(MinLeaderSeparation - sep, 12.0f * dt);
                 if (CompanionFormationSolver.IsStepGroundSafe(myPos, horizMove + push, KillPlaneY, transform, leader.transform))
                 {
                     horizMove += push;
@@ -319,80 +319,6 @@ namespace ContextIsles.Runtime.Companion
             }
 
             _smoothedLeaderForward = Vector3.Slerp(_smoothedLeaderForward, fwd, 1f - Mathf.Exp(-6.5f * dt)).normalized;
-        }
-
-        private void UpdateStopChoreographyAndGaze(Vector3 leaderPos, float leaderFlatSpeed, float dt)
-        {
-            if (!_isMovingTowardLeader && leaderFlatSpeed < 0.2f)
-            {
-                _stoppedSeconds += dt;
-                Vector3 toLeader = leaderPos - transform.position;
-                toLeader.y = 0f;
-                Quaternion faceLeader = toLeader.sqrMagnitude > 0.04f
-                    ? Quaternion.LookRotation(toLeader.normalized, Vector3.up)
-                    : transform.rotation;
-
-                if (_stoppedSeconds <= StopLookLeaderSeconds)
-                {
-                    transform.rotation = Quaternion.Slerp(transform.rotation, faceLeader, 1f - Mathf.Exp(-4.5f * dt));
-                    if (_actor.Expression != null)
-                    {
-                        _actor.Expression.SetBaseMood(CharacterEmotion.Relaxed);
-                        _actor.Expression.SetLookWorldPoint(leaderPos + Vector3.up * 1.46f, 0.85f);
-                    }
-                }
-                else
-                {
-                    // Relax gently and gaze out over the sky-sea scenery together.
-                    Quaternion lookAhead = Quaternion.LookRotation(_smoothedLeaderForward, Vector3.up);
-                    Quaternion relaxedRot = Quaternion.Slerp(faceLeader, lookAhead, 0.65f);
-                    transform.rotation = Quaternion.Slerp(transform.rotation, relaxedRot, 1f - Mathf.Exp(-2.2f * dt));
-                    if (_actor.Expression != null)
-                    {
-                        _actor.Expression.SetBaseMood(CharacterEmotion.Relaxed);
-                        _actor.Expression.SetLookWorldPoint(leaderPos + _smoothedLeaderForward * 12f + Vector3.up * 1.6f, 0.75f);
-                    }
-                }
-
-                return;
-            }
-
-            _stoppedSeconds = 0f;
-            if (_actor.Expression != null)
-            {
-                _actor.Expression.SetBaseMood(CharacterEmotion.Relaxed);
-                _actor.Expression.ClearLookTarget();
-            }
-        }
-
-        private void UpdateAutonomousTurn(float dt)
-        {
-            IslandCharacterActor observer = FollowTarget;
-            if (observer == null || !observer.gameObject.activeInHierarchy) return;
-
-            float flatDist = FlatDist(transform.position, observer.transform.position);
-            CampPartnerPerformanceDirector perf = _actor.PerformanceDirector;
-            bool engaged = perf != null
-                && (perf.CurrentState == CampPerformanceState.Chatting || perf.CurrentState == CampPerformanceState.Greeting);
-
-            if (flatDist <= AutonomousNoticeDistance || engaged)
-            {
-                Vector3 toObserver = observer.transform.position - transform.position;
-                toObserver.y = 0f;
-                if (toObserver.sqrMagnitude > 0.04f)
-                {
-                    Quaternion faceObs = Quaternion.LookRotation(toObserver.normalized, Vector3.up);
-                    transform.rotation = Quaternion.Slerp(transform.rotation, faceObs, 1f - Mathf.Exp(-4.0f * dt));
-                }
-
-                return;
-            }
-
-            if (flatDist >= AutonomousReturnHomeRotDistance
-                && FlatDist(transform.position, _actor.HomePosition) <= HomeTurnAreaRadius)
-            {
-                transform.rotation = Quaternion.Slerp(transform.rotation, _actor.HomeRotation, 1f - Mathf.Exp(-2.2f * dt));
-            }
         }
 
         private void StopAndIdle(float dt)
