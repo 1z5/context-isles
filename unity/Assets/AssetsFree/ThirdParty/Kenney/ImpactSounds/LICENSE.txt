@@ -1,0 +1,17 @@
+Impact Sounds (curated footstep subset)
+
+Created/distributed by Kenney (www.kenney.nl)
+Official pack page: https://kenney.nl/assets/impact-sounds
+Mirror fetched from: gamesounds.xyz (Kenney's Sound Pack)
+
+------------------------------
+
+License: Creative Commons Zero (CC0 1.0 Universal)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+This content is free to use in personal, educational, and commercial projects.
+Support the creator by crediting Kenney or www.kenney.nl (not mandatory).
+
+Curated files included:
+- footstep_grass_000.ogg .. footstep_grass_004.ogg (whichever available)
+- footstep_concrete_000.ogg .. footstep_concrete_004.ogg (whichever available)

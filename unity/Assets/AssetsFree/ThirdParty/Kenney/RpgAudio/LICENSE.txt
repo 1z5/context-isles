@@ -1,0 +1,18 @@
+RPG Audio (curated daily-life foley subset)
+
+Created/distributed by Kenney (www.kenney.nl)
+Official pack page: https://kenney.nl/assets/rpg-audio
+Mirror fetched from: gamesounds.xyz (Kenney's Sound Pack)
+
+------------------------------
+
+License: Creative Commons Zero (CC0 1.0 Universal)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+This content is free to use in personal, educational, and commercial projects.
+Support the creator by crediting Kenney or www.kenney.nl (not mandatory).
+
+Curated files included:
+- bookOpen.ogg, bookClose.ogg, bookFlip1.ogg, bookFlip2.ogg, bookFlip3.ogg
+- bookPlace1.ogg, bookPlace2.ogg
+- cloth1.ogg, cloth2.ogg, cloth3.ogg
