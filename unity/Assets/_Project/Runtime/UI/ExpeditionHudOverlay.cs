@@ -79,10 +79,11 @@ namespace ContextIsles.Runtime.UI
         {
             SaveData save = _expedition.SaveData;
             ExpeditionRunState run = _expedition.RunState;
+            bool isCleanDaily = _expedition.IsDailyModeActive;
             bool campDialogueActive = _expedition.CombatHud != null && _expedition.CombatHud.IsCampDialogueActive;
 
-            // Top-right persistent profile pill (hidden during active Camp dialogue so it never covers Claude's crown).
-            if (!campDialogueActive)
+            // Top-right persistent profile pill (hidden in clean daily mode and during active Camp dialogue).
+            if (!isCleanDaily && !campDialogueActive)
             {
                 DrawBox(new Rect(1520f, 18f, 380f, 74f), new Color(0.06f, 0.08f, 0.13f, 0.80f));
                 string bridgeTag = save.BridgeRepaired ? "断桥已修复" : "断桥待修复";
@@ -90,7 +91,9 @@ namespace ContextIsles.Runtime.UI
                 GUI.Label(new Rect(1536f, 54f, 350f, 28f), $"世界状态: {bridgeTag}   本局结晶: +{run.RawCrystals}", _bodyStyle);
             }
 
-            float saveBadgeY = _expedition.CombatHud != null && _expedition.CombatHud.IsF8BadgeVisible ? 138f : 100f;
+            float saveBadgeY = isCleanDaily
+                ? 18f
+                : (_expedition.CombatHud != null && _expedition.CombatHud.IsF8BadgeVisible ? 138f : 100f);
             if (_expedition.IsSaveWriteProtected)
             {
                 DrawBox(new Rect(1520f, saveBadgeY, 380f, 36f), new Color(0.68f, 0.42f, 0.06f, 0.92f));
@@ -107,22 +110,27 @@ namespace ContextIsles.Runtime.UI
                 }
             }
 
+            // Clean daily mode omits objective compass and Tide callouts completely.
+            if (isCleanDaily) return;
+
             // Top-center objective compass (hidden while Boss HP bar occupies top-center, Camp dialogue is active, or modal is open).
             bool bossBarOccupyingTop = _expedition.CombatHud != null
                 ? _expedition.CombatHud.IsBossBarVisible
                 : _expedition.BossEngaged;
             if (bossBarOccupyingTop || campDialogueActive || _expedition.IsModDraftOpen || _expedition.IsSettlementOpen) return;
 
+            Transform activePlayer = _expedition.ActivePlayerTransform != null ? _expedition.ActivePlayerTransform : _playerTransform;
+
             // Elite gold-charge onboarding callout using the same CombatActionPromptResolver as bottom HUD.
             bool sawGoldElite = false;
-            if (run.Phase == ExpeditionPhase.TideActive && _playerTransform != null)
+            if (run.Phase == ExpeditionPhase.TideActive && activePlayer != null)
             {
                 IReadOnlyList<IslandEnemyAgent> enemies = _expedition.ActiveEnemies;
                 for (int i = 0; i < enemies.Count; i++)
                 {
                     IslandEnemyAgent e = enemies[i];
                     if (e != null && e.IsAlive && e.IsElite && e.IsInGoldTelegraph
-                        && Vector3.Distance(_playerTransform.position, e.Position) <= 30f)
+                        && Vector3.Distance(activePlayer.position, e.Position) <= 30f)
                     {
                         sawGoldElite = true;
                         float goldRemaining = _expedition.CombatHud != null
@@ -144,8 +152,8 @@ namespace ContextIsles.Runtime.UI
             if (!sawGoldElite && _expedition.CombatHud != null) _expedition.CombatHud.ResetTrackedEliteGold();
 
             string objective = _expedition.GetCurrentObjectiveText(out Vector3 targetPos);
-            string distSuffix = _playerTransform != null
-                ? $" ({Vector3.Distance(_playerTransform.position, targetPos):F0}m)"
+            string distSuffix = activePlayer != null
+                ? $" ({Vector3.Distance(activePlayer.position, targetPos):F0}m)"
                 : string.Empty;
             string phaseTag = run.Phase == ExpeditionPhase.TideActive ? "【算力潮汐】" : "【日常营地】";
 
@@ -155,6 +163,7 @@ namespace ContextIsles.Runtime.UI
 
         private void DrawActiveModsStrip()
         {
+            if (_expedition.IsDailyModeActive) return;
             IReadOnlyList<PromptModDefinition> mods = _expedition.RunState.Mods.ActiveMods;
             if (mods.Count == 0) return;
 
@@ -229,6 +238,7 @@ namespace ContextIsles.Runtime.UI
 
         private void DrawInteractPrompt()
         {
+            if (_expedition.IsDailyModeActive && _expedition.HasCustomDailyInteractPrompt) return;
             if (!ShouldShowInteractPrompt(out IslandWorldInteractable nearby)) return;
 
             DrawBox(new Rect(690f, 825f, 540f, 48f), new Color(0.08f, 0.14f, 0.24f, 0.90f));

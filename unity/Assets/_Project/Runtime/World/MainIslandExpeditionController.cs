@@ -9,6 +9,7 @@ using ContextIsles.Runtime.Audio;
 using ContextIsles.Runtime.CameraRig;
 using ContextIsles.Runtime.Characters;
 using ContextIsles.Runtime.Combat;
+using ContextIsles.Runtime.Companion;
 using ContextIsles.Runtime.Core;
 using ContextIsles.Runtime.UI;
 using UnityEngine;
@@ -37,6 +38,8 @@ namespace ContextIsles.Runtime.World
         [SerializeField] private IslandAtmosphereController _atmosphere;
         [SerializeField] private IslandAudioDirector _audioDirector;
         [SerializeField] private CombatAudioCuePlayer _audioCues;
+        [SerializeField] private DailyModeCoordinator _dailyCoordinator;
+        [SerializeField] private PartyCharacterSwitcher _switcher;
 
         [Header("World Evolution Objects")]
         [SerializeField] private GameObject _brokenBridgeVisual;
@@ -66,6 +69,53 @@ namespace ContextIsles.Runtime.World
         private bool _isSettlementOpen;
         private bool _bridgeBanterPlayedThisRun;
         private IslandWorldInteractable _nearbyInteractable;
+
+        private Func<ThirdPersonMover> _dailyActiveMoverProvider;
+        private Func<string> _dailyActivePartnerIdProvider;
+        private Func<Transform> _dailyActivePartnerTransformProvider;
+        private Func<IslandWorldInteractable> _dailyPartnerInteractableProvider;
+        private Action<string, float> _dailyPartnerChatStartedHandler;
+        private bool _hasEnteredCampOnce;
+
+        public void BindDailyActorAccessors(
+            Func<ThirdPersonMover> activeMoverProvider,
+            Func<string> activePartnerIdProvider,
+            Func<Transform> activePartnerTransformProvider,
+            Func<IslandWorldInteractable> partnerInteractableProvider,
+            Action<string, float> partnerChatStartedHandler)
+        {
+            _dailyActiveMoverProvider = activeMoverProvider;
+            _dailyActivePartnerIdProvider = activePartnerIdProvider;
+            _dailyActivePartnerTransformProvider = activePartnerTransformProvider;
+            _dailyPartnerInteractableProvider = partnerInteractableProvider;
+            _dailyPartnerChatStartedHandler = partnerChatStartedHandler;
+        }
+
+        public bool IsDailyModeActive => _dailyCoordinator != null && _dailyCoordinator.IsDailyMode;
+        public DailyModeCoordinator DailyCoordinator => _dailyCoordinator;
+        public ThirdPersonMover CombatMover => _mover;
+        public PartyCharacterSwitcher CombatSwitcher => _switcher != null ? _switcher : (_mover != null ? _mover.GetComponent<PartyCharacterSwitcher>() : null);
+        public ThirdPersonMover ActiveMover
+        {
+            get
+            {
+                if (IsDailyModeActive && _dailyActiveMoverProvider != null)
+                {
+                    ThirdPersonMover daily = _dailyActiveMoverProvider();
+                    if (daily != null) return daily;
+                }
+
+                return _mover;
+            }
+        }
+        public Transform ActivePlayerTransform => ActiveMover != null ? ActiveMover.transform : null;
+        public Transform ActivePartnerTransform =>
+            IsDailyModeActive && _dailyActivePartnerTransformProvider != null
+                ? _dailyActivePartnerTransformProvider()
+                : (_campPartnerNpc != null ? _campPartnerNpc.transform : null);
+        public bool HasCustomDailyInteractPrompt { get; set; }
+        public void SetDailyCoordinatorForTest(DailyModeCoordinator coordinator) => _dailyCoordinator = coordinator;
+        public void SetCombatSwitcherForTest(PartyCharacterSwitcher switcher) => _switcher = switcher;
 
         public ExpeditionRunState RunState => _runState;
         public SaveData SaveData => _save.Data;
@@ -230,6 +280,30 @@ namespace ContextIsles.Runtime.World
 
             if (_campPartnerNpc != null) _campPartnerNpc.SetCampModeVisible(false);
             if (_campNpcInteractable != null) _campNpcInteractable.IsAvailable = false;
+            if (_dailyCoordinator != null)
+            {
+                _dailyCoordinator.PrepareTideTransition(out string activeId, out Vector3 activePos, out Quaternion activeRot);
+                if (_mover != null)
+                {
+                    _mover.gameObject.SetActive(true);
+                    PartyCharacterSwitcher sw = CombatSwitcher;
+                    if (sw != null && !string.IsNullOrEmpty(activeId))
+                    {
+                        int targetIdx = string.Equals(activeId, CharacterIds.Claude, StringComparison.Ordinal) ? 1 : 0;
+                        sw.SwitchToIndex(targetIdx);
+                    }
+
+                    Vector3 faceDir = activeRot * Vector3.forward;
+                    _mover.SetSpawnPoint(activePos, activeRot);
+                    _mover.TeleportTo(activePos, faceDir.sqrMagnitude > 0.001f ? faceDir : Vector3.forward);
+                    _mover.SetUiInputPaused(false);
+                    _mover.SetAttackMovementPaused(false);
+                    if (_cameraRig != null) _cameraRig.SetTargetImmediate(_mover.transform);
+                }
+
+                if (_encounter != null) _encounter.SetCombatInputEnabled(true);
+            }
+
             if (_tideAnchor != null) _tideAnchor.SetPromptLabel("[F] 提前撤离潮汐（不保留未结算结晶）");
             if (_towerShrine != null)
             {
@@ -248,6 +322,7 @@ namespace ContextIsles.Runtime.World
                 if (_encounter != null) _encounter.Targets.Register(_summitBoss);
             }
 
+            ApplyPersistentWorldVisuals();
             ApplyAtmosphere(isTide: true);
             if (_combatHud != null) _combatHud.ConfigureVisibility(bossBarVisible: false, showF8Badge: false, compactModeForIsland: true, combatClusterVisible: true);
             ResolveAudioCuePlayer()?.PlayTideLaunchCue();
@@ -272,6 +347,8 @@ namespace ContextIsles.Runtime.World
         {
             if (!_isSettlementOpen) return;
             _isSettlementOpen = false;
+            bool fHeld = Keyboard.current != null && Keyboard.current.fKey.isPressed;
+            if (_dailyCoordinator != null) _dailyCoordinator.MarkModalDismissedThisFrame(fHeld);
             EnterCampMode(publishReturnBanter: true);
         }
 
@@ -296,6 +373,7 @@ namespace ContextIsles.Runtime.World
                     }
                     break;
                 case WorldInteractableKind.ComputeShard:
+                    if (_runState.Phase != ExpeditionPhase.TideActive) return;
                     if (SaveService.TryCollectShard(_save.Data, target.InteractableId))
                     {
                         target.IsAvailable = false;
@@ -329,12 +407,19 @@ namespace ContextIsles.Runtime.World
                 CheckRepairedBridgeBanter();
             }
 
-            HandleModalHotkeys();
-            if (!IsModDraftOpen && !_isSettlementOpen)
+            bool modalWasOpen = IsModDraftOpen || _isSettlementOpen;
+            if (modalWasOpen)
             {
-                UpdateNearbyInteractable();
-                Keyboard kb = Keyboard.current;
-                if (kb != null && kb.fKey.wasPressedThisFrame && _nearbyInteractable != null)
+                HandleModalHotkeys();
+                return;
+            }
+
+            UpdateNearbyInteractable();
+            Keyboard kb = Keyboard.current;
+            if (kb != null)
+            {
+                bool interactAllowed = _dailyCoordinator == null || _dailyCoordinator.ConsumeWorldInteractAllowed(kb.fKey.isPressed);
+                if (interactAllowed && kb.fKey.wasPressedThisFrame && _nearbyInteractable != null)
                 {
                     TriggerInteractable(_nearbyInteractable);
                 }
@@ -398,6 +483,24 @@ namespace ContextIsles.Runtime.World
                 _summitBoss.gameObject.SetActive(false);
             }
 
+            if (_dailyCoordinator != null)
+            {
+                if (_encounter != null) _encounter.SetCombatInputEnabled(false);
+                if (_mover != null) _mover.gameObject.SetActive(false);
+                if (_hasEnteredCampOnce) _dailyCoordinator.RestoreAfterTideReturn();
+                else _dailyCoordinator.EnterDailyMode();
+                _hasEnteredCampOnce = true;
+
+                if (_tideAnchor != null) _tideAnchor.SetPromptLabel("[F] 开启算力潮汐冒险（可选）");
+                if (_towerShrine != null) _towerShrine.gameObject.SetActive(false);
+
+                ApplyPersistentWorldVisuals();
+                ApplyAtmosphere(isTide: false);
+                if (_combatHud != null) _combatHud.ConfigureVisibility(bossBarVisible: false, showF8Badge: false, compactModeForIsland: true, combatClusterVisible: false);
+                if (_cameraRig != null && !Application.isBatchMode) _cameraRig.LockCursor();
+                return;
+            }
+
             if (_mover != null && _campSpawnAnchor != null)
             {
                 _mover.SetSpawnPoint(_campSpawnAnchor.position, _campSpawnAnchor.rotation);
@@ -436,11 +539,15 @@ namespace ContextIsles.Runtime.World
         private void TriggerManualCampPartnerChat()
         {
             if (_eventBus == null) return;
-            string partnerId = _campPartnerNpc != null ? _campPartnerNpc.CurrentPartnerId : CharacterIds.Claude;
+            string partnerId = (IsDailyModeActive && _dailyActivePartnerIdProvider != null)
+                ? _dailyActivePartnerIdProvider()
+                : (_campPartnerNpc != null ? _campPartnerNpc.CurrentPartnerId : CharacterIds.Claude);
+            if (string.IsNullOrEmpty(partnerId)) partnerId = CharacterIds.Claude;
             DialogueContext ctx = BuildSavedRunDialogueContext(partnerId);
             DialogueLine line = _campDialogueProvider.TryProduceLine(DialogueTrigger.CampIdleChat, ctx, Time.unscaledTimeAsDouble);
             if (line == null) return;
             _eventBus.PublishDialogueLine(line.WithExplicitCampChat(true));
+            if (IsDailyModeActive) _dailyPartnerChatStartedHandler?.Invoke(partnerId, Mathf.Max(1.6f, line.DisplaySeconds));
             ResolveAudioCuePlayer()?.PlayCampChatCue();
         }
 
@@ -596,7 +703,12 @@ namespace ContextIsles.Runtime.World
 
         private void ApplyPersistentWorldVisuals()
             => MainIslandWorldStatePresenter.ApplyPersistentVisuals(
-                _save.Data, _brokenBridgeVisual, _repairedBridgeRoot, _victoryMonumentRoot, _shards);
+                _save.Data,
+                _brokenBridgeVisual,
+                _repairedBridgeRoot,
+                _victoryMonumentRoot,
+                _shards,
+                allowShardsActive: _dailyCoordinator == null || _dailyCoordinator.AreShardsActive);
 
         private void ApplyAtmosphere(bool isTide)
             => MainIslandWorldStatePresenter.ApplyAtmosphere(isTide, _audioDirector, _atmosphere, _mainCamera, _sunLight);
@@ -604,10 +716,28 @@ namespace ContextIsles.Runtime.World
         private void UpdateNearbyInteractable()
         {
             _nearbyInteractable = null;
-            if (_mover == null) return;
-            Vector3 p = _mover.transform.position;
+            ThirdPersonMover activeMover = ActiveMover;
+            if (activeMover == null) return;
+            Vector3 p = activeMover.transform.position;
 
+            // Blue TideAnchor ALWAYS has highest priority so a following partner never blocks Tide launch.
             if (_tideAnchor != null && _tideAnchor.IsPlayerInRange(p)) { _nearbyInteractable = _tideAnchor; return; }
+
+            if (IsDailyModeActive)
+            {
+                if (_dailyPartnerInteractableProvider != null)
+                {
+                    IslandWorldInteractable partnerInteract = _dailyPartnerInteractableProvider();
+                    if (partnerInteract != null && partnerInteract.IsPlayerInRange(p)) _nearbyInteractable = partnerInteract;
+                }
+                else if (_campNpcInteractable != null && _campNpcInteractable.IsPlayerInRange(p))
+                {
+                    _nearbyInteractable = _campNpcInteractable;
+                }
+
+                return;
+            }
+
             if (_campNpcInteractable != null && _campNpcInteractable.IsPlayerInRange(p)) { _nearbyInteractable = _campNpcInteractable; return; }
             if (_towerShrine != null && _towerShrine.IsPlayerInRange(p)) { _nearbyInteractable = _towerShrine; return; }
             for (int i = 0; i < _shards.Length; i++)

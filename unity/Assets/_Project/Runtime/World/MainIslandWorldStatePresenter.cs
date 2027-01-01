@@ -19,7 +19,8 @@ namespace ContextIsles.Runtime.World
             GameObject brokenBridgeVisual,
             GameObject repairedBridgeRoot,
             GameObject victoryMonumentRoot,
-            IslandWorldInteractable[] shards)
+            IslandWorldInteractable[] shards,
+            bool allowShardsActive = true)
         {
             if (saveData == null) return;
             if (brokenBridgeVisual != null) brokenBridgeVisual.SetActive(!saveData.BridgeRepaired);
@@ -32,8 +33,9 @@ namespace ContextIsles.Runtime.World
                 if (shards[i] == null) continue;
                 bool alreadyOwned = saveData.CollectedShardIds != null
                     && saveData.CollectedShardIds.Contains(shards[i].InteractableId);
-                shards[i].IsAvailable = !alreadyOwned;
-                shards[i].gameObject.SetActive(!alreadyOwned);
+                bool active = allowShardsActive && !alreadyOwned;
+                shards[i].IsAvailable = active;
+                shards[i].gameObject.SetActive(active);
             }
         }
 

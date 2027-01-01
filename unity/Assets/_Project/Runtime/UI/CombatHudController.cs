@@ -24,6 +24,7 @@ namespace ContextIsles.Runtime.UI
 
         [SerializeField] private CombatEventBus _eventBus;
         [SerializeField] private CombatEncounterController _encounter;
+        [SerializeField] private MainIslandExpeditionController _expedition;
         [SerializeField] private CharacterPortraitSetSO[] _publicPortraitSets = Array.Empty<CharacterPortraitSetSO>();
 
         private ICharacterPortraitProvider _portraitProvider;
@@ -111,8 +112,11 @@ namespace ContextIsles.Runtime.UI
             RefreshDialoguePortraitState();
         }
         public void SetPortraitProviderForTest(ICharacterPortraitProvider provider) => SetPortraitProvider(provider);
+        public void SetExpeditionForEditor(MainIslandExpeditionController expedition) => _expedition = expedition;
         public void ClearFloatingDamageNumbers() => _damagePops.Clear();
+        public void DismissCampDialogue() => DismissActiveDialogue();
         private bool IsDailyCampMode => _compactModeForIsland && !_combatClusterVisible;
+        private bool IsCleanDailyShell => ResolveExpedition() != null && ResolveExpedition().IsDailyModeActive;
 
         public CombatPromptOutput ResolveCurrentCombatPrompt()
             => CombatActionPromptResolver.Resolve(BuildPromptInput(overrideEliteGold: false, eliteGoldRemainingSec: 0f));
@@ -271,7 +275,7 @@ namespace ContextIsles.Runtime.UI
 
             if (_bossBarVisible) DrawBossBar();
             if (_combatClusterVisible) DrawBottomCombatCluster();
-            DrawKeybindLegend();
+            if (!IsCleanDailyShell) DrawKeybindLegend();
             DrawExperimentalLabOverlay();
             DrawGoldenHighlightOverlay();
             DrawBanner();
@@ -766,21 +770,45 @@ namespace ContextIsles.Runtime.UI
             };
         }
 
+        private MainIslandExpeditionController ResolveExpedition()
+        {
+            if (_expedition == null) _expedition = GetComponent<MainIslandExpeditionController>();
+            return _expedition;
+        }
+
         private ThirdPersonMover ResolvePlayerMover()
         {
+            MainIslandExpeditionController exp = ResolveExpedition();
+            if (exp != null && exp.ActiveMover != null) return exp.ActiveMover;
             if (_cachedPlayerMover == null) _cachedPlayerMover = FindAnyObjectByType<ThirdPersonMover>();
             return _cachedPlayerMover;
         }
 
         private Transform ResolvePlayerTransform()
         {
-            if (_encounter != null && _encounter.WeaponRig != null) return _encounter.WeaponRig.transform;
+            MainIslandExpeditionController exp = ResolveExpedition();
+            if (exp != null && exp.IsDailyModeActive && exp.ActivePlayerTransform != null)
+            {
+                return exp.ActivePlayerTransform;
+            }
+
+            if (_encounter != null && _encounter.WeaponRig != null && _encounter.WeaponRig.gameObject.activeInHierarchy)
+            {
+                return _encounter.WeaponRig.transform;
+            }
+
             ThirdPersonMover mover = ResolvePlayerMover();
             return mover != null ? mover.transform : null;
         }
 
         private Transform ResolveCampNpcTransform()
         {
+            MainIslandExpeditionController exp = ResolveExpedition();
+            if (exp != null && exp.IsDailyModeActive && exp.ActivePartnerTransform != null)
+            {
+                return exp.ActivePartnerTransform;
+            }
+
             if (_cachedCampNpc == null) _cachedCampNpc = FindAnyObjectByType<CampPartnerNpc>();
             return _cachedCampNpc != null ? _cachedCampNpc.transform : null;
         }

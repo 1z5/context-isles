@@ -69,6 +69,7 @@ namespace ContextIsles.Runtime.Combat
         private bool _suppressBreakDialogue;
         private bool _isHandoffSwapping;
         private bool _inputPausedForUi;
+        private bool _combatInputEnabled = true;
         private bool _applyingOverflowDamage;
 
         public TokenPool TokenPool => _tokenPool;
@@ -85,6 +86,7 @@ namespace ContextIsles.Runtime.Combat
         public bool HasPendingNormalStrike => _executor != null && _executor.HasPendingNormalStrike;
         public bool LastNormalStrikeHit => _executor != null && _executor.LastNormalStrikeHit;
         public bool IsInputPausedForUi => _inputPausedForUi;
+        public bool IsCombatInputEnabled => _combatInputEnabled;
         public BurstCinematicDirector BurstCinematic => _burstCinematic;
         public ExperimentalCombatLab Lab => _lab;
         public CharacterWeaponRig WeaponRig => _weaponRig;
@@ -137,11 +139,31 @@ namespace ContextIsles.Runtime.Combat
             if (_hazards != null) _hazards.AutoReviveOnZeroHp = autoRevive;
         }
 
+        public void SetCombatInputEnabled(bool enabled)
+        {
+            _combatInputEnabled = enabled;
+            bool cinematicPlaying = _burstCinematic != null && _burstCinematic.IsPlaying;
+            if (_switcher != null) _switcher.SetInputPaused(!enabled || _inputPausedForUi || cinematicPlaying);
+            if (!enabled)
+            {
+                _inputBuffer.Clear();
+                if (_input != null) _input.CancelHold();
+                if (_executor != null) _executor.CancelPendingStrike();
+                _comboStep = 0;
+                _comboResetTimer = 0f;
+                _attackLockRemaining = 0f;
+                _movementLockRemaining = 0f;
+                RestoreLocalAnimatorSpeed();
+                _localAnimatorHitstopRemaining = 0f;
+                if (_cameraRig != null) _cameraRig.SetLockOnCandidate(null);
+            }
+        }
+
         public void SetInputPausedForUi(bool paused)
         {
             _inputPausedForUi = paused;
             bool cinematicPlaying = _burstCinematic != null && _burstCinematic.IsPlaying;
-            if (_switcher != null) _switcher.SetInputPaused(paused || cinematicPlaying);
+            if (_switcher != null) _switcher.SetInputPaused(paused || !_combatInputEnabled || cinematicPlaying);
             if (_mover != null)
             {
                 _mover.SetUiInputPaused(paused);
@@ -272,7 +294,12 @@ namespace ContextIsles.Runtime.Combat
             TickLocalAnimatorHitstop(Time.unscaledDeltaTime);
             bool cinematicPlaying = _burstCinematic != null && _burstCinematic.IsPlaying;
             if (_hazards != null) _hazards.IsCinematicInvulnerable = cinematicPlaying;
-            if (_switcher != null) _switcher.SetInputPaused(_inputPausedForUi || cinematicPlaying);
+            if (_switcher != null) _switcher.SetInputPaused(!_combatInputEnabled || _inputPausedForUi || cinematicPlaying);
+
+            if (!_combatInputEnabled)
+            {
+                return;
+            }
 
             if (_inputPausedForUi)
             {

@@ -100,6 +100,12 @@ namespace ContextIsles.Runtime.CameraRig
             _impactZoomRemainingUnscaled = durationUnscaled;
         }
 
+        public void SetTargetImmediate(Transform target)
+        {
+            _target = target;
+            _currentDistance = _distance;
+        }
+
         public void SetTargetLocked(bool locked)
         {
             _isTargetLocked = locked && _lockOnCandidate != null;
