@@ -156,6 +156,20 @@ namespace ContextIsles.Tests.EditMode
                     Assert.That(Mathf.Abs(dsDrawAspect - dsAspect), Is.LessThan(0.002f), $"DeepSeek bust aspect distorted at {widths[i]}x900.");
                 }
             }
+
+            if (File.Exists(LocalPortraitOverrideSetupTool.LocalPortraitsDir + "/claude_expr_happy.png"))
+            {
+                Assert.That(overrides.TryResolveForCharacter(CharacterIds.Claude, CharacterEmotion.Neutral, out Sprite clNeutral, out _), Is.True);
+                Assert.That(overrides.TryResolveForCharacter(CharacterIds.Claude, CharacterEmotion.Happy, out Sprite clHappy, out _), Is.True);
+                Assert.That(clHappy, Is.Not.SameAs(clNeutral), "Claude Happy expression must resolve to distinct expression sprite.");
+            }
+
+            if (File.Exists(LocalPortraitOverrideSetupTool.LocalPortraitsDir + "/deepseek_expr_happy.png"))
+            {
+                Assert.That(overrides.TryResolveForCharacter(CharacterIds.DeepSeek, CharacterEmotion.Neutral, out Sprite dsNeutral, out _), Is.True);
+                Assert.That(overrides.TryResolveForCharacter(CharacterIds.DeepSeek, CharacterEmotion.Happy, out Sprite dsHappy, out _), Is.True);
+                Assert.That(dsHappy, Is.Not.SameAs(dsNeutral), "DeepSeek Happy expression must resolve to distinct expression sprite.");
+            }
         }
 
         [Test]

@@ -54,6 +54,52 @@ namespace ContextIsles.Editor
             ImportLocalDeepSeekPortrait(selectedPath);
         }
 
+        [MenuItem("ContextIsles/Local Assets/Sync Local 2D Expression Portraits")]
+        public static void ImportLocalExpressionPortraitsBatch()
+        {
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            CharacterPortraitSetSO overrides = LoadOrCreateOverridesAsset();
+
+            Sprite claudeBase = ReimportExistingPortraitSpriteIfPresent(LocalClaudePortraitAssetPath);
+            if (claudeBase != null)
+            {
+                overrides.ConfigureRuntime(CharacterIds.Claude, ClaudeAccentColor, claudeBase);
+                ApplyEmotionSetFromDisk(
+                    overrides,
+                    claudeBase,
+                    LocalPortraitsDir + "/claude_expr_happy.png",
+                    LocalPortraitsDir + "/claude_expr_focused.png",
+                    LocalPortraitsDir + "/claude_expr_surprised.png",
+                    LocalPortraitsDir + "/claude_expr_shy_helpless.png",
+                    relaxedUsesHappy: true,
+                    proudUsesHappy: false);
+                EditorUtility.SetDirty(overrides);
+            }
+
+            Sprite dsBase = ReimportExistingPortraitSpriteIfPresent(LocalDeepSeekPortraitAssetPath);
+            if (dsBase != null)
+            {
+                CharacterPortraitSetSO dsSet = FindOrCreateDeepSeekSubAsset(overrides);
+                dsSet.ConfigureRuntime(CharacterIds.DeepSeek, DeepSeekAccentColor, dsBase);
+                ApplyEmotionSetFromDisk(
+                    dsSet,
+                    dsBase,
+                    LocalPortraitsDir + "/deepseek_expr_happy.png",
+                    LocalPortraitsDir + "/deepseek_expr_focused.png",
+                    LocalPortraitsDir + "/deepseek_expr_surprised.png",
+                    LocalPortraitsDir + "/deepseek_expr_shy_helpless.png",
+                    relaxedUsesHappy: false,
+                    proudUsesHappy: true);
+                overrides.SetNestedSetsRuntime(dsSet);
+                EditorUtility.SetDirty(dsSet);
+                EditorUtility.SetDirty(overrides);
+            }
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            Debug.Log($"[ContextIsles M3.10d] Synced local 2D expression portraits into '{LocalPortraitOverridesAssetPath}'.");
+        }
+
         public static void ImportLocalClaudePortraitBatch()
         {
             string sourcePath = ResolveBatchSourcePath(CliArgName, EnvVarName);
@@ -177,6 +223,72 @@ namespace ContextIsles.Editor
             }
 
             return sprite;
+        }
+
+        private static Sprite ReimportExistingPortraitSpriteIfPresent(string assetPath)
+        {
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string fullPath = Path.GetFullPath(Path.Combine(projectRoot, assetPath));
+            if (!File.Exists(fullPath)) return null;
+
+            AssetDatabase.ImportAsset(
+                assetPath,
+                ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
+
+            TextureImporter importer = AssetImporter.GetAtPath(assetPath) as TextureImporter;
+            if (importer == null) return null;
+
+            importer.textureType = TextureImporterType.Sprite;
+            importer.spriteImportMode = SpriteImportMode.Single;
+            importer.alphaIsTransparency = true;
+            importer.mipmapEnabled = false;
+            importer.textureCompression = TextureImporterCompression.Uncompressed;
+            importer.npotScale = TextureImporterNPOTScale.None;
+            importer.maxTextureSize = 2048;
+            importer.filterMode = FilterMode.Bilinear;
+            importer.wrapMode = TextureWrapMode.Clamp;
+            importer.isReadable = false;
+            importer.SaveAndReimport();
+
+            return AssetDatabase.LoadAssetAtPath<Sprite>(assetPath);
+        }
+
+        private static CharacterPortraitSetSO FindOrCreateDeepSeekSubAsset(CharacterPortraitSetSO overrides)
+        {
+            CharacterPortraitSetSO dsSet = FindNestedSubAsset(CharacterIds.DeepSeek);
+            if (dsSet == null)
+            {
+                dsSet = ScriptableObject.CreateInstance<CharacterPortraitSetSO>();
+                dsSet.name = "LocalPortraitOverrides_DeepSeek";
+                AssetDatabase.AddObjectToAsset(dsSet, overrides);
+            }
+
+            return dsSet;
+        }
+
+        private static void ApplyEmotionSetFromDisk(
+            CharacterPortraitSetSO target,
+            Sprite baseSprite,
+            string happyPath,
+            string focusedPath,
+            string surprisedPath,
+            string shyHelplessPath,
+            bool relaxedUsesHappy,
+            bool proudUsesHappy)
+        {
+            Sprite happy = ReimportExistingPortraitSpriteIfPresent(happyPath) ?? baseSprite;
+            Sprite focused = ReimportExistingPortraitSpriteIfPresent(focusedPath) ?? baseSprite;
+            Sprite surprised = ReimportExistingPortraitSpriteIfPresent(surprisedPath) ?? baseSprite;
+            Sprite teasing = ReimportExistingPortraitSpriteIfPresent(shyHelplessPath) ?? baseSprite;
+
+            target.ClearEmotionPortraits();
+            target.SetEmotionPortrait(CharacterEmotion.Neutral, baseSprite);
+            target.SetEmotionPortrait(CharacterEmotion.Happy, happy);
+            target.SetEmotionPortrait(CharacterEmotion.Focused, focused);
+            target.SetEmotionPortrait(CharacterEmotion.Surprised, surprised);
+            target.SetEmotionPortrait(CharacterEmotion.Relaxed, relaxedUsesHappy ? happy : baseSprite);
+            target.SetEmotionPortrait(CharacterEmotion.Proud, proudUsesHappy ? happy : baseSprite);
+            target.SetEmotionPortrait(CharacterEmotion.Teasing, teasing);
         }
 
         private static CharacterPortraitSetSO LoadOrCreateOverridesAsset()
