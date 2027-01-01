@@ -2,6 +2,13 @@
 
 All notable milestone and tuning changes for ContextIsles are recorded here (keeping `docs/01-combat-design.md` focused on frozen gameplay rules).
 
+## Phase C1b.1 复审返修、共读重构与全 8 张表情差分启用 (2027-01-02)
+- **共读开放肩线重构与去旁白**：重构 `CampReadingInteractionDirector` 与 `CampPartnerPerformanceDirector`，改用基于观测桌朝向的开放肩线站位与柔顺镜头（`distance=2.12, pitch=7.2°`），暴露 `IsSharingBook` 阻止 `CompanionActorBrain` 自主转向抢权，前臂随书本转角同步托举；清空过程旁白并在非逼近阶段隐藏底栏大提示框，仅在 `SmileAndShare` 显示 `"Claude：「……那你来翻页。」"`。
+- **自由观察、收书意图、蓝柱防打断与慢走转向修复**：统一 `IsFreeObserveActive()`（修复 `[V]` 下按 `A/W` 取消共读）；新增 `HasUserStowedDeskBook`（进出 `[V]` 不再凭空复现书本，远离书桌 `> 6m` 再返回或切走角色时清除）；新增 `_hasPlayerMovedAwayFromOpening` 限制主动走开后的远距自发拉回（保护蓝柱旁停留）；`CompanionActorBrain` 改为基于水平位移更新 `SmoothedLeaderForward`，消除慢走转弯 `90°` 队形滞后。
+- **全 8 张 Gemini 2D 表情差分与句中情绪切换**：扩展 `DialogueLine` 支持 `SecondaryEmotion` 与 `SecondaryEmotionDelaySeconds`，在日常对白中自然触达双角色 `Happy / Focused / Surprised / Teasing(shy_helpless)` 并实现句中 2D 立绘 + 3D 表情同步切换（如 `"这一页我读第三遍了。你总算来了。"` `Focused → Teasing`）；修复 `CampDialogueBustOverlay` 英文名 `Claude / DeepSeek` 下缘裁切。
+- **零丢失存档替换、WebGL 战斗点击与观测手账 UV 准备**：`SaveService.ReplaceFileSafe`（`.prev` 备份交换与失败回滚，含单元测试）统一服务于 `SaveService` 与 `PhotoAlbumStorage`；WebGL 左键改为 `> 6px` 拖拽旋转（单击直接触发战斗普攻，零 `WrongDocumentError`）；`tools/blender/generate_m310b_observatory_assets.py` 为 `Observatory_HandheldBook.fbx` 补齐平面双页展开 UV，就绪等待观测手账跨页贴图接入；`C1bVisualAuditProbe` 启用 `Application.runInBackground = true` 防止失焦挂起。
+- **验证与三端重打**：Domain **72/72**（0 警告）、EditMode **29/29**、PlayMode **134/134**；实机 Metal `--c1b-selfcheck` 通过（`3.13s` 自发触发、`readingStillPlayingAfterV: true`、`deepSeekSelfWavedInObserve: false`、平均 `4.21 ms` / `P95 = 5.48 ms`、`cleanPhotoBytes: 743725`）；WebGL 2.0 实机浏览器验证 **0 报错 / 0 404 / 0 `WrongDocumentError`**（`V+A/W` 不打断共读、英文名零裁切、句中表情切换与战斗单击普攻/拖拽转镜全部通过）；刷新 macOS Universal、Windows x64 与 WebGL 2.0 三端 `Public`（零受限资产）与 `LocalDev` 试玩压缩包（含 `NotoSansSC-LICENSE.txt` 与更正后的 Mac 存档路径）。
+
 ## Phase C1b 跨平台打包里程碑 · macOS Universal / Windows x64 / WebGL 2.0 (2027-01-01)
 - **内置跨平台中文字体（SIL OFL 1.1）**：引入 `NotoSansSC-Medium.otf`（8.0 MB，`AssetsFree/Resources/Fonts/`）与统一 `RuntimeUiFontProvider`，替换全部 4 处 macOS 专属系统字体调用，根治 Windows/Linux/WebGL 中文缺失方块问题。
 - **VRM 贴图 GLB 原始块无损提取与大幅瘦身**：新增 `VrmGlbTextureExtractor` 直接从 `.vrm` 二进制 `JSON/BIN` 块提取全部 9 张原始贴图并配置 Standalone `2048/CompressedHQ` 与 WebGL `1024/Crunch` 压缩，修复 `ClaudeV3` 残留 `_EmissionMap` 内嵌引用（`DeepSeek-chan.vrm` `322.2 MB → 10.2 MB`、`ClaudeV3/model.vrm` `69.8 MB → 5.8 MB`）；macOS Universal 完整包由 `541 MB`（单 `arm64`）降至 **`255 MB`**（双架构 `x86_64 + arm64`）。

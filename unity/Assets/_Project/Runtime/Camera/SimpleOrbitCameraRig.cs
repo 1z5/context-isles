@@ -56,6 +56,10 @@ namespace ContextIsles.Runtime.CameraRig
         private float _preSoftFramingDistance;
         private Vector3 _softFramingPivot;
         private float _softFramingYaw;
+#if UNITY_WEBGL && !UNITY_EDITOR
+        private Vector2 _webglLeftDownPos;
+        private bool _webglLeftDragging;
+#endif
         private float _softFramingPitch;
         private float _softFramingDistance;
 
@@ -81,7 +85,7 @@ namespace ContextIsles.Runtime.CameraRig
                 _softFramingPivot = worldPivot;
                 _softFramingYaw = desiredYaw;
                 _softFramingPitch = Mathf.Clamp(desiredPitch, _minPitch, _maxPitch);
-                _softFramingDistance = Mathf.Clamp(desiredDistance, _minDistance, _maxDistance);
+                _softFramingDistance = Mathf.Clamp(desiredDistance, 1.65f, _maxDistance);
             }
             else if (_softFramingActive)
             {
@@ -113,7 +117,11 @@ namespace ContextIsles.Runtime.CameraRig
 
         public bool IsTargetLocked => _isTargetLocked && _lockOnCandidate != null && _lockOnCandidate.gameObject.activeInHierarchy;
         public bool IsCursorLocked => Cursor.lockState == CursorLockMode.Locked;
+#if UNITY_WEBGL && !UNITY_EDITOR
+        public bool RequiresClickToRelock => false;
+#else
         public bool RequiresClickToRelock => !_isUiPaused && !_cinematicOverride && _lockCursorOnStart && !Application.isBatchMode && Cursor.lockState != CursorLockMode.Locked;
+#endif
         public bool IsUiPaused { get => _isUiPaused; set => _isUiPaused = value; }
         public bool IsCinematicOverride => _cinematicOverride;
 
@@ -458,7 +466,25 @@ namespace ContextIsles.Runtime.CameraRig
             }
 
 #if UNITY_WEBGL && !UNITY_EDITOR
-            bool lookPressed = mouse.leftButton.isPressed || mouse.rightButton.isPressed || mouse.middleButton.isPressed;
+            bool lookPressed = mouse.rightButton.isPressed || mouse.middleButton.isPressed;
+            if (mouse.leftButton.wasPressedThisFrame)
+            {
+                _webglLeftDownPos = mouse.position.ReadValue();
+                _webglLeftDragging = false;
+            }
+            else if (mouse.leftButton.isPressed)
+            {
+                if (!_webglLeftDragging && (mouse.position.ReadValue() - _webglLeftDownPos).sqrMagnitude > 36f)
+                {
+                    _webglLeftDragging = true;
+                }
+
+                if (_webglLeftDragging) lookPressed = true;
+            }
+            else
+            {
+                _webglLeftDragging = false;
+            }
 #else
             bool lookPressed = _cursorLocked || mouse.middleButton.isPressed;
 #endif

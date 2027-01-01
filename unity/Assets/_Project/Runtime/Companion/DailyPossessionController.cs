@@ -205,6 +205,7 @@ namespace ContextIsles.Runtime.Companion
                 }
                 else
                 {
+                    previous.ClearUserStowedDeskBook();
                     previous.SetBehaviorMode(CompanionBehaviorMode.AutonomousCamp, preserveReadingPose: false);
                 }
             }
@@ -296,7 +297,7 @@ namespace ContextIsles.Runtime.Companion
             if (!_isDailyActive || _isFreeObserveActive || _registry == null) return false;
             IslandCharacterActor prev = _possessedActor;
             _preObservePossessedId = prev != null ? prev.CharacterId : string.Empty;
-            bool prevHeldBook = prev != null && prev.IsHoldingReadingPose;
+            bool prevHeldBook = prev != null && prev.IsHoldingReadingPose && !prev.HasUserStowedDeskBook;
 
             if (_cameraRig != null)
             {
@@ -345,7 +346,8 @@ namespace ContextIsles.Runtime.Companion
             }
 
             _possessedActor = target;
-            bool keepClaudeBook = target.SupportsDeskReading && target.PerformanceDirector != null && target.PerformanceDirector.HasBookProp;
+            bool keepClaudeBook = target.SupportsDeskReading && !target.HasUserStowedDeskBook
+                && target.PerformanceDirector != null && target.PerformanceDirector.HasBookProp;
             target.SetBehaviorMode(CompanionBehaviorMode.PlayerControlled, preserveReadingPose: keepClaudeBook);
 
             for (int i = 0; i < _registry.Residents.Count; i++)

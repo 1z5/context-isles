@@ -970,6 +970,20 @@ def build_observatory_handheld_book():
     for f in page_faces:
         f.material_index = 1
 
+    # Clean planar spread UVs for open top pages (left 0..0.5, right 0.5..1.0);
+    # page block sides/bottom map to a cream margin corner so a 2048x1024 sketch never bleeds onto thickness.
+    uv_layer = bm.loops.layers.uv.verify()
+    top_page_face_set = set(page_faces[0:4 * (n - 1):4])
+    for f in page_faces:
+        if f in top_page_face_set:
+            for loop in f.loops:
+                u = (loop.vert.co.x - (-0.114)) / 0.228
+                v_coord = 1.0 - ((loop.vert.co.y - (-half_page_h)) / (2.0 * half_page_h))
+                loop[uv_layer].uv = (max(0.0, min(1.0, u)), max(0.0, min(1.0, v_coord)))
+        else:
+            for loop in f.loops:
+                loop[uv_layer].uv = (0.02, 0.02)
+
     # Slot 2: Gold ribbon bookmark emerging from spine center & draping gently past the bottom edge (Blender +Y -> Unity -Z)
     ribbon_pts = [
         (0.000, -0.020, 0.015),

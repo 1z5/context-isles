@@ -42,7 +42,8 @@ namespace ContextIsles.Runtime.UI
         public Rect LastCampBustScreenPixelRect { get; private set; }
 
         public bool ResolveCampBustState(
-            bool isDailyCamp, DialogueLine line, ICharacterPortraitProvider provider, float screenW, float screenH, out Sprite bustSprite)
+            bool isDailyCamp, DialogueLine line, ICharacterPortraitProvider provider, float screenW, float screenH, out Sprite bustSprite,
+            CharacterEmotion? emotionOverride = null)
         {
             bustSprite = null;
             if (!EnableCampBustPortraitExperiment || !isDailyCamp || line == null || !line.IsExplicitCampChat || provider == null)
@@ -51,7 +52,8 @@ namespace ContextIsles.Runtime.UI
                 return false;
             }
 
-            if (provider.TryResolvePortrait(line.SpeakerId, line.Emotion, out Sprite sprite, out _) && sprite != null && sprite.texture != null)
+            CharacterEmotion resolvedEmotion = emotionOverride ?? line.Emotion;
+            if (provider.TryResolvePortrait(line.SpeakerId, resolvedEmotion, out Sprite sprite, out _) && sprite != null && sprite.texture != null)
             {
                 Rect screenRect = CharacterPortraitDrawer.ComputeHalfBodyBustScreenRect(screenW, screenH, sprite);
                 if (screenRect.width > 0f && screenRect.height > 0f)
@@ -132,7 +134,7 @@ namespace ContextIsles.Runtime.UI
         public void ClearVisibleState() { IsCampBustPortraitVisible = false; LastCampBustDrawRect = Rect.zero; LastCampBustScreenPixelRect = Rect.zero; }
         public void ResetDismissWatch() { _watchActive = false; _coasting = false; _camGraceSettled = false; _watchAgeSeconds = 0f; }
 
-        public void DrawCampDialogue(DialogueLine line, ICharacterPortraitProvider provider, Texture2D whiteTex, Font cjkFont)
+        public void DrawCampDialogue(DialogueLine line, ICharacterPortraitProvider provider, Texture2D whiteTex, Font cjkFont, CharacterEmotion? emotionOverride = null)
         {
             if (line == null || whiteTex == null) { ClearVisibleState(); return; }
             EnsureAssetsAndStyles(cjkFont);
@@ -142,7 +144,7 @@ namespace ContextIsles.Runtime.UI
             Matrix4x4 prevMatrix = GUI.matrix;
             try
             {
-                if (ResolveCampBustState(true, line, provider, sw, sh, out Sprite bustSprite))
+                if (ResolveCampBustState(true, line, provider, sw, sh, out Sprite bustSprite, emotionOverride))
                 {
                     GUI.matrix = Matrix4x4.identity;
                     float haloSize = 980f * scale;
@@ -255,12 +257,16 @@ namespace ContextIsles.Runtime.UI
 
             Color prev = GUI.color;
             GUI.color = accent;
-            float nameWidth = Mathf.Max(92f, _speakerStyle.CalcSize(new GUIContent(displayName)).x + 6f);
-            GUI.Label(new Rect(textLeft, headerY, nameWidth, 40f), displayName, _speakerStyle);
+            Vector2 nameSize = _speakerStyle.CalcSize(new GUIContent(displayName));
+            float nameWidth = Mathf.Max(92f, nameSize.x + 8f);
+            float nameHeight = Mathf.Max(56f, nameSize.y + 8f);
+            GUI.Label(new Rect(textLeft, headerY - 6f, nameWidth, nameHeight), displayName, _speakerStyle);
             if (!string.IsNullOrEmpty(roleTitle))
             {
-                GUI.color = PipeMuted; GUI.Label(new Rect(textLeft + nameWidth + 4f, headerY + 6f, 20f, 32f), "|", _titleStyle);
-                GUI.color = TitleMuted; GUI.Label(new Rect(textLeft + nameWidth + 26f, headerY + 6f, 260f, 32f), roleTitle, _titleStyle);
+                Vector2 titleSize = _titleStyle.CalcSize(new GUIContent(roleTitle));
+                float titleHeight = Mathf.Max(44f, titleSize.y + 6f);
+                GUI.color = PipeMuted; GUI.Label(new Rect(textLeft + nameWidth + 4f, headerY + 1f, 20f, titleHeight), "|", _titleStyle);
+                GUI.color = TitleMuted; GUI.Label(new Rect(textLeft + nameWidth + 26f, headerY + 1f, Mathf.Max(260f, titleSize.x + 12f), titleHeight), roleTitle, _titleStyle);
             }
 
             float bodyW = slantedRight ? Mathf.Max(460f, box.width - 220f) : box.width - 170f;
@@ -287,7 +293,11 @@ namespace ContextIsles.Runtime.UI
             if (_speakerStyle != null && _cachedFont == cjkFont) return;
 
             _cachedFont = cjkFont;
-            _speakerStyle = new GUIStyle(GUI.skin.label) { font = cjkFont, fontSize = 33, fontStyle = FontStyle.Bold, wordWrap = false };
+            _speakerStyle = new GUIStyle(GUI.skin.label)
+            {
+                font = cjkFont, fontSize = 33, fontStyle = FontStyle.Bold, wordWrap = false,
+                clipping = TextClipping.Overflow, padding = new RectOffset(0, 0, 0, 0)
+            };
             _speakerStyle.normal.textColor = Color.white;
             _titleStyle = new GUIStyle(_speakerStyle) { fontSize = 22, fontStyle = FontStyle.Normal };
             _subtitleSpeakerStyle = new GUIStyle(_speakerStyle)

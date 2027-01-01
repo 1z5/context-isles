@@ -182,6 +182,54 @@ namespace ContextIsles.Tests.PlayMode
             Assert.That(_clActor.Mover.IsDailySlowWalkActive, Is.True, "Newly possessed Claude must inherit global slow-walk state.");
         }
 
+        [UnityTest]
+        public IEnumerator StowedClaudeBook_DoesNotReappearAfterEnteringAndExitingFreeObserve()
+        {
+            yield return PressKey(Key.Digit2);
+            Assert.That(_possession.PossessedCharacterId, Is.EqualTo(CharacterIds.Claude));
+            Assert.That(_clActor.PerformanceDirector.HasBookProp, Is.True, "Switching to Claude at desk preserves book.");
+
+            // Walk ~1.2m so Claude explicitly closes and stows her book.
+            InputSystem.QueueStateEvent(_kb, new KeyboardState(Key.W));
+            for (int i = 0; i < 45; i++) yield return null;
+            InputSystem.QueueStateEvent(_kb, new KeyboardState());
+            for (int i = 0; i < 30; i++) yield return null;
+
+            Assert.That(_clActor.HasUserStowedDeskBook, Is.True);
+            Assert.That(_clActor.PerformanceDirector.HasBookProp, Is.False);
+
+            // Entering and exiting Free Observe in place must keep the book stowed!
+            yield return PressKey(Key.V);
+            for (int i = 0; i < 10; i++) yield return null;
+            Assert.That(_clActor.PerformanceDirector.HasBookProp, Is.False, "Book must stay stowed in Free Observe.");
+            yield return PressKey(Key.V);
+            for (int i = 0; i < 10; i++) yield return null;
+            Assert.That(_clActor.PerformanceDirector.HasBookProp, Is.False, "Book must stay stowed after exiting Free Observe.");
+        }
+
+        [UnityTest]
+        public IEnumerator SlowWalkTurnWithCompanion_UpdatesFormationHeadingWithout90DegLag()
+        {
+            _possession.InvitePartner(CharacterIds.Claude);
+            yield return null;
+            CompanionActorBrain clBrain = _clActor.GetComponent<CompanionActorBrain>();
+            Assert.That(clBrain, Is.Not.Null);
+
+            yield return PressKey(Key.C);
+            Assert.That(_dsActor.Mover.IsDailySlowWalkActive, Is.True);
+
+            InputSystem.QueueStateEvent(_kb, new KeyboardState(Key.W));
+            for (int i = 0; i < 90; i++) yield return null;
+            InputSystem.QueueStateEvent(_kb, new KeyboardState(Key.D));
+            for (int i = 0; i < 140; i++) yield return null;
+            InputSystem.QueueStateEvent(_kb, new KeyboardState());
+            for (int i = 0; i < 60; i++) yield return null;
+
+            Vector3 leaderFwd = _dsActor.transform.forward; leaderFwd.y = 0f;
+            float angle = Vector3.Angle(clBrain.SmoothedLeaderForward, leaderFwd.normalized);
+            Assert.That(angle, Is.LessThan(15f), $"Slow-walk turn should update companion formation heading (got {angle:F1} deg lag).");
+        }
+
         private IEnumerator PressKey(Key key)
         {
             InputSystem.QueueStateEvent(_kb, new KeyboardState(key));

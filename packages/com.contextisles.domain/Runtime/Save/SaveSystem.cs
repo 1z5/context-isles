@@ -129,22 +129,54 @@ namespace ContextIsles.Domain.Save
             string json = SerializeJson(data);
             File.WriteAllText(tmpPath, json, new UTF8Encoding(false));
 
-            if (File.Exists(filePath))
+            ReplaceFileSafe(tmpPath, filePath);
+        }
+
+        public static void ReplaceFileSafe(
+            string tmpPath,
+            string targetPath,
+            Action<string, string> primaryReplace = null,
+            Action<string, string> moveFile = null)
+        {
+            Action<string, string> replace = primaryReplace ?? ((src, dst) => File.Replace(src, dst, null));
+            Action<string, string> move = moveFile ?? File.Move;
+
+            if (!File.Exists(targetPath))
             {
+                move(tmpPath, targetPath);
+                return;
+            }
+
+            try
+            {
+                replace(tmpPath, targetPath);
+            }
+            catch (Exception)
+            {
+                // Zero-loss fallback for Emscripten / WebGL IDBFS where File.Replace can fail:
+                // move existing target to .prev, move tmp into place, and restore .prev on failure.
+                string prevPath = targetPath + ".prev";
+                if (File.Exists(prevPath)) File.Delete(prevPath);
+                move(targetPath, prevPath);
                 try
                 {
-                    File.Replace(tmpPath, filePath, null);
+                    move(tmpPath, targetPath);
                 }
-                catch (Exception)
+                catch
                 {
-                    // Emscripten / WebGL IDBFS and some filesystems do not support atomic File.Replace.
-                    File.Delete(filePath);
-                    File.Move(tmpPath, filePath);
+                    try
+                    {
+                        if (!File.Exists(targetPath) && File.Exists(prevPath)) File.Move(prevPath, targetPath);
+                    }
+                    catch
+                    {
+                        // Preserve .prev backup on disk if emergency restore also fails.
+                    }
+
+                    throw;
                 }
-            }
-            else
-            {
-                File.Move(tmpPath, filePath);
+
+                try { if (File.Exists(prevPath)) File.Delete(prevPath); } catch { }
             }
         }
 

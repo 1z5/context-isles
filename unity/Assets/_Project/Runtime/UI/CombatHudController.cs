@@ -45,6 +45,8 @@ namespace ContextIsles.Runtime.UI
         private int _tokenMax = 100;
         private DialogueLine _activeDialogue;
         private float _dialogueRemaining;
+        private float _dialogueElapsed;
+        private CharacterEmotion _lastAppliedDialogueEmotion;
         private int _activeDialogueFrame = -1;
         private PartyCharacterSwitcher _partySwitcher;
         private string _bannerText = string.Empty;
@@ -249,6 +251,7 @@ namespace ContextIsles.Runtime.UI
 
             if (_dialogueRemaining > 0f)
             {
+                _dialogueElapsed += dt;
                 _dialogueRemaining = Mathf.Max(0f, _dialogueRemaining - dt);
                 if (_dialogueRemaining <= 0f)
                 {
@@ -259,6 +262,16 @@ namespace ContextIsles.Runtime.UI
                         ResolvePlayerTransform(), ResolvePlayerMover(), ResolveMainCamera(), ResolveCampNpcTransform(), dt))
                 {
                     DismissActiveDialogue();
+                }
+                else if (_activeDialogue != null)
+                {
+                    CharacterEmotion activeEmo = _activeDialogue.ResolveEmotionAt(_dialogueElapsed);
+                    if (activeEmo != _lastAppliedDialogueEmotion)
+                    {
+                        _lastAppliedDialogueEmotion = activeEmo;
+                        ApplyMidLineExpressionToSpeaker(_activeDialogue.SpeakerId, activeEmo, Mathf.Max(0.8f, _dialogueRemaining));
+                        RefreshDialoguePortraitState();
+                    }
                 }
             }
             if (_bannerRemaining > 0f) _bannerRemaining = Mathf.Max(0f, _bannerRemaining - dt);
@@ -555,7 +568,8 @@ namespace ContextIsles.Runtime.UI
 
             if (IsCampDialogueActive)
             {
-                _campOverlay.DrawCampDialogue(_activeDialogue, EnsurePortraitProvider(), _whiteTex, _cjkFont);
+                CharacterEmotion activeEmo = _activeDialogue.ResolveEmotionAt(_dialogueElapsed);
+                _campOverlay.DrawCampDialogue(_activeDialogue, EnsurePortraitProvider(), _whiteTex, _cjkFont, emotionOverride: activeEmo);
                 HasActiveDialoguePortrait = _campOverlay.IsCampBustPortraitVisible;
                 return;
             }
@@ -834,9 +848,22 @@ namespace ContextIsles.Runtime.UI
         {
             _activeDialogue = null;
             _dialogueRemaining = 0f;
+            _dialogueElapsed = 0f;
             HasActiveDialoguePortrait = false;
             _campOverlay.ClearVisibleState();
             _campOverlay.ResetDismissWatch();
+        }
+
+        private void ApplyMidLineExpressionToSpeaker(string speakerId, CharacterEmotion emotion, float holdSeconds)
+        {
+            Transform npcTr = ResolveCampNpcTransform();
+            if (npcTr == null) return;
+            var actor = npcTr.GetComponent<ContextIsles.Runtime.Companion.IslandCharacterActor>();
+            if (actor != null && actor.Expression != null
+                && string.Equals(actor.CharacterId, speakerId, StringComparison.OrdinalIgnoreCase))
+            {
+                actor.Expression.SetEmotion(emotion, holdSeconds);
+            }
         }
 
         private void RefreshDialoguePortraitState()
@@ -848,17 +875,18 @@ namespace ContextIsles.Runtime.UI
                 return;
             }
 
+            CharacterEmotion activeEmo = _activeDialogue.ResolveEmotionAt(_dialogueElapsed);
             if (IsCampDialogueActive)
             {
                 float sw = Screen.width > 0 ? Screen.width : 1920f;
                 float sh = Screen.height > 0 ? Screen.height : 1080f;
-                HasActiveDialoguePortrait = _campOverlay.ResolveCampBustState(true, _activeDialogue, EnsurePortraitProvider(), sw, sh, out _);
+                HasActiveDialoguePortrait = _campOverlay.ResolveCampBustState(true, _activeDialogue, EnsurePortraitProvider(), sw, sh, out _, activeEmo);
                 return;
             }
 
             _campOverlay.ClearVisibleState();
             HasActiveDialoguePortrait = EnsurePortraitProvider().TryResolvePortrait(
-                _activeDialogue.SpeakerId, _activeDialogue.Emotion, out Sprite portrait, out _) && portrait != null;
+                _activeDialogue.SpeakerId, activeEmo, out Sprite portrait, out _) && portrait != null;
         }
 
         private static string GetBossActionPrompt(in BossTelemetrySnapshot snap, in CombatPromptOutput resolved, bool compactModeForIsland)
@@ -921,6 +949,8 @@ namespace ContextIsles.Runtime.UI
         {
             _activeDialogue = line;
             _dialogueRemaining = line != null ? line.DisplaySeconds : 0f;
+            _dialogueElapsed = 0f;
+            _lastAppliedDialogueEmotion = line != null ? line.Emotion : CharacterEmotion.Neutral;
             _activeDialogueFrame = Time.frameCount;
             if (line == null)
             {

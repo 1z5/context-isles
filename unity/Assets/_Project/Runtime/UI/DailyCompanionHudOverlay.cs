@@ -182,7 +182,8 @@ namespace ContextIsles.Runtime.UI
                 else
                 {
                     DrawHintsChip();
-                    DrawBottomDailyPrompt(canvasW);
+                    bool hidePromptForReading = _readingDirector != null && _readingDirector.IsPlaying && !_readingDirector.IsApproaching;
+                    if (!hidePromptForReading) DrawBottomDailyPrompt(canvasW);
                 }
 
                 DrawReadingInteractionSubtitle(canvasW);

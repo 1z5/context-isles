@@ -39,6 +39,7 @@ namespace ContextIsles.Runtime.Diagnostics
             }
 
             if (!enabled) return;
+            Application.runInBackground = true;
             if (string.IsNullOrEmpty(outDir)) outDir = Path.Combine(Path.GetTempPath(), "contextisles_c1b_audit");
             Directory.CreateDirectory(outDir);
 

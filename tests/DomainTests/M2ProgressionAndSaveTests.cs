@@ -296,6 +296,45 @@ namespace ContextIsles.Domain.Tests
             }
         }
 
+        [Test]
+        public void SaveService_ReplaceFileSafe_RestoresOriginalSaveWhenMoveFails()
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), "contextisles_safe_replace_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDir);
+            string target = Path.Combine(tempDir, "save.json");
+            string tmp = target + ".tmp";
+            const string originalContent = "{\"schema_version\":1,\"total_crystals\":42}";
+            const string newContent = "{\"schema_version\":1,\"total_crystals\":99}";
+            try
+            {
+                File.WriteAllText(target, originalContent);
+                File.WriteAllText(tmp, newContent);
+
+                Assert.Throws<IOException>(() =>
+                    SaveService.ReplaceFileSafe(
+                        tmp,
+                        target,
+                        primaryReplace: (_, __) => throw new PlatformNotSupportedException("Simulated WebGL File.Replace failure"),
+                        moveFile: (src, dst) =>
+                        {
+                            if (string.Equals(src, tmp, StringComparison.Ordinal) && string.Equals(dst, target, StringComparison.Ordinal))
+                            {
+                                throw new IOException("Simulated tmp->target move failure");
+                            }
+
+                            File.Move(src, dst);
+                        }));
+
+                Assert.That(File.Exists(target), Is.True, "Original save must be restored when fallback move fails.");
+                Assert.That(File.ReadAllText(target), Is.EqualTo(originalContent));
+                Assert.That(File.Exists(target + ".prev"), Is.False, "Temporary .prev backup should be restored back to target.");
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+            }
+        }
+
         private static void AssertDefaultSave(SaveData data, string label)
         {
             Assert.That(data, Is.Not.Null, label);

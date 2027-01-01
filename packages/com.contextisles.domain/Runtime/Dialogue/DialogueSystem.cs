@@ -89,7 +89,9 @@ namespace ContextIsles.Domain.Dialogue
             string text,
             float displaySeconds = 3.2f,
             CharacterEmotion emotion = CharacterEmotion.Neutral,
-            bool isExplicitCampChat = false)
+            bool isExplicitCampChat = false,
+            CharacterEmotion? secondaryEmotion = null,
+            float secondaryEmotionDelaySeconds = 0f)
         {
             SpeakerId = speakerId ?? string.Empty;
             SpeakerName = speakerName ?? string.Empty;
@@ -97,6 +99,8 @@ namespace ContextIsles.Domain.Dialogue
             DisplaySeconds = displaySeconds;
             Emotion = emotion;
             IsExplicitCampChat = isExplicitCampChat;
+            SecondaryEmotion = secondaryEmotion;
+            SecondaryEmotionDelaySeconds = secondaryEmotionDelaySeconds;
         }
 
         public string SpeakerId { get; }
@@ -105,9 +109,18 @@ namespace ContextIsles.Domain.Dialogue
         public float DisplaySeconds { get; }
         public CharacterEmotion Emotion { get; }
         public bool IsExplicitCampChat { get; }
+        public CharacterEmotion? SecondaryEmotion { get; }
+        public float SecondaryEmotionDelaySeconds { get; }
+
+        public CharacterEmotion ResolveEmotionAt(float elapsedSeconds) =>
+            SecondaryEmotion.HasValue && elapsedSeconds >= SecondaryEmotionDelaySeconds
+                ? SecondaryEmotion.Value
+                : Emotion;
 
         public DialogueLine WithExplicitCampChat(bool isExplicitCampChat) =>
-            new DialogueLine(SpeakerId, SpeakerName, Text, DisplaySeconds, Emotion, isExplicitCampChat);
+            new DialogueLine(
+                SpeakerId, SpeakerName, Text, DisplaySeconds, Emotion, isExplicitCampChat,
+                SecondaryEmotion, SecondaryEmotionDelaySeconds);
     }
 
     /// <summary>
@@ -223,10 +236,12 @@ namespace ContextIsles.Domain.Dialogue
                 DialogueTrigger.CampIdleChat,
                 new TriggerRule(0.0d, 1.0d, 4.2f, true, new[]
                 {
-                    (CharacterIds.Claude, "Claude 大小姐", "这一页我读第三遍了。你总算来了。", CharacterEmotion.Happy),
+                    (CharacterIds.Claude, "Claude 大小姐", "这一页我读第三遍了。你总算来了。", CharacterEmotion.Focused),
                     (CharacterIds.Claude, "Claude 大小姐", "风停在廊檐下刚好适合翻页——要一起走走，还是先在这里坐一会儿？", CharacterEmotion.Relaxed),
+                    (CharacterIds.Claude, "Claude 大小姐", "刚才一阵风把书签吹偏了两页，我还以为是你悄悄走过来了。", CharacterEmotion.Surprised),
                     (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "风好舒服呀~ 云影掠过栈台的样子真好看，要不要顺风去岛上逛一圈？", CharacterEmotion.Happy),
-                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "刚刚数到第七朵像鱼尾的云，你在看哪边呀？", CharacterEmotion.Relaxed)
+                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "刚刚数到第七朵像鱼尾的云，你在看哪边呀？", CharacterEmotion.Focused),
+                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "哎呀，被你发现我又盯着天上的云发呆了……", CharacterEmotion.Teasing)
                 })
             },
             {
@@ -311,13 +326,48 @@ namespace ContextIsles.Domain.Dialogue
                 .Replace("{clear_seconds}", context.ClearSeconds.ToString("F1", CultureInfo.InvariantCulture))
                 .Replace("{top_mod}", topModLabel);
 
+            ResolveMidLineEmotionShift(trigger, text, out CharacterEmotion? secondaryEmotion, out float secondaryDelay);
             return new DialogueLine(
                 entry.SpeakerId,
                 entry.SpeakerName,
                 text,
                 rule.DisplaySeconds,
                 entry.Emotion,
-                isExplicitCampChat: trigger == DialogueTrigger.CampIdleChat);
+                isExplicitCampChat: trigger == DialogueTrigger.CampIdleChat,
+                secondaryEmotion: secondaryEmotion,
+                secondaryEmotionDelaySeconds: secondaryDelay);
+        }
+
+        private static void ResolveMidLineEmotionShift(
+            DialogueTrigger trigger,
+            string text,
+            out CharacterEmotion? secondaryEmotion,
+            out float secondaryDelay)
+        {
+            secondaryEmotion = null;
+            secondaryDelay = 0f;
+            if (trigger != DialogueTrigger.CampIdleChat || string.IsNullOrEmpty(text)) return;
+
+            if (string.Equals(text, "这一页我读第三遍了。你总算来了。", StringComparison.Ordinal))
+            {
+                secondaryEmotion = CharacterEmotion.Teasing;
+                secondaryDelay = 1.35f;
+            }
+            else if (string.Equals(text, "刚才一阵风把书签吹偏了两页，我还以为是你悄悄走过来了。", StringComparison.Ordinal))
+            {
+                secondaryEmotion = CharacterEmotion.Teasing;
+                secondaryDelay = 1.45f;
+            }
+            else if (string.Equals(text, "刚刚数到第七朵像鱼尾的云，你在看哪边呀？", StringComparison.Ordinal))
+            {
+                secondaryEmotion = CharacterEmotion.Surprised;
+                secondaryDelay = 1.20f;
+            }
+            else if (string.Equals(text, "哎呀，被你发现我又盯着天上的云发呆了……", StringComparison.Ordinal))
+            {
+                secondaryEmotion = CharacterEmotion.Happy;
+                secondaryDelay = 1.40f;
+            }
         }
 
         private static (string SpeakerId, string SpeakerName, string Template, CharacterEmotion Emotion) SelectContextualTemplate(
@@ -458,42 +508,42 @@ namespace ContextIsles.Domain.Dialogue
                     return isDeepSeek
                         ? new[]
                         {
-                            (speakerId, speakerName, "顺风散步最舒服啦~ 前面草地的风好像更大一些！", CharacterEmotion.Happy),
-                            (speakerId, speakerName, "嘿嘿，并肩走着感觉整座岛都热闹起来了~", CharacterEmotion.Relaxed)
+                            (speakerId, speakerName, "顺风散步最舒服啦~ 前面草地的风好像更大一些！", CharacterEmotion.Surprised),
+                            (speakerId, speakerName, "嘿嘿，并肩走着感觉整座岛都热闹起来了~", CharacterEmotion.Happy)
                         }
                         : new[]
                         {
-                            (speakerId, speakerName, "脚步放稳一点，别光顾着看云踩滑了。", CharacterEmotion.Relaxed),
+                            (speakerId, speakerName, "脚步放稳一点，别光顾着看云踩滑了。", CharacterEmotion.Teasing),
                             (speakerId, speakerName, "偶尔合上书走这一段路，视野确实比案头开阔不少。", CharacterEmotion.Happy)
                         };
                 case DailyChatSituation.StrollingPaused:
                     return isDeepSeek
                         ? new[]
                         {
-                            (speakerId, speakerName, "歇一会儿也好呀~ 你看那边，云好像在慢慢漂过来！", CharacterEmotion.Happy),
+                            (speakerId, speakerName, "歇一会儿也好呀~ 你看那边，云好像在慢慢漂过来！", CharacterEmotion.Surprised),
                             (speakerId, speakerName, "站在这儿发会儿呆也挺好的，风吹得头发都飘起来啦~", CharacterEmotion.Relaxed)
                         }
                         : new[]
                         {
                             (speakerId, speakerName, "在这儿吹会儿风也不错。你慢慢看，我不急。", CharacterEmotion.Relaxed),
-                            (speakerId, speakerName, "从这个角度望过去，浮岛的影子刚好落在云海上。", CharacterEmotion.Happy)
+                            (speakerId, speakerName, "从这个角度望过去，浮岛的影子刚好落在云海上。", CharacterEmotion.Focused)
                         };
                 case DailyChatSituation.RestingAwayFromDesk:
                     return isDeepSeek
                         ? new[]
                         {
                             (speakerId, speakerName, "我先在这儿吹吹风看会儿云~ 等你想逛的时候再叫我一起！", CharacterEmotion.Happy),
-                            (speakerId, speakerName, "刚才那段路真好玩，我在这边多看两眼风景~", CharacterEmotion.Relaxed)
+                            (speakerId, speakerName, "刚才那段路真好玩，我在这边多看两眼风景~", CharacterEmotion.Teasing)
                         }
                         : new[]
                         {
-                            (speakerId, speakerName, "我在这里稍作停顿，理一下刚才看到的景色。想继续走的话随时叫我。", CharacterEmotion.Relaxed),
-                            (speakerId, speakerName, "偶尔离开书桌站一会儿，也挺轻松的。", CharacterEmotion.Happy)
+                            (speakerId, speakerName, "我在这里稍作停顿，理一下刚才看到的景色。想继续走的话随时叫我。", CharacterEmotion.Focused),
+                            (speakerId, speakerName, "偶尔离开书桌站一会儿，也挺轻松的。", CharacterEmotion.Relaxed)
                         };
                 default:
                     return isDeepSeek
                         ? new[] { (speakerId, speakerName, "风好舒服呀~", CharacterEmotion.Happy) }
-                        : new[] { (speakerId, speakerName, "这一页我读第三遍了。你总算来了。", CharacterEmotion.Happy) };
+                        : new[] { (speakerId, speakerName, "这一页我读第三遍了。你总算来了。", CharacterEmotion.Focused) };
             }
         }
 

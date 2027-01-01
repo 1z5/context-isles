@@ -211,5 +211,76 @@ namespace ContextIsles.Tests.PlayMode
             InputSystem.QueueStateEvent(_kb, new KeyboardState());
             yield return null;
         }
+
+        [UnityTest]
+        public IEnumerator FreeObserveDuringReading_MovingCameraWithAWAndCapturingPhoto_DoesNotCancelReading()
+        {
+            FreeObservePhotoController photo = FindSingle<FreeObservePhotoController>();
+            photo.AlbumStorage.OverrideAlbumDirectoryForTest(Path.Combine(_tempDir, "Album"));
+
+            for (int frame = 0; frame < 600 && _readingDirector.CurrentBeat != ReadingBeat.PeekIn; frame++)
+            {
+                yield return null;
+            }
+            Assert.That(_readingDirector.CurrentBeat, Is.EqualTo(ReadingBeat.PeekIn));
+
+            InputSystem.QueueStateEvent(_kb, new KeyboardState(Key.V));
+            yield return null;
+            InputSystem.QueueStateEvent(_kb, new KeyboardState());
+            yield return null;
+            Assert.That(photo.IsActive, Is.True);
+
+            // Move Free Observe camera with real A/W keys and snap a photo mid-interaction.
+            InputSystem.QueueStateEvent(_kb, new KeyboardState(Key.A));
+            for (int i = 0; i < 20; i++) yield return null;
+            InputSystem.QueueStateEvent(_kb, new KeyboardState(Key.W));
+            for (int i = 0; i < 20; i++) yield return null;
+            InputSystem.QueueStateEvent(_kb, new KeyboardState());
+            yield return null;
+            Assert.That(_readingDirector.IsPlaying, Is.True, "Moving camera with A/W in Free Observe must NOT cancel reading.");
+
+            InputSystem.QueueStateEvent(_kb, new KeyboardState(Key.P));
+            yield return null;
+            InputSystem.QueueStateEvent(_kb, new KeyboardState());
+            yield return null;
+            Assert.That(photo.CapturedPhotoCount, Is.EqualTo(1));
+            Assert.That(_readingDirector.IsPlaying, Is.True, "Pressing P in Free Observe must NOT cancel reading.");
+
+            for (int frame = 0; frame < 900 && !_readingDirector.HasCompletedOnce; frame++)
+            {
+                yield return null;
+            }
+            Assert.That(_readingDirector.HasCompletedOnce, Is.True);
+
+            InputSystem.QueueStateEvent(_kb, new KeyboardState(Key.V));
+            yield return null;
+            InputSystem.QueueStateEvent(_kb, new KeyboardState());
+            yield return null;
+            Assert.That(photo.IsActive, Is.False);
+            Assert.That(_possession.PossessedCharacterId, Is.EqualTo(CharacterIds.DeepSeek));
+        }
+
+        [UnityTest]
+        public IEnumerator StoppingNearBluePillarAfterWalkingAway_DoesNotPullDeepSeekBackToDesk()
+        {
+            InputSystem.QueueStateEvent(_kb, new KeyboardState(Key.A));
+            for (int i = 0; i < 36; i++) yield return null;
+            InputSystem.QueueStateEvent(_kb, new KeyboardState(Key.W));
+            for (int i = 0; i < 45; i++) yield return null;
+            InputSystem.QueueStateEvent(_kb, new KeyboardState());
+            yield return null;
+
+            Vector3 parkedPos = _dsActor.transform.position;
+            Assert.That(Vector2.Distance(new Vector2(parkedPos.x, parkedPos.z), new Vector2(_clActor.transform.position.x, _clActor.transform.position.z)),
+                Is.GreaterThan(5.0f), "Player should have walked well away from Claude's desk.");
+
+            // Wait ~12s simulated time (360 frames at 30fps captureDeltaTime).
+            for (int f = 0; f < 360; f++) yield return null;
+
+            Assert.That(_readingDirector.IsPlaying, Is.False, "DeepSeek must NOT be hijacked back to the desk after walking away.");
+            Assert.That(Vector2.Distance(
+                new Vector2(_dsActor.transform.position.x, _dsActor.transform.position.z),
+                new Vector2(parkedPos.x, parkedPos.z)), Is.LessThan(0.5f));
+        }
     }
 }

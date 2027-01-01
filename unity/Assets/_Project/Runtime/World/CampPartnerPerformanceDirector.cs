@@ -48,6 +48,7 @@ namespace ContextIsles.Runtime.World
         public CampPerformanceState CurrentState { get; private set; } = CampPerformanceState.Reading;
         public float LookUpProgress { get; private set; }
         public float BookLowerProgress { get; private set; }
+        public bool IsSharingBook => _readingInteractionOverride;
         public bool HasBookProp => _attachedBookProp != null && _attachedBookProp.activeSelf;
         public GameObject AttachedBookProp => _attachedBookProp;
         public bool IsWaveActive { get; private set; }
@@ -346,14 +347,15 @@ namespace ContextIsles.Runtime.World
         {
             Transform root = _avatarRoot.transform;
             float lower = BookLowerProgress;
+            Quaternion sharing = Quaternion.Euler(0f, _interactionBookYawOffset * 0.62f, 0f);
             float armWeight = Mathf.Lerp(0.97f, 0.95f, lower) * Mathf.Clamp01(weightScale);
 
             // Symmetric forearm cradle: relaxed elbows near ribs, wrists spaced (~18cm) so palms seat
             // directly under the open cover boards while white lacy sleeve cuffs stay clear of corners.
-            AimLimbWorld(_leftUpperArm, _leftLowerArm, root.TransformDirection(Vector3.Lerp(new Vector3(-0.17f, -0.83f, 0.53f), new Vector3(-0.18f, -0.92f, 0.35f), lower)), armWeight);
-            AimLimbWorld(_leftLowerArm, _leftHand, root.TransformDirection(Vector3.Lerp(new Vector3(0.38f, 0.24f, 0.89f), new Vector3(0.36f, 0.02f, 0.93f), lower)), armWeight);
-            AimLimbWorld(_rightUpperArm, _rightLowerArm, root.TransformDirection(Vector3.Lerp(new Vector3(0.17f, -0.83f, 0.53f), new Vector3(0.18f, -0.92f, 0.35f), lower)), armWeight);
-            AimLimbWorld(_rightLowerArm, _rightHand, root.TransformDirection(Vector3.Lerp(new Vector3(-0.38f, 0.24f, 0.89f), new Vector3(-0.36f, 0.02f, 0.93f), lower)), armWeight);
+            AimLimbWorld(_leftUpperArm, _leftLowerArm, root.TransformDirection(sharing * Vector3.Lerp(new Vector3(-0.17f, -0.83f, 0.53f), new Vector3(-0.18f, -0.92f, 0.35f), lower)), armWeight);
+            AimLimbWorld(_leftLowerArm, _leftHand, root.TransformDirection(sharing * Vector3.Lerp(new Vector3(0.38f, 0.24f, 0.89f), new Vector3(0.36f, 0.02f, 0.93f), lower)), armWeight);
+            AimLimbWorld(_rightUpperArm, _rightLowerArm, root.TransformDirection(sharing * Vector3.Lerp(new Vector3(0.17f, -0.83f, 0.53f), new Vector3(0.18f, -0.92f, 0.35f), lower)), armWeight);
+            AimLimbWorld(_rightLowerArm, _rightHand, root.TransformDirection(sharing * Vector3.Lerp(new Vector3(-0.38f, 0.24f, 0.89f), new Vector3(-0.36f, 0.02f, 0.93f), lower)), armWeight);
 
             SyncClaudeBookTransform();
         }
@@ -375,10 +377,10 @@ namespace ContextIsles.Runtime.World
                 if (Vector3.Dot(bookForward, root.forward) < 0f) { bookForward = -bookForward; bookRight = -bookRight; }
                 Vector3 bookUp = Vector3.Cross(bookForward, bookRight).normalized;
                 _attachedBookProp.transform.position = palmMid
-                    + bookUp * Mathf.Lerp(0.028f, 0.042f, lower)
-                    + bookForward * Mathf.Lerp(0.076f, 0.084f, lower)
-                    + bookRight * _interactionBookShiftRight;
-                _attachedBookProp.transform.rotation = Quaternion.AngleAxis(_interactionBookYawOffset, bookUp)
+                    + bookUp * Mathf.Lerp(0.014f, 0.030f, lower)
+                    + bookForward * Mathf.Lerp(0.072f, 0.080f, lower)
+                    + bookRight * (_interactionBookShiftRight * 0.20f);
+                _attachedBookProp.transform.rotation = Quaternion.AngleAxis(_interactionBookYawOffset * 0.28f, bookUp)
                     * Quaternion.LookRotation(bookForward, bookUp) * Quaternion.Euler(pitch, 0f, 0f);
                 return;
             }

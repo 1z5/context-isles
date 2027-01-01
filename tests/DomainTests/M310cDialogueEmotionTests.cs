@@ -47,7 +47,10 @@ namespace ContextIsles.Domain.Tests
                 1.0d);
             Assert.That(campClaude, Is.Not.Null);
             Assert.That(campClaude.Text, Is.EqualTo("这一页我读第三遍了。你总算来了。"));
-            Assert.That(campClaude.Emotion, Is.EqualTo(CharacterEmotion.Happy));
+            Assert.That(campClaude.Emotion, Is.EqualTo(CharacterEmotion.Focused));
+            Assert.That(campClaude.SecondaryEmotion, Is.EqualTo(CharacterEmotion.Teasing));
+            Assert.That(campClaude.ResolveEmotionAt(0.2f), Is.EqualTo(CharacterEmotion.Focused));
+            Assert.That(campClaude.ResolveEmotionAt(1.5f), Is.EqualTo(CharacterEmotion.Teasing));
             Assert.That(campClaude.Text, Does.Not.Contain("F"));
 
             DialogueLine campClaude2 = provider.TryProduceLine(
@@ -206,6 +209,50 @@ namespace ContextIsles.Domain.Tests
             Assert.That(invCl.Text, Is.EqualTo("我夹好书签了。走吧。"));
             Assert.That(invDs.Text, Is.Not.EqualTo(invCl.Text));
             Assert.That(disDs.Text, Is.Not.EqualTo(disCl.Text));
+        }
+
+        [Test]
+        public void DailyChatSituations_OrganicallyReachAllFourDistinctEmotionsForBothCharacters()
+        {
+            var provider = new LocalPresetDialogueProvider(() => 0.0d);
+            var clEmotions = new System.Collections.Generic.HashSet<CharacterEmotion>();
+            var dsEmotions = new System.Collections.Generic.HashSet<CharacterEmotion>();
+
+            var situations = new[]
+            {
+                DailyChatSituation.CampDefault,
+                DailyChatSituation.StrollingWalking,
+                DailyChatSituation.StrollingPaused,
+                DailyChatSituation.RestingAwayFromDesk
+            };
+
+            double t = 1.0d;
+            foreach (DailyChatSituation sit in situations)
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    DialogueLine cl = provider.TryProduceLine(
+                        DialogueTrigger.CampIdleChat,
+                        new DialogueContext { ActiveCharacterId = CharacterIds.Claude, DailySituation = sit },
+                        t += 1.0d);
+                    clEmotions.Add(cl.Emotion);
+                    if (cl.SecondaryEmotion.HasValue) clEmotions.Add(cl.SecondaryEmotion.Value);
+
+                    DialogueLine ds = provider.TryProduceLine(
+                        DialogueTrigger.CampIdleChat,
+                        new DialogueContext { ActiveCharacterId = CharacterIds.DeepSeek, DailySituation = sit },
+                        t += 1.0d);
+                    dsEmotions.Add(ds.Emotion);
+                    if (ds.SecondaryEmotion.HasValue) dsEmotions.Add(ds.SecondaryEmotion.Value);
+                }
+            }
+
+            CharacterEmotion[] required = { CharacterEmotion.Happy, CharacterEmotion.Focused, CharacterEmotion.Surprised, CharacterEmotion.Teasing };
+            foreach (CharacterEmotion emo in required)
+            {
+                Assert.That(clEmotions, Does.Contain(emo), $"Claude daily chat should organically reach {emo}.");
+                Assert.That(dsEmotions, Does.Contain(emo), $"DeepSeek daily chat should organically reach {emo}.");
+            }
         }
     }
 }

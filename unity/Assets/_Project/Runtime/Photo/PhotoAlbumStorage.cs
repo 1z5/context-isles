@@ -143,24 +143,6 @@ namespace ContextIsles.Runtime.Photo
             => string.IsNullOrEmpty(s) ? string.Empty : s.Replace("\\", "\\\\").Replace("\"", "\\\"");
 
         private static void ReplaceFileAtomic(string tmpPath, string targetPath)
-        {
-            if (File.Exists(targetPath))
-            {
-                try
-                {
-                    File.Replace(tmpPath, targetPath, null);
-                }
-                catch (Exception)
-                {
-                    // Emscripten / WebGL IDBFS and some filesystems do not support File.Replace.
-                    File.Delete(targetPath);
-                    File.Move(tmpPath, targetPath);
-                }
-            }
-            else
-            {
-                File.Move(tmpPath, targetPath);
-            }
-        }
+            => ContextIsles.Domain.Save.SaveService.ReplaceFileSafe(tmpPath, targetPath);
     }
 }

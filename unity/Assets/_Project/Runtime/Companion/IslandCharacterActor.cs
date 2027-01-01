@@ -36,6 +36,8 @@ namespace ContextIsles.Runtime.Companion
         private bool _isHoldingReadingPose;
         private bool _performanceInitialized;
         private bool _pendingDeskReadingOnLand;
+        private bool _userStowedDeskBook;
+        private bool _leftDeskZoneSinceStow;
 
         public string CharacterId => _characterData != null ? _characterData.CharacterId : string.Empty;
         public string DisplayName => _characterData != null && !string.IsNullOrEmpty(_characterData.DisplayName)
@@ -44,6 +46,7 @@ namespace ContextIsles.Runtime.Companion
         public CharacterBaseSO CharacterData => _characterData;
         public CompanionBehaviorMode BehaviorMode => _behaviorMode;
         public bool IsHoldingReadingPose => _isHoldingReadingPose;
+        public bool HasUserStowedDeskBook => _userStowedDeskBook;
         public bool SupportsDeskReading => _supportsDeskReading;
         public GameObject SpawnedAvatar => _spawner != null ? _spawner.SpawnedInstance : null;
         public CharacterAvatarSpawner Spawner => _spawner;
@@ -156,6 +159,7 @@ namespace ContextIsles.Runtime.Companion
         }
 
         public void NotifyActivePlayerMovement() => ReleaseReadingPoseForMovement();
+        public void ClearUserStowedDeskBook() { _userStowedDeskBook = false; _leftDeskZoneSinceStow = false; }
 
         private bool IsNearDeskGrounded =>
             FlatDistance(transform.position, _homePosition) <= DeskReadingRadius
@@ -164,7 +168,14 @@ namespace ContextIsles.Runtime.Companion
 
         private void Update()
         {
-            if (_behaviorMode == CompanionBehaviorMode.AutonomousCamp && _pendingDeskReadingOnLand && IsNearDeskGrounded)
+            if (_userStowedDeskBook && _supportsDeskReading)
+            {
+                float distToDesk = FlatDistance(transform.position, _homePosition);
+                if (distToDesk > DeskReadingRadius + 1.0f) _leftDeskZoneSinceStow = true;
+                else if (_leftDeskZoneSinceStow && distToDesk <= 1.8f) ClearUserStowedDeskBook();
+            }
+
+            if (_behaviorMode == CompanionBehaviorMode.AutonomousCamp && _pendingDeskReadingOnLand && !_userStowedDeskBook && IsNearDeskGrounded)
             {
                 _pendingDeskReadingOnLand = false;
                 if (_performanceDirector != null)
@@ -187,6 +198,8 @@ namespace ContextIsles.Runtime.Companion
         {
             if (!_isHoldingReadingPose) return;
             _isHoldingReadingPose = false;
+            _userStowedDeskBook = true;
+            _leftDeskZoneSinceStow = false;
             if (_performanceDirector != null)
             {
                 _performanceDirector.BeginNaturalBookClose();
@@ -240,15 +253,16 @@ namespace ContextIsles.Runtime.Companion
 
                     if (_performanceDirector != null)
                     {
+                        bool allowDeskRead = _supportsDeskReading && nearDeskGrounded && (preserveReadingPose || !_userStowedDeskBook);
                         _performanceDirector.enabled = true;
                         _performanceDirector.SetPlayerControlled(false);
-                        _performanceDirector.SetRestAwayFromDesk(!nearDeskGrounded);
-                        if (_supportsDeskReading && nearDeskGrounded)
+                        _performanceDirector.SetRestAwayFromDesk(!allowDeskRead);
+                        if (allowDeskRead)
                         {
                             _pendingDeskReadingOnLand = false;
                             _performanceDirector.ResetToCampReadingIfClaude();
                         }
-                        else if (_supportsDeskReading && nearDeskFlat)
+                        else if (_supportsDeskReading && nearDeskFlat && !_userStowedDeskBook)
                         {
                             // Wait until passive gravity lands her before resuming desk reading.
                             _pendingDeskReadingOnLand = true;

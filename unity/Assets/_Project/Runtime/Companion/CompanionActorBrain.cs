@@ -36,6 +36,7 @@ namespace ContextIsles.Runtime.Companion
         private bool _hasSmoothedSlot;
         private bool _hasSafeSelfPos;
         private bool _hasSafeLeaderPos;
+        private bool _hasPrevLeaderPos;
         private float _verticalVelocity = -2f;
         private float _currentHorizSpeed;
         private float _preferredSide = 1f;
@@ -45,11 +46,13 @@ namespace ContextIsles.Runtime.Companion
         private float _rescueCooldownTimer;
         private Vector3 _smoothedLeaderForward = Vector3.forward;
         private Vector3 _smoothedSlotPos;
+        private Vector3 _prevLeaderPos;
         private Vector3 _lastSafeSelfPos;
         private Vector3 _lastSafeLeaderPos;
 
         public bool IsMovingTowardLeader => _isMovingTowardLeader;
         public float CurrentHorizontalSpeed => _currentHorizSpeed;
+        public Vector3 SmoothedLeaderForward => _smoothedLeaderForward;
         public int RescueCount { get; private set; }
         public IslandCharacterActor FollowTarget =>
             _possession != null && _possession.PossessedActor != null && !ReferenceEquals(_possession.PossessedActor, _actor)
@@ -83,6 +86,7 @@ namespace ContextIsles.Runtime.Companion
             {
                 _wasFollowingLastFrame = false;
                 _hasSmoothedSlot = false;
+                _hasPrevLeaderPos = false;
                 _isMovingTowardLeader = false;
                 _currentHorizSpeed = 0f;
                 _gaze.Reset();
@@ -93,7 +97,10 @@ namespace ContextIsles.Runtime.Companion
 
                 if (_actor.BehaviorMode == CompanionBehaviorMode.AutonomousCamp)
                 {
-                    _gaze.UpdateAutonomousTurn(_actor, FollowTarget, dt);
+                    if (_actor.PerformanceDirector == null || !_actor.PerformanceDirector.IsSharingBook)
+                    {
+                        _gaze.UpdateAutonomousTurn(_actor, FollowTarget, dt);
+                    }
                 }
 
                 return;
@@ -117,6 +124,8 @@ namespace ContextIsles.Runtime.Companion
                 Vector3 leaderRight = Vector3.Cross(Vector3.up, _smoothedLeaderForward).normalized;
                 float currentLat = Vector3.Dot(transform.position - leader.transform.position, leaderRight);
                 _activeSide = Mathf.Abs(currentLat) > 0.15f ? Mathf.Sign(currentLat) : _preferredSide;
+                _prevLeaderPos = leader.transform.position;
+                _hasPrevLeaderPos = true;
                 _hasSmoothedSlot = false;
                 _gaze.Reset();
             }
@@ -161,6 +170,7 @@ namespace ContextIsles.Runtime.Companion
                 _currentHorizSpeed = 0f;
                 _isMovingTowardLeader = false;
                 _hasSmoothedSlot = false;
+                _hasPrevLeaderPos = false;
                 _rescueCooldownTimer = RescueCooldownSeconds;
                 RescueCount++;
                 if (_actor.Mover != null) _actor.Mover.SetExternalNormalizedSpeed(0f);
@@ -311,19 +321,42 @@ namespace ContextIsles.Runtime.Companion
         private void UpdateSmoothedLeaderHeading(IslandCharacterActor leader, float leaderFlatSpeed, float dt)
         {
             if (_sharpTurnBufferTimer > 0f) _sharpTurnBufferTimer = Mathf.Max(0f, _sharpTurnBufferTimer - dt);
-            if (leaderFlatSpeed <= 0.35f) return;
+            Vector3 leaderPos = leader.transform.position;
+            Vector3 disp = _hasPrevLeaderPos ? (leaderPos - _prevLeaderPos) : Vector3.zero;
+            disp.y = 0f;
+            _prevLeaderPos = leaderPos;
+            _hasPrevLeaderPos = true;
 
-            Vector3 fwd = leader.transform.forward;
-            fwd.y = 0f;
-            if (fwd.sqrMagnitude < 0.001f) return;
-            fwd.Normalize();
+            float dispMag = disp.magnitude;
+            if (dispMag < 0.010f && leaderFlatSpeed < 0.08f) return;
 
-            if (Vector3.Dot(_smoothedLeaderForward, fwd) < -0.25f)
+            Vector3 leaderFwd = leader.transform.forward;
+            leaderFwd.y = 0f;
+            if (leaderFwd.sqrMagnitude > 0.001f) leaderFwd.Normalize();
+
+            Vector3 targetFwd;
+            if (dispMag >= 0.015f)
+            {
+                Vector3 moveDir = disp / dispMag;
+                targetFwd = leaderFwd.sqrMagnitude > 0.001f
+                    ? (moveDir * 0.72f + leaderFwd * 0.28f).normalized
+                    : moveDir;
+            }
+            else if (leaderFwd.sqrMagnitude > 0.001f)
+            {
+                targetFwd = leaderFwd;
+            }
+            else
+            {
+                return;
+            }
+
+            if (Vector3.Dot(_smoothedLeaderForward, targetFwd) < -0.25f)
             {
                 _sharpTurnBufferTimer = 0.45f;
             }
 
-            _smoothedLeaderForward = Vector3.Slerp(_smoothedLeaderForward, fwd, 1f - Mathf.Exp(-6.5f * dt)).normalized;
+            _smoothedLeaderForward = Vector3.Slerp(_smoothedLeaderForward, targetFwd, 1f - Mathf.Exp(-7.5f * dt)).normalized;
         }
 
         private void StopAndIdle(float dt)
