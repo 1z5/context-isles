@@ -33,8 +33,8 @@ namespace ContextIsles.Tests.PlayMode
 
             _encounter = UnityEngine.Object.FindAnyObjectByType<CombatEncounterController>();
             _expedition = UnityEngine.Object.FindAnyObjectByType<MainIslandExpeditionController>();
-            _mover = UnityEngine.Object.FindAnyObjectByType<ThirdPersonMover>();
-            _switcher = UnityEngine.Object.FindAnyObjectByType<PartyCharacterSwitcher>();
+            _mover = _expedition != null ? _expedition.CombatMover : null;
+            _switcher = _expedition != null ? _expedition.CombatSwitcher : null;
             _combatHud = UnityEngine.Object.FindAnyObjectByType<CombatHudController>();
             _boss = _encounter != null ? _encounter.Boss : null;
 

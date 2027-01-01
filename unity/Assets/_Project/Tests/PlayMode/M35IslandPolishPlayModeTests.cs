@@ -37,7 +37,7 @@ namespace ContextIsles.Tests.PlayMode
         private CombatEncounterController _encounter;
         private MainIslandExpeditionController _expedition;
         private CombatHudController _combatHud;
-        private ThirdPersonMover _mover;
+        private ThirdPersonMover _mover => _expedition.ActiveMover;
         private BossHallucinationController _boss;
         private TimeScaleManager _timeScale;
         private IslandWorldInteractable _shrine;
@@ -73,7 +73,6 @@ namespace ContextIsles.Tests.PlayMode
             _encounter = FindSingle<CombatEncounterController>();
             _expedition = FindSingle<MainIslandExpeditionController>();
             _combatHud = FindSingle<CombatHudController>();
-            _mover = FindSingle<ThirdPersonMover>();
             _boss = _encounter.Boss;
             _timeScale = FindSingle<TimeScaleManager>();
             _expedition.OverrideSavePathForTest(_savePath);

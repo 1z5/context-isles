@@ -7,6 +7,7 @@ using ContextIsles.Domain.Dialogue;
 using ContextIsles.Runtime.CameraRig;
 using ContextIsles.Runtime.Characters;
 using ContextIsles.Runtime.Combat;
+using ContextIsles.Runtime.Companion;
 using ContextIsles.Runtime.Core;
 using ContextIsles.Runtime.UI;
 using ContextIsles.Runtime.World;
@@ -34,7 +35,10 @@ namespace ContextIsles.Tests.PlayMode
         private ThirdPersonMover _mover;
         private PartyCharacterSwitcher _switcher;
         private SimpleOrbitCameraRig _cameraRig;
-        private CampPartnerNpc _campNpc;
+        private IslandResidentRegistry _registry;
+        private DailyPossessionController _possession;
+        private IslandCharacterActor _dsActor;
+        private IslandCharacterActor _clActor;
         private TimeScaleManager _timeScale;
 
         private static T FindSingle<T>() where T : Component =>
@@ -58,10 +62,13 @@ namespace ContextIsles.Tests.PlayMode
             _eventBus = FindSingle<CombatEventBus>();
             _combatHud = FindSingle<CombatHudController>();
             _expeditionHud = FindSingle<ExpeditionHudOverlay>();
-            _mover = FindSingle<ThirdPersonMover>();
-            _switcher = FindSingle<PartyCharacterSwitcher>();
+            _registry = FindSingle<IslandResidentRegistry>();
+            _possession = FindSingle<DailyPossessionController>();
+            _dsActor = _registry.FindById(CharacterIds.DeepSeek);
+            _clActor = _registry.FindById(CharacterIds.Claude);
+            _mover = _expedition.ActiveMover;
+            _switcher = _expedition.CombatSwitcher;
             _cameraRig = FindSingle<SimpleOrbitCameraRig>();
-            _campNpc = FindSingle<CampPartnerNpc>();
             _timeScale = FindSingle<TimeScaleManager>();
             _expedition.OverrideSavePathForTest(Path.Combine(_tempDir, "save.json"));
             _mover.SetExternalInputOverride(false);
@@ -103,7 +110,7 @@ namespace ContextIsles.Tests.PlayMode
 
             playerExpr.SetEmotion(CharacterEmotion.Happy, 1.5f);
             playerExpr.TriggerSpeechPulse(1.2f);
-            playerExpr.SetLookTarget(_campNpc.transform, 1.0f);
+            playerExpr.SetLookTarget(_clActor.transform, 1.0f);
             float peakSmile = 0f, peakMouth = 0f, peakGaze = 0f;
             for (int i = 0; i < 30; i++)
             {
@@ -128,7 +135,7 @@ namespace ContextIsles.Tests.PlayMode
                 CharacterExpressionController fb = fallbackHost.AddComponent<CharacterExpressionController>();
                 fb.BindAvatar(dummy, "public_fallback");
                 fb.SetBaseMood(CharacterEmotion.Relaxed); fb.SetEmotion(CharacterEmotion.Proud, 1.0f);
-                fb.TriggerSpeechPulse(0.8f); fb.SetLookWorldPoint(_campNpc.transform.position, 1.0f);
+                fb.TriggerSpeechPulse(0.8f); fb.SetLookWorldPoint(_clActor.transform.position, 1.0f);
                 fb.SetHeadBias(6f, 4f, -3f); fb.SetWhaleTailFlare(true);
                 for (int i = 0; i < 8; i++) yield return null;
                 Assert.That(fb.HasExpressionRig, Is.False);
@@ -140,20 +147,21 @@ namespace ContextIsles.Tests.PlayMode
         [UnityTest]
         public IEnumerator CampChoreography_Claude045sBookDelay_SwitchSpeechReset_AndDuplicatePromptHide()
         {
-            CampPartnerPerformanceDirector director = _campNpc.PerformanceDirector ?? _campNpc.GetComponentInChildren<CampPartnerPerformanceDirector>(true);
-            CharacterExpressionController npcExpr = _campNpc.ExpressionController ?? _campNpc.GetComponentInChildren<CharacterExpressionController>(true);
-            Assert.That(director != null && npcExpr != null, Is.True);
+            CampPartnerPerformanceDirector director = _clActor.PerformanceDirector;
+            CharacterExpressionController clExpr = _clActor.Expression;
+            CampPartnerPerformanceDirector dsDirector = _dsActor.PerformanceDirector;
+            CharacterExpressionController dsExpr = _dsActor.Expression;
+            Assert.That(director != null && clExpr != null && dsDirector != null && dsExpr != null, Is.True);
 
-            _switcher.SwitchToIndex(0);
-            _mover.TeleportTo(new Vector3(0f, 8.08f, -37.0f), Vector3.forward);
+            _possession.SwitchToCharacterId(CharacterIds.DeepSeek, instantCamera: true);
+            _dsActor.Mover.TeleportTo(new Vector3(0f, 8.08f, -37.0f), Vector3.forward);
             for (int i = 0; i < 24; i++) yield return null;
-            Assert.That(_campNpc.CurrentPartnerId, Is.EqualTo(CharacterIds.Claude));
             Assert.That(director.CurrentState, Is.EqualTo(CampPerformanceState.Reading));
             Assert.That(director.HasBookProp && director.AttachedBookProp != null, Is.True);
 
             // Approach <= 5.5m: verify 0.45s book-lower delay (at t=0.36s, LookUp near peak while BookLower == 0).
-            Vector3 approachPos = ComputeCampApproach(_campNpc.transform.position, 2.2f);
-            _mover.TeleportTo(approachPos, (_campNpc.transform.position - approachPos).normalized);
+            Vector3 approachPos = ComputeCampApproach(_clActor.transform.position, 2.2f);
+            _dsActor.Mover.TeleportTo(approachPos, (_clActor.transform.position - approachPos).normalized);
             float lookUpAt360ms = 0f, bookLowerAt360ms = 0f;
             for (int f = 0; f < 90; f++)
             {
@@ -167,65 +175,61 @@ namespace ContextIsles.Tests.PlayMode
             Assert.That(_expeditionHud.IsInteractPromptVisible, Is.True, "Interact prompt should be visible before chat.");
 
             // Camp chat fires in-character line, hides duplicate bottom [F] prompt, and drives Claude speech timer.
-            IslandWorldInteractable campInteract = FindInteractable(WorldInteractableKind.CampPartnerNpc);
-            _expedition.TriggerInteractable(campInteract);
+            _expedition.TriggerInteractable(_clActor.Interactable);
             for (int i = 0; i < 4; i++) yield return null;
             Assert.That(director.CurrentState, Is.EqualTo(CampPerformanceState.Chatting));
             Assert.That(_combatHud.ActiveDialogue?.Text, Is.EqualTo("这一页我读第三遍了。你总算来了。"));
             Assert.That(_expeditionHud.IsInteractPromptVisible, Is.False, "Duplicate bottom [F] prompt must hide during chat.");
-            Assert.That(npcExpr.RemainingSpeechSeconds, Is.GreaterThan(2.5f));
+            Assert.That(clExpr.RemainingSpeechSeconds, Is.GreaterThan(2.5f));
 
-            // Switch DeepSeek -> Claude mid-dialogue: BindAvatar immediately resets speech & override timers to 0f, stale bubble dismissed!
-            _switcher.SwitchToIndex(1);
-            Assert.That(npcExpr.RemainingSpeechSeconds, Is.EqualTo(0f), "BindAvatar must synchronously reset speech timer on switch.");
-            Assert.That(npcExpr.RemainingOverrideEmotionSeconds, Is.EqualTo(0f), "BindAvatar must synchronously reset override emotion timer on switch.");
+            // Switch DeepSeek -> Claude mid-dialogue: clears Claude's speech & temp emotion immediately and dismisses stale bubble without teleporting!
+            Vector3 clPosBefore = _clActor.transform.position;
+            Assert.That(_possession.SwitchToCharacterId(CharacterIds.Claude), Is.True);
+            Assert.That(clExpr.RemainingSpeechSeconds, Is.EqualTo(0f), "Possession switch must synchronously reset active speaker speech timer.");
+            Assert.That(clExpr.RemainingOverrideEmotionSeconds, Is.EqualTo(0f), "Possession switch must synchronously reset override emotion timer.");
+            Assert.That(_combatHud.HasActiveDialogueBubble, Is.False, "Stale Camp dialogue bubble must dismiss on switch.");
+            Assert.That(Vector3.Distance(_clActor.transform.position, clPosBefore), Is.LessThan(0.05f));
             for (int i = 0; i < 3; i++) yield return null;
-            Debug.Log($"[M310cTest] Post DeepSeek->Claude switch speaker={_combatHud.ActiveDialogue?.SpeakerId ?? "<none>"}");
-            Assert.That(_campNpc.CurrentPartnerId, Is.EqualTo(CharacterIds.DeepSeek));
-            Assert.That(npcExpr.RemainingSpeechSeconds, Is.EqualTo(0f));
-            Assert.That(npcExpr.RemainingOverrideEmotionSeconds, Is.LessThanOrEqualTo(2.0f), "Only DeepSeek's own 1.9s greeting smile may start (never Claude's ~4.1s timer).");
-            Assert.That(_combatHud.ActiveDialogue?.Text, Is.Not.EqualTo("这一页我读第三遍了。你总算来了。"));
-            Assert.That(director.HasBookProp, Is.False);
-            Assert.That(director.CurrentState == CampPerformanceState.Greeting && director.IsWaveActive && npcExpr.IsWhaleTailFlared, Is.True);
+            Assert.That(dsExpr.IsWhaleTailFlared, Is.True);
+            Assert.That(dsDirector.CurrentState == CampPerformanceState.Greeting && dsDirector.IsWaveActive, Is.True);
 
-            // Reverse direction: DeepSeek Camp chat -> switch Claude -> DeepSeek -> Claude NPC timers MUST reset to 0!
-            _expedition.TriggerInteractable(campInteract);
+            // Reverse direction: DeepSeek Camp chat -> switch back to DeepSeek -> DeepSeek timers MUST reset to 0!
+            _expedition.TriggerInteractable(_dsActor.Interactable);
             for (int i = 0; i < 4; i++) yield return null;
-            Assert.That(npcExpr.RemainingSpeechSeconds, Is.GreaterThan(2.0f));
-            string dsLine = _combatHud.ActiveDialogue?.Text;
+            Assert.That(dsExpr.RemainingSpeechSeconds, Is.GreaterThan(2.0f));
+            Assert.That(_combatHud.ActiveDialogue?.SpeakerId, Is.EqualTo(CharacterIds.DeepSeek));
 
-            _switcher.SwitchToIndex(0);
+            Assert.That(_possession.SwitchToCharacterId(CharacterIds.DeepSeek), Is.True);
             for (int i = 0; i < 3; i++) yield return null;
-            Debug.Log($"[M310cTest] Post Claude->DeepSeek switch speaker={_combatHud.ActiveDialogue?.SpeakerId ?? "<none>"}");
-            Assert.That(_campNpc.CurrentPartnerId, Is.EqualTo(CharacterIds.Claude));
-            Assert.That(npcExpr.RemainingSpeechSeconds, Is.EqualTo(0f));
-            Assert.That(npcExpr.RemainingOverrideEmotionSeconds, Is.EqualTo(0f));
-            Assert.That(_combatHud.ActiveDialogue?.Text, Is.Not.EqualTo(dsLine));
+            Assert.That(dsExpr.RemainingSpeechSeconds, Is.EqualTo(0f));
+            Assert.That(dsExpr.RemainingOverrideEmotionSeconds, Is.EqualTo(0f));
+            Assert.That(_combatHud.HasActiveDialogueBubble, Is.False);
         }
 
         [UnityTest]
         public IEnumerator CampPerformance_NeverHijacksOrbitCamera_AndPreservesMovementAndCombat()
         {
-            Vector3 nearNpc = ComputeCampApproach(_campNpc.transform.position, 2.8f);
-            _mover.TeleportTo(nearNpc, (_campNpc.transform.position - nearNpc).normalized);
+            Vector3 nearNpc = ComputeCampApproach(_clActor.transform.position, 2.8f);
+            _dsActor.Mover.TeleportTo(nearNpc, (_clActor.transform.position - nearNpc).normalized);
             _cameraRig.SetExternalOrbit(true, 42f, 12f, 5.0f);
             for (int i = 0; i < 16; i++) yield return null;
 
-            _expedition.TriggerInteractable(FindInteractable(WorldInteractableKind.CampPartnerNpc));
+            _expedition.TriggerInteractable(_clActor.Interactable);
             for (int i = 0; i < 10; i++) yield return null;
             Assert.That(_cameraRig.enabled, Is.True);
             _cameraRig.SetExternalOrbit(true, 118f, 15f, 5.2f);
             yield return null;
 
-            Vector3 startPos = _mover.transform.position;
-            for (int i = 0; i < 20; i++) { _mover.SetExternalInputOverride(true, Vector2.up, false, false); yield return null; }
-            _mover.SetExternalInputOverride(false);
-            Assert.That(Vector3.Distance(startPos, _mover.transform.position), Is.GreaterThan(0.5f));
+            Vector3 startPos = _dsActor.transform.position;
+            for (int i = 0; i < 20; i++) { _dsActor.Mover.SetExternalInputOverride(true, Vector2.up, false, false); yield return null; }
+            _dsActor.Mover.SetExternalInputOverride(false);
+            Assert.That(Vector3.Distance(startPos, _dsActor.transform.position), Is.GreaterThan(0.5f));
 
             _expedition.StartComputeTide("exp_m310c_test");
             for (int i = 0; i < 4; i++) yield return null;
-            Assert.That(_campNpc.IsCampVisible, Is.False);
-            _mover.TeleportTo(new Vector3(0f, 0.08f, -5.0f), Vector3.forward);
+            Assert.That(_clActor.gameObject.activeInHierarchy, Is.False);
+            Assert.That(_dsActor.gameObject.activeInHierarchy, Is.False);
+            _expedition.CombatMover.TeleportTo(new Vector3(0f, 0.08f, -5.0f), Vector3.forward);
             yield return null;
             Assert.That(_encounter.TriggerNormalAttack(), Is.True);
         }

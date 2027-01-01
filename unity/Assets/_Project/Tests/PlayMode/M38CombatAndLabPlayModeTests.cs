@@ -78,8 +78,8 @@ namespace ContextIsles.Tests.PlayMode
             _expedition = FindSingle<MainIslandExpeditionController>();
             _combatHud = FindSingle<CombatHudController>();
             _bus = FindSingle<CombatEventBus>();
-            _switcher = FindSingle<PartyCharacterSwitcher>();
-            _mover = FindSingle<ThirdPersonMover>();
+            _switcher = _expedition.CombatSwitcher;
+            _mover = _expedition.CombatMover;
             _boss = _encounter.Boss;
             _timeScale = FindSingle<TimeScaleManager>();
             _expedition.OverrideSavePathForTest(_savePath);
@@ -234,8 +234,8 @@ namespace ContextIsles.Tests.PlayMode
 
             _expedition.ConfirmSettlementAndReturnToCamp();
             yield return null;
-            Assert.That(lines.Any(l => l.Text.Contains("平 A")), Is.True,
-                $"Expected zero-handoff Camp return tease, got: {string.Join(" | ", lines.Select(x => x.Text))}");
+            Assert.That(lines.Count, Is.Zero, "Clean daily mode must suppress automatic combat-return banners.");
+            Assert.That(_expedition.SaveData.LastRunSkillCastCount, Is.Zero);
 
             // Start Run 2 and step onto the repaired Shortcut Bridge -> bridge tease fires!
             lines.Clear();

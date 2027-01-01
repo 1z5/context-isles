@@ -27,7 +27,7 @@ namespace ContextIsles.Runtime.Companion
         [SerializeField] private CombatHudController _combatHud;
         [SerializeField] private CombatEventBus _eventBus;
         [SerializeField] private string _initialPossessedId = CharacterIds.DeepSeek;
-        [SerializeField] private float _partnerInteractRange = 4.2f;
+        [SerializeField] private float _partnerInteractRange = 3.6f;
 
         private IslandCharacterActor _possessedActor;
         private IslandCharacterActor _strollingPartner;
@@ -269,7 +269,7 @@ namespace ContextIsles.Runtime.Companion
 
         public IslandWorldInteractable GetNearestPartnerInteractable()
         {
-            IslandCharacterActor partner = FindNearestPartnerInRange(3.8f);
+            IslandCharacterActor partner = FindNearestPartnerInRange(3.6f);
             return partner != null ? partner.Interactable : null;
         }
 

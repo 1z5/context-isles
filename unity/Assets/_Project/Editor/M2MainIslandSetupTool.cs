@@ -116,7 +116,7 @@ namespace ContextIsles.Editor
 
             GameObject tideAnchorGo = M3IslandEnvironmentBuilder.BuildGlowingObelisk(world.transform, "TideAnchor", new Vector3(-4.5f, 8.0f, -30f), bridgeGlowMat, pal.TrimStone);
             IslandWorldInteractable tideAnchor = tideAnchorGo.AddComponent<IslandWorldInteractable>();
-            tideAnchor.ConfigureForEditor(WorldInteractableKind.TideAnchor, "tide_anchor", "[F] 开启算力潮汐出征", 3.8f);
+            tideAnchor.ConfigureForEditor(WorldInteractableKind.TideAnchor, "tide_anchor", "[F] 开启算力潮汐冒险（可选）", 3.8f);
 
             GameObject towerShrineGo = M3IslandEnvironmentBuilder.BuildGlowingObelisk(world.transform, "TowerModShrine", new Vector3(0f, 9.0f, 22f), accentGoldMat, pal.TrimStone);
             IslandWorldInteractable towerShrine = towerShrineGo.AddComponent<IslandWorldInteractable>();
@@ -170,30 +170,14 @@ namespace ContextIsles.Editor
             player.AddComponent<CharacterWeaponRig>();
             CharacterExpressionController playerExpression = player.AddComponent<CharacterExpressionController>();
 
-            // === Camp Partner NPC (beside Observation Desk vignette, resting yaw -155° toward CampSpawn) ===
-            GameObject npcRoot = new GameObject("CampPartnerNpc");
-            npcRoot.transform.SetPositionAndRotation(
-                new Vector3(3.55f, 8.05f, -27.25f),
-                Quaternion.Euler(0f, -155f, 0f));
-            GameObject npcVisual = new GameObject("NpcVisualAnchor");
-            npcVisual.transform.SetParent(npcRoot.transform, false);
-            CharacterAvatarSpawner npcSpawner = npcRoot.AddComponent<CharacterAvatarSpawner>();
-            npcSpawner.ConfigureForEditor(claudeSo, npcVisual.transform, true);
-            npcRoot.AddComponent<CharacterLocomotionAnimator>();
-            CharacterExpressionController npcExpression = npcRoot.AddComponent<CharacterExpressionController>();
-            CampPartnerPerformanceDirector npcPerfDirector = npcRoot.AddComponent<CampPartnerPerformanceDirector>();
-            npcPerfDirector.Configure(npcExpression, player.transform, visLib);
-            CampPartnerNpc campNpc = npcRoot.AddComponent<CampPartnerNpc>();
-            IslandWorldInteractable campNpcInteract = npcRoot.AddComponent<IslandWorldInteractable>();
-            campNpcInteract.ConfigureForEditor(WorldInteractableKind.CampPartnerNpc, "camp_partner", "[F] 与营地 AI 娘聊天", 3.6f);
+            // Legacy CampPartnerNpc GameObject removed in Phase C1a (replaced by DailyResidents/Resident_DeepSeek & Resident_Claude).
+            // CampPartnerNpc.cs itself stays intact so frozen diagnostics keep compiling cleanly.
 
             // === Systems + Boss + Controllers ===
             GameObject systems = new GameObject("Systems");
             TimeScaleManager timeScale = systems.AddComponent<TimeScaleManager>();
             CombatEventBus eventBus = systems.AddComponent<CombatEventBus>();
             playerExpression.ConfigureEventBusForEditor(eventBus);
-            npcExpression.ConfigureEventBusForEditor(eventBus);
-            campNpc.ConfigureForEditor(switcher, npcSpawner, deepSeekSo, claudeSo, player.transform, eventBus);
             systems.AddComponent<DevSceneHotSwap>();
             systems.AddComponent<MainIslandVerificationHarness>();
             CombatAudioCuePlayer audioCues = systems.AddComponent<CombatAudioCuePlayer>();
@@ -218,13 +202,16 @@ namespace ContextIsles.Editor
 
             MainIslandExpeditionController expedition = systems.AddComponent<MainIslandExpeditionController>();
             expedition.ConfigureForEditor(
-                encounter, eventBus, combatHud, timeScale, mover, orbitRig, cam, sun, boss, campNpc,
+                encounter, eventBus, combatHud, timeScale, mover, orbitRig, cam, sun, boss, null,
                 brokenBridge, repairedBridge, victoryMonument,
-                tideAnchor, campNpcInteract, towerShrine, new[] { shard1, shard2 },
+                tideAnchor, null, towerShrine, new[] { shard1, shard2 },
                 campSpawn, meadowSpawn, ruinsSpawn, atmosphere, audioDirector);
 
             ExpeditionHudOverlay expeditionHud = systems.AddComponent<ExpeditionHudOverlay>();
             expeditionHud.ConfigureForEditor(expedition, player.transform);
+
+            M4CompanionSceneSetupTool.AttachToScene(
+                systems, cam, orbitRig, eventBus, combatHud, expedition, switcher, deepSeekSo, claudeSo, visLib);
 
             EditorSceneManager.SaveScene(scene, MainIslandScenePath);
 

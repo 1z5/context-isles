@@ -9,6 +9,7 @@ using ContextIsles.Domain.Progression;
 using ContextIsles.Runtime.CameraRig;
 using ContextIsles.Runtime.Characters;
 using ContextIsles.Runtime.Combat;
+using ContextIsles.Runtime.Companion;
 using ContextIsles.Runtime.Core;
 using ContextIsles.Runtime.UI;
 using ContextIsles.Runtime.World;
@@ -45,7 +46,10 @@ namespace ContextIsles.Tests.PlayMode
         private CombatAudioCuePlayer _audioPlayer;
         private ThirdPersonMover _mover;
         private SimpleOrbitCameraRig _cameraRig;
-        private CampPartnerNpc _campNpc;
+        private IslandResidentRegistry _registry;
+        private DailyPossessionController _possession;
+        private IslandCharacterActor _dsActor;
+        private IslandCharacterActor _clActor;
         private TimeScaleManager _timeScale;
 
         private Texture2D _testTex;
@@ -81,9 +85,12 @@ namespace ContextIsles.Tests.PlayMode
             _combatHud = FindSingle<CombatHudController>();
             _expeditionHud = FindSingle<ExpeditionHudOverlay>();
             _audioPlayer = FindSingle<CombatAudioCuePlayer>();
-            _mover = FindSingle<ThirdPersonMover>();
+            _registry = FindSingle<IslandResidentRegistry>();
+            _possession = FindSingle<DailyPossessionController>();
+            _dsActor = _registry.FindById(CharacterIds.DeepSeek);
+            _clActor = _registry.FindById(CharacterIds.Claude);
+            _mover = _expedition.ActiveMover;
             _cameraRig = FindSingle<SimpleOrbitCameraRig>();
-            _campNpc = FindSingle<CampPartnerNpc>();
             _timeScale = FindSingle<TimeScaleManager>();
 
             _expedition.OverrideSavePathForTest(Path.Combine(_tempDir, "save.json"));
@@ -212,10 +219,11 @@ namespace ContextIsles.Tests.PlayMode
             Assert.That(_expedition.NearbyInteractable?.Kind, Is.EqualTo(WorldInteractableKind.TideAnchor));
             Assert.That(_expeditionHud.IsInteractPromptVisible, Is.True);
 
-            // Press virtual Key.Digit2 near TideAnchor (no Camp NPC [F] press!).
+            // Press virtual Key.Digit2 near TideAnchor: transfers control smoothly to Claude at desk (no teleport), zero big bust!
             yield return PressKey(Key.Digit2);
             for (int i = 0; i < 3; i++) yield return null;
-            Assert.That(_encounter.ActiveCharacterId, Is.EqualTo(CharacterIds.Claude));
+            Assert.That(_possession.PossessedCharacterId, Is.EqualTo(CharacterIds.Claude));
+            Assert.That(_combatHud.ActiveCharacterId, Is.EqualTo(CharacterIds.Claude));
 
             // Deterministically publish a non-explicit Claude switch subtitle if RNG skipped banter.
             if (!_combatHud.HasActiveDialogueBubble)
@@ -226,9 +234,14 @@ namespace ContextIsles.Tests.PlayMode
             }
 
             Assert.That(_combatHud.HasActiveDialogueBubble, Is.True, "Compact switch subtitle should be active.");
-            Assert.That(_combatHud.IsCampBustPortraitVisible, Is.False, "Character switch near TideAnchor must NEVER pop the big Camp bust.");
+            Assert.That(_combatHud.IsCampBustPortraitVisible, Is.False, "Character switch must NEVER pop the big Camp bust.");
             Assert.That(_combatHud.IsCampDialogueActive, Is.False, "Character switch subtitle must NOT set IsCampDialogueActive.");
-            Assert.That(_expeditionHud.IsInteractPromptVisible, Is.True, "TideAnchor [F] prompt must remain visible during switch subtitle.");
+
+            // Switch back to DeepSeek (still standing at TideAnchor, zero teleport) -> Tide [F] prompt active and [F] launches Tide!
+            yield return PressKey(Key.Digit1);
+            for (int i = 0; i < 3; i++) yield return null;
+            Assert.That(_expedition.NearbyInteractable?.Kind, Is.EqualTo(WorldInteractableKind.TideAnchor));
+            Assert.That(_expeditionHud.IsInteractPromptVisible, Is.True, "TideAnchor [F] prompt must remain visible at TideAnchor.");
 
             // Pressing virtual Key.F launches ComputeTide cleanly.
             yield return PressKey(Key.F);
@@ -279,9 +292,9 @@ namespace ContextIsles.Tests.PlayMode
             try
             {
                 Vector3 duo = new Vector3(2.64f, 8.08f, -28.52f);
-                Vector3 dir = _campNpc != null ? (_campNpc.transform.position - duo) : new Vector3(0.58f, 0f, 0.81f);
+                Vector3 dir = _clActor != null ? (_clActor.transform.position - duo) : new Vector3(0.58f, 0f, 0.81f);
                 dir.y = 0f;
-                _mover.TeleportTo(duo, dir.normalized);
+                _dsActor.Mover.TeleportTo(duo, dir.normalized);
                 _cameraRig.SetExternalOrbit(true, 18f, 7.5f, 2.75f);
                 for (int i = 0; i < 6; i++) yield return null;
 
@@ -292,7 +305,7 @@ namespace ContextIsles.Tests.PlayMode
 
                 IslandWorldInteractable tideAnchor = FindInteractable(WorldInteractableKind.TideAnchor);
                 Vector3 anchorStand = tideAnchor.transform.position + new Vector3(1.4f, 0.08f, -1.2f);
-                _mover.TeleportTo(anchorStand, (tideAnchor.transform.position - anchorStand).normalized);
+                _dsActor.Mover.TeleportTo(anchorStand, (tideAnchor.transform.position - anchorStand).normalized);
                 for (int i = 0; i < 4; i++) yield return null;
 
                 heardCues.Clear();
@@ -301,7 +314,7 @@ namespace ContextIsles.Tests.PlayMode
                 Assert.That(_expedition.RunState.Phase, Is.EqualTo(ExpeditionPhase.TideActive));
                 Assert.That(heardCues, Does.Contain("Cue_TideLaunch"));
 
-                _mover.TeleportTo(new Vector3(0f, 0.08f, -4f), Vector3.forward);
+                _expedition.CombatMover.TeleportTo(new Vector3(0f, 0.08f, -4f), Vector3.forward);
                 yield return null;
                 var slimes = _expedition.ActiveEnemies.Where(e => e != null && e.IsAlive && e.Kind == IslandEnemyKind.Slime404).ToList();
                 for (int i = 0; i < slimes.Count; i++) _encounter.ApplyDamageToTarget(slimes[i], 9999, 0f, false, DamagePopKind.Normal);
@@ -371,11 +384,11 @@ namespace ContextIsles.Tests.PlayMode
             if (victory)
             {
                 var boss = _encounter.Boss;
-                _mover.TeleportTo(boss.transform.position - Vector3.forward * 3f + Vector3.up * .08f, Vector3.forward);
+                _expedition.CombatMover.TeleportTo(boss.transform.position - Vector3.forward * 3f + Vector3.up * .08f, Vector3.forward);
                 for (int i = 0; i < 8; i++) yield return null;
                 boss.ApplyDamage(boss.CurrentHp, 0, false);
             }
-            else _encounter.ResolveEnemyHazard(9971, _mover.transform.position, 12f, false, 99999);
+            else _encounter.ResolveEnemyHazard(9971, _expedition.CombatMover.transform.position, 12f, false, 99999);
             Assert.That(_expedition.SaveData.LastOutcome, Is.EqualTo(victory ? "Victory" : "Defeat"));
 
             var cues = new List<string>();
@@ -389,8 +402,8 @@ namespace ContextIsles.Tests.PlayMode
                 Assert.That(_combatHud.IsCampBustPortraitVisible, Is.False);
                 Assert.That(cues, Does.Not.Contain("Cue_CampChat"), "Automatic Camp-return must never play Cue_CampChat.");
 
-                for (int i = 0; i < 330; i++) yield return null;
-                _mover.TeleportTo(new Vector3(2.64f, 8.08f, -28.52f), Vector3.forward);
+                for (int i = 0; i < 12; i++) yield return null;
+                _dsActor.Mover.TeleportTo(new Vector3(2.64f, 8.08f, -28.52f), Vector3.forward);
                 for (int i = 0; i < 16; i++) yield return null;
                 Assert.That(_expedition.NearbyInteractable?.Kind, Is.EqualTo(WorldInteractableKind.CampPartnerNpc));
 
@@ -414,7 +427,7 @@ namespace ContextIsles.Tests.PlayMode
         {
             yield return AuditEnterTide();
             var boss = _encounter.Boss;
-            _mover.TeleportTo(boss.transform.position - Vector3.forward * 3f + Vector3.up * .08f, Vector3.forward);
+            _expedition.CombatMover.TeleportTo(boss.transform.position - Vector3.forward * 3f + Vector3.up * .08f, Vector3.forward);
             for (int i = 0; i < 8; i++) yield return null;
             boss.PauseAiForTest(true);
             if (claude) yield return PressKey(Key.Digit2);

@@ -8,6 +8,7 @@ using ContextIsles.Domain.Progression;
 using ContextIsles.Domain.Save;
 using ContextIsles.Runtime.Characters;
 using ContextIsles.Runtime.Combat;
+using ContextIsles.Runtime.Companion;
 using ContextIsles.Runtime.Core;
 using ContextIsles.Runtime.World;
 using NUnit.Framework;
@@ -34,7 +35,8 @@ namespace ContextIsles.Tests.PlayMode
         private CombatEncounterController _encounter;
         private PartyCharacterSwitcher _switcher;
         private ThirdPersonMover _mover;
-        private CampPartnerNpc _campNpc;
+        private IslandResidentRegistry _registry;
+        private DailyPossessionController _possession;
         private TimeScaleManager _timeScale;
 
         private static T FindComp<T>() where T : Component =>
@@ -58,9 +60,10 @@ namespace ContextIsles.Tests.PlayMode
 
             _expedition = FindComp<MainIslandExpeditionController>();
             _encounter = FindComp<CombatEncounterController>();
-            _switcher = FindComp<PartyCharacterSwitcher>();
-            _mover = FindComp<ThirdPersonMover>();
-            _campNpc = FindComp<CampPartnerNpc>();
+            _switcher = _expedition.CombatSwitcher;
+            _mover = _expedition.CombatMover;
+            _registry = FindComp<IslandResidentRegistry>();
+            _possession = FindComp<DailyPossessionController>();
             _timeScale = FindComp<TimeScaleManager>();
             _expedition.OverrideSavePathForTest(_tempSavePath);
             yield return null;
@@ -81,25 +84,30 @@ namespace ContextIsles.Tests.PlayMode
         public IEnumerator CampCasual_ShowsPartnerNpc_AndStartComputeTideTransitionsCleanly()
         {
             Assert.That(_expedition.RunState.Phase, Is.EqualTo(ExpeditionPhase.CampCasual));
-            Assert.That(_campNpc.IsCampVisible, Is.True);
-            Assert.That(_campNpc.CurrentPartnerId, Is.EqualTo(CharacterIds.Claude));
+            IslandCharacterActor dsActor = _registry.FindById(CharacterIds.DeepSeek);
+            IslandCharacterActor clActor = _registry.FindById(CharacterIds.Claude);
+            Assert.That(dsActor != null && clActor != null, Is.True);
+            Assert.That(dsActor.gameObject.activeInHierarchy && clActor.gameObject.activeInHierarchy, Is.True);
+            Assert.That(_possession.PossessedCharacterId, Is.EqualTo(CharacterIds.DeepSeek));
 
-            CharacterLocomotionAnimator npcLoco = _campNpc.GetComponent<CharacterLocomotionAnimator>();
-            CharacterAvatarSpawner npcSpawner = _campNpc.GetComponent<CharacterAvatarSpawner>();
-            Assert.That(npcLoco, Is.Not.Null, "CampPartnerNpc must have CharacterLocomotionAnimator so she idles instead of T-posing.");
+            CharacterLocomotionAnimator npcLoco = clActor.Locomotion;
+            CharacterAvatarSpawner npcSpawner = clActor.Spawner;
+            Assert.That(npcLoco, Is.Not.Null, "Resident Claude must have CharacterLocomotionAnimator so she idles instead of T-posing.");
             if (npcSpawner != null && npcSpawner.IsUsingLocalOverride)
             {
-                Assert.That(npcLoco.BoundAnimator, Is.Not.Null, "Local VRM CampPartnerNpc must bind Humanoid Idle Animator.");
+                Assert.That(npcLoco.BoundAnimator, Is.Not.Null, "Local VRM Resident Claude must bind Humanoid Idle Animator.");
             }
 
-            _switcher.SwitchToIndex(1); // Switch to Claude -> DeepSeek appears at Camp!
+            Assert.That(_possession.SwitchToCharacterId(CharacterIds.Claude), Is.True);
             yield return null;
-            Assert.That(_campNpc.CurrentPartnerId, Is.EqualTo(CharacterIds.DeepSeek));
+            Assert.That(_possession.PossessedCharacterId, Is.EqualTo(CharacterIds.Claude));
+            Assert.That(dsActor.gameObject.activeInHierarchy, Is.True, "DeepSeek remains independently present in Camp after switch.");
 
             _expedition.StartComputeTide("exp_test_camp");
             yield return null;
             Assert.That(_expedition.RunState.Phase, Is.EqualTo(ExpeditionPhase.TideActive));
-            Assert.That(_campNpc.IsCampVisible, Is.False);
+            Assert.That(dsActor.gameObject.activeInHierarchy, Is.False);
+            Assert.That(clActor.gameObject.activeInHierarchy, Is.False);
             Assert.That(_expedition.ActiveEnemies.Count, Is.EqualTo(7), "Expected 4 Meadow Slimes + 1 Ruins Elite + 2 Drones.");
         }
 
@@ -190,11 +198,13 @@ namespace ContextIsles.Tests.PlayMode
             Assert.That(reloaded.BridgeRepaired, Is.True);
             Assert.That(SaveService.TrySettleExpedition(reloaded, _expedition.RunState.LastSettlement), Is.False);
 
-            // 5. Return to Camp -> Camp NPC back, Monument & Repaired Bridge active.
+            // 5. Return to Camp -> Daily residents restored cleanly, Monument & Repaired Bridge active.
             _expedition.ConfirmSettlementAndReturnToCamp();
             yield return null;
             Assert.That(_expedition.RunState.Phase, Is.EqualTo(ExpeditionPhase.CampCasual));
-            Assert.That(_campNpc.IsCampVisible, Is.True);
+            Assert.That(_possession.IsDailyActive, Is.True);
+            Assert.That(_registry.FindById(CharacterIds.DeepSeek).gameObject.activeInHierarchy, Is.True);
+            Assert.That(_registry.FindById(CharacterIds.Claude).gameObject.activeInHierarchy, Is.True);
         }
 
         [UnityTest]

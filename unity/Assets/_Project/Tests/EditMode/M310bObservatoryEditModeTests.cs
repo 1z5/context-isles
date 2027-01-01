@@ -182,6 +182,7 @@ namespace ContextIsles.Tests.EditMode
                 if (string.Equals(n, "Ramp_CampToMeadow", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(n, "PlayerRoot", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(n, "CampPartnerNpc", StringComparison.OrdinalIgnoreCase)
+                    || n.StartsWith("Resident_", StringComparison.OrdinalIgnoreCase)
                     || n.IndexOf("SkyDome", StringComparison.OrdinalIgnoreCase) >= 0
                     || n.IndexOf("SkyMote", StringComparison.OrdinalIgnoreCase) >= 0
                     || n.IndexOf("Cloud", StringComparison.OrdinalIgnoreCase) >= 0)

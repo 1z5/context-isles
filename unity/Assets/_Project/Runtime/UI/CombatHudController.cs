@@ -117,6 +117,14 @@ namespace ContextIsles.Runtime.UI
         public void SetExpeditionForEditor(MainIslandExpeditionController expedition) => _expedition = expedition;
         public void ClearFloatingDamageNumbers() => _damagePops.Clear();
         public void DismissCampDialogue() => DismissActiveDialogue();
+        public void ClearBannerAndDialogue()
+        {
+            _bannerText = string.Empty;
+            _bannerRemaining = 0f;
+            _goldenFlashRemaining = 0f;
+            _goldenStampText = string.Empty;
+            DismissActiveDialogue();
+        }
         private bool IsDailyCampMode => _compactModeForIsland && !_combatClusterVisible;
         private bool IsCleanDailyShell => ResolveExpedition() != null && ResolveExpedition().IsDailyModeActive;
 

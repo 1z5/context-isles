@@ -512,7 +512,11 @@ namespace ContextIsles.Runtime.World
 
                 ApplyPersistentWorldVisuals();
                 ApplyAtmosphere(isTide: false);
-                if (_combatHud != null) _combatHud.ConfigureVisibility(bossBarVisible: false, showF8Badge: false, compactModeForIsland: true, combatClusterVisible: false);
+                if (_combatHud != null)
+                {
+                    _combatHud.ClearBannerAndDialogue();
+                    _combatHud.ConfigureVisibility(bossBarVisible: false, showF8Badge: false, compactModeForIsland: true, combatClusterVisible: false);
+                }
                 if (_cameraRig != null && !Application.isBatchMode) _cameraRig.LockCursor();
                 return;
             }

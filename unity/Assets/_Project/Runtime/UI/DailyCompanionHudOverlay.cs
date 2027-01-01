@@ -139,7 +139,7 @@ namespace ContextIsles.Runtime.UI
                 return;
             }
 
-            IslandCharacterActor nearPartner = _possession != null ? _possession.FindNearestPartnerInRange() : null;
+            IslandCharacterActor nearPartner = _possession != null ? _possession.FindNearestPartnerInRange(3.6f) : null;
             if (nearPartner != null)
             {
                 string inviteText = strolling ? "[G] 让她原地休息" : "[G] 邀请一起逛岛";

@@ -58,9 +58,9 @@ namespace ContextIsles.Tests.PlayMode
             while (load != null && !load.isDone) yield return null;
             for (int i = 0; i < 8; i++) yield return null;
 
-            _mover = FindSingle<ThirdPersonMover>();
-            _cameraRig = FindSingle<SimpleOrbitCameraRig>();
             _expedition = FindSingle<MainIslandExpeditionController>();
+            _mover = _expedition.ActiveMover;
+            _cameraRig = FindSingle<SimpleOrbitCameraRig>();
             _timeScale = FindSingle<TimeScaleManager>();
             _expedition.OverrideSavePathForTest(_savePath);
             _mover.SetExternalInputOverride(false);

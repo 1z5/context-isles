@@ -79,8 +79,8 @@ namespace ContextIsles.Runtime.Diagnostics
 
             _expedition = FindAnyObjectByType<MainIslandExpeditionController>();
             _encounter = FindAnyObjectByType<CombatEncounterController>();
-            _mover = FindAnyObjectByType<ThirdPersonMover>();
-            _switcher = FindAnyObjectByType<PartyCharacterSwitcher>();
+            _mover = _expedition != null ? _expedition.ActiveMover : FindAnyObjectByType<ThirdPersonMover>();
+            _switcher = _expedition != null ? _expedition.CombatSwitcher : FindAnyObjectByType<PartyCharacterSwitcher>();
             _playerSpawner = _mover != null ? _mover.GetComponent<CharacterAvatarSpawner>() : null;
             _cameraRig = FindAnyObjectByType<SimpleOrbitCameraRig>();
 
@@ -134,6 +134,7 @@ namespace ContextIsles.Runtime.Diagnostics
             if (_expedition != null && _encounter != null && _mover != null)
             {
                 _expedition.StartComputeTide("exp_m2_verify_shots");
+                RebindCombatActors();
                 _encounter.SetAutoReviveOnZeroHp(true);
                 _mover.TeleportTo(new Vector3(0f, 0.08f, -7.2f), Vector3.forward);
                 if (_cameraRig != null) _cameraRig.SetExternalOrbit(true, 16f, 22f, 6.2f);
@@ -224,6 +225,7 @@ namespace ContextIsles.Runtime.Diagnostics
             if (_expedition == null || _encounter == null || _mover == null) yield break;
 
             _expedition.StartComputeTide("exp_m2_verify_bench");
+            RebindCombatActors();
             _encounter.SetAutoReviveOnZeroHp(true);
             _encounter.Boss.PauseAiForTest(true);
             _mover.SetSpawnPoint(MeadowCenter, Quaternion.identity);
@@ -435,6 +437,15 @@ namespace ContextIsles.Runtime.Diagnostics
             }
             sb.Append("]\n}\n");
             File.WriteAllText(_outputPath, sb.ToString(), new UTF8Encoding(false));
+        }
+
+        private void RebindCombatActors()
+        {
+            if (_playerSpawner != null) _playerSpawner.VisualSpawned -= OnPlayerVisualSpawned;
+            _mover = _expedition != null ? _expedition.CombatMover : _mover;
+            _switcher = _expedition != null ? _expedition.CombatSwitcher : _switcher;
+            _playerSpawner = _mover != null ? _mover.GetComponent<CharacterAvatarSpawner>() : null;
+            if (_playerSpawner != null) _playerSpawner.VisualSpawned += OnPlayerVisualSpawned;
         }
 
         private static IEnumerator WaitUnscaled(float seconds)
