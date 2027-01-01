@@ -3,6 +3,7 @@ using System.IO;
 using ContextIsles.Domain.Combat;
 using ContextIsles.Domain.Dialogue;
 using ContextIsles.Editor;
+using ContextIsles.Runtime.Audio;
 using ContextIsles.Runtime.UI;
 using NUnit.Framework;
 using UnityEditor;
@@ -33,6 +34,8 @@ namespace ContextIsles.Tests.EditMode
         {
             "LocalPortraitOverrides",
             "ContextIslesLocalPortraitOverrides",
+            "LocalAudioOverrides",
+            "ContextIslesLocalAudioOverrides",
             "LocalCharacterOverrides"
         };
 
@@ -138,6 +141,30 @@ namespace ContextIsles.Tests.EditMode
             }
         }
 
+        [Test]
+        public void LocalAudioOverrideSetupTool_ZeroPersonalPaths_AndValidOverrideWhenPresent()
+        {
+            string toolPath = Path.Combine(Application.dataPath, "_Project", "Editor", "LocalAudioOverrideSetupTool.cs");
+            Assert.That(File.Exists(toolPath), Is.True, $"Missing expected audio importer script at '{toolPath}'.");
+            string source = File.ReadAllText(toolPath);
+            Assert.That(source.IndexOf("/Users/", StringComparison.OrdinalIgnoreCase), Is.LessThan(0));
+            Assert.That(source.IndexOf(".gemini/", StringComparison.OrdinalIgnoreCase), Is.LessThan(0));
+
+            Assert.That(IslandAudioOverrideSetSO.TryLoadLocalOverrides(allowLocalProbe: false), Is.Null);
+
+            IslandAudioOverrideSetSO overrides = AssetDatabase.LoadAssetAtPath<IslandAudioOverrideSetSO>(
+                IslandAudioOverrideSetSO.LocalOverridesAssetPath);
+            if (overrides == null)
+            {
+                Assert.Pass("Restricted LocalAudioOverrides.asset absent (clean-clone Public pass).");
+                return;
+            }
+
+            Assert.That(overrides.CampBgmClip, Is.Not.Null);
+            Assert.That(overrides.CampBgmClip.length, Is.GreaterThan(30f));
+            Assert.That(overrides.CampBgmClip.channels, Is.EqualTo(2));
+        }
+
         private static void AssertNoRestrictedOrPortraitOverrideDeps(string assetPath)
         {
             string[] deps = AssetDatabase.GetDependencies(assetPath, true);
@@ -146,8 +173,9 @@ namespace ContextIsles.Tests.EditMode
                 string dep = deps[i];
                 bool restricted = dep.StartsWith("Assets/AssetsRestricted/", StringComparison.OrdinalIgnoreCase);
                 bool portraitOverride = dep.IndexOf("LocalPortraitOverrides", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool audioOverride = dep.IndexOf("LocalAudioOverrides", StringComparison.OrdinalIgnoreCase) >= 0;
                 Assert.That(
-                    restricted || portraitOverride,
+                    restricted || portraitOverride || audioOverride,
                     Is.False,
                     $"Public asset '{assetPath}' illegally depends on restricted/local override asset '{dep}'.");
             }

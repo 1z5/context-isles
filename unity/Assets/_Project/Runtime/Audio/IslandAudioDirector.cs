@@ -28,10 +28,17 @@ namespace ContextIsles.Runtime.Audio
         private AudioClip _shardCollectClip;
         private AudioClip _bridgeRepairClip;
         private AudioClip _victoryFanfareClip;
+        private bool _ownsCampBgmClip;
+        private bool _ownsTideBgmClip;
+        private float _campBgmBaseVolume = 0.24f;
+        private float _tideBgmBaseVolume = 0.26f;
 
         private float _tideMix;
         private float _targetTideMix;
         private float _currentCutoff = 22000f;
+
+        public bool IsUsingExternalCampBgm { get; private set; }
+        public AudioClip ActiveCampBgmClip => _campBgmClip;
 
         private void Awake()
         {
@@ -44,8 +51,35 @@ namespace ContextIsles.Runtime.Audio
             _worldSfxSource.spatialBlend = 0f;
             _worldSfxSource.volume = 0.50f;
 
-            _campBgmClip = SynthesizeCampLoop();
-            _tideBgmClip = SynthesizeTideLoop();
+            IslandAudioOverrideSetSO overrides = IslandAudioOverrideSetSO.TryLoadLocalOverrides();
+            if (overrides != null && overrides.CampBgmClip != null)
+            {
+                _campBgmClip = overrides.CampBgmClip;
+                _campBgmBaseVolume = overrides.CampBgmVolume;
+                _ownsCampBgmClip = false;
+                IsUsingExternalCampBgm = true;
+            }
+            else
+            {
+                _campBgmClip = SynthesizeCampLoop();
+                _campBgmBaseVolume = 0.24f;
+                _ownsCampBgmClip = true;
+                IsUsingExternalCampBgm = false;
+            }
+
+            if (overrides != null && overrides.TideBgmClip != null)
+            {
+                _tideBgmClip = overrides.TideBgmClip;
+                _tideBgmBaseVolume = overrides.TideBgmVolume;
+                _ownsTideBgmClip = false;
+            }
+            else
+            {
+                _tideBgmClip = SynthesizeTideLoop();
+                _tideBgmBaseVolume = 0.26f;
+                _ownsTideBgmClip = true;
+            }
+
             _modPickClip = SynthesizeArpeggio("SFX_ModPick", new[] { 523.25f, 659.25f, 783.99f, 1046.5f }, 0.08f, 0.34f);
             _shardCollectClip = SynthesizeArpeggio("SFX_Shard", new[] { 783.99f, 987.77f, 1318.5f }, 0.07f, 0.34f);
             _bridgeRepairClip = SynthesizeArpeggio("SFX_BridgeRepair", new[] { 261.63f, 329.63f, 392.00f, 523.25f, 659.25f, 783.99f }, 0.11f, 0.42f);
@@ -53,7 +87,7 @@ namespace ContextIsles.Runtime.Audio
 
             _campBgmSource.clip = _campBgmClip;
             _tideBgmSource.clip = _tideBgmClip;
-            _campBgmSource.volume = 0.24f;
+            _campBgmSource.volume = _campBgmBaseVolume;
             _tideBgmSource.volume = 0f;
             _campBgmSource.Play();
             _tideBgmSource.Play();
@@ -61,8 +95,10 @@ namespace ContextIsles.Runtime.Audio
 
         private void OnDestroy()
         {
-            DestroyClip(ref _campBgmClip);
-            DestroyClip(ref _tideBgmClip);
+            if (_ownsCampBgmClip) DestroyClip(ref _campBgmClip);
+            else _campBgmClip = null;
+            if (_ownsTideBgmClip) DestroyClip(ref _tideBgmClip);
+            else _tideBgmClip = null;
             DestroyClip(ref _modPickClip);
             DestroyClip(ref _shardCollectClip);
             DestroyClip(ref _bridgeRepairClip);
@@ -82,8 +118,8 @@ namespace ContextIsles.Runtime.Audio
 
             // Smooth crossfade between Camp and Tide BGM.
             _tideMix = Mathf.MoveTowards(_tideMix, _targetTideMix, dt * 0.85f);
-            _campBgmSource.volume = (1f - _tideMix) * 0.24f;
-            _tideBgmSource.volume = _tideMix * 0.26f;
+            _campBgmSource.volume = (1f - _tideMix) * _campBgmBaseVolume;
+            _tideBgmSource.volume = _tideMix * _tideBgmBaseVolume;
 
             // Bullet-time / hitstop real-time low-pass filter sweep (docs/05 M3/M5).
             float targetCutoff = Time.timeScale < 0.75f ? 680f : 22000f;

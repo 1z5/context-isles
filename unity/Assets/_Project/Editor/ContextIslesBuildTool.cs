@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using ContextIsles.Runtime.Audio;
 using ContextIsles.Runtime.Characters;
 using ContextIsles.Runtime.UI;
 using UnityEditor;
@@ -15,6 +16,7 @@ namespace ContextIsles.Editor
         private const string TempLocalResourcesDir = TempLocalBuildRoot + "/Resources";
         private const string TempLocalOverrideAssetPath = TempLocalResourcesDir + "/" + CharacterAvatarSpawner.RuntimeLocalBuildOverridesResourceName + ".asset";
         private const string TempLocalPortraitOverrideAssetPath = TempLocalResourcesDir + "/" + DefaultCharacterPortraitProvider.RuntimeLocalBuildOverridesResourceName + ".asset";
+        private const string TempLocalAudioOverrideAssetPath = TempLocalResourcesDir + "/" + IslandAudioOverrideSetSO.RuntimeLocalBuildOverridesResourceName + ".asset";
 
         [MenuItem("ContextIsles/Build/Public Standalone macOS (Zero Restricted)")]
         public static void BuildPublicStandalone()
@@ -182,6 +184,7 @@ namespace ContextIsles.Editor
             Directory.CreateDirectory(Path.GetDirectoryName(outputPath));
 
             bool expectsPortraits = File.Exists(DefaultCharacterPortraitProvider.LocalOverridesAssetPath);
+            bool expectsAudio = File.Exists(IslandAudioOverrideSetSO.LocalOverridesAssetPath);
             BuildReport report;
             try
             {
@@ -202,11 +205,18 @@ namespace ContextIsles.Editor
             int controllerCount = CountPackedPathsContaining(report, "Locomotion_Local.controller");
             int portraitCount = CountPackedPathsContaining(report, DefaultCharacterPortraitProvider.RuntimeLocalBuildOverridesResourceName)
                 + CountPackedPathsContaining(report, "CommunityNC/Portraits/");
-            Debug.Log($"[ContextIsles Build] LocalDevMainIsland report: packedAssets={CountTotalPackedAssets(report)}, DeepSeekVrm={deepSeekCount}, ClaudeAssets={claudeCount}, LocomotionController={controllerCount}, LocalPortraits={portraitCount}, Warnings={report.summary.totalWarnings}");
+            int audioCount = CountPackedPathsContaining(report, IslandAudioOverrideSetSO.RuntimeLocalBuildOverridesResourceName)
+                + CountPackedPathsContaining(report, "FreeLicensed/Audio/");
+            Debug.Log($"[ContextIsles Build] LocalDevMainIsland report: packedAssets={CountTotalPackedAssets(report)}, DeepSeekVrm={deepSeekCount}, ClaudeAssets={claudeCount}, LocomotionController={controllerCount}, LocalPortraits={portraitCount}, LocalAudio={audioCount}, Warnings={report.summary.totalWarnings}");
 
             if (expectsPortraits && portraitCount == 0)
             {
                 throw new InvalidOperationException("LocalDevMainIsland build did not include LocalPortraitOverrides / local portrait sprites!");
+            }
+
+            if (expectsAudio && audioCount == 0)
+            {
+                throw new InvalidOperationException("LocalDevMainIsland build did not include LocalAudioOverrides / local Camp BGM!");
             }
         }
 
@@ -299,6 +309,12 @@ namespace ContextIsles.Editor
                 && !AssetDatabase.CopyAsset(DefaultCharacterPortraitProvider.LocalOverridesAssetPath, TempLocalPortraitOverrideAssetPath))
             {
                 throw new InvalidOperationException("Failed to copy local portrait override registry into temporary Resources directory.");
+            }
+
+            if (File.Exists(IslandAudioOverrideSetSO.LocalOverridesAssetPath)
+                && !AssetDatabase.CopyAsset(IslandAudioOverrideSetSO.LocalOverridesAssetPath, TempLocalAudioOverrideAssetPath))
+            {
+                throw new InvalidOperationException("Failed to copy local audio override registry into temporary Resources directory.");
             }
 
             AssetDatabase.Refresh();
