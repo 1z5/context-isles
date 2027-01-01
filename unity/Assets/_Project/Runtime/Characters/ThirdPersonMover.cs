@@ -40,11 +40,14 @@ namespace ContextIsles.Runtime.Characters
         private const float MinGlideAirborneSeconds = 0.10f;
         private const float SlopeSnapProbeLift = 0.25f;
         private const float SlopeSnapSkinMargin = 0.025f;
+        private const float DailySprintMultiplier = 1.22f;
 
         private readonly RaycastHit[] _groundProbeHits = new RaycastHit[8];
         private CharacterController _controller;
         private Vector3 _spawnPosition;
         private Quaternion _spawnRotation;
+        private Vector3 _lastSafeGroundedPosition;
+        private bool _hasSafeGroundedPosition;
         private Vector3 _currentHorizontalVelocity;
         private float _verticalVelocity;
         private float _dodgeRemaining;
@@ -56,7 +59,10 @@ namespace ContextIsles.Runtime.Characters
         private bool _attackMovementPaused;
         private bool _uiInputPaused;
         private bool _poseMovementHold;
+        private bool _justReleasedPoseHold;
         private bool _playerControlActive = true;
+        private bool _allowCombatDodge = true;
+        private bool _externalBrainDrivingMotion;
         private Vector3 _queuedLungeDisplacement;
         private Vector3 _activeLungeVelocity;
         private float _activeLungeRemaining;
@@ -98,6 +104,11 @@ namespace ContextIsles.Runtime.Characters
 
         public void SetMovementHoldForPose(bool hold)
         {
+            if (_poseMovementHold && !hold)
+            {
+                _justReleasedPoseHold = true;
+            }
+
             _poseMovementHold = hold;
             if (hold)
             {
@@ -106,21 +117,46 @@ namespace ContextIsles.Runtime.Characters
             }
         }
 
+        public void SetCombatDodgeEnabled(bool enabled) => _allowCombatDodge = enabled;
+        public void SetExternalBrainDrivingMotion(bool driving) => _externalBrainDrivingMotion = driving;
+
+        public void SyncVerticalState(float verticalVelocity, bool grounded)
+        {
+            _verticalVelocity = verticalVelocity;
+            _wasGroundedLastFrame = grounded;
+            _isGliding = false;
+            _hasJumpedSinceGrounded = !grounded;
+            if (grounded)
+            {
+                _coyoteTimeRemaining = CoyoteTimeSeconds;
+                _airborneSeconds = 0f;
+            }
+        }
+
         public void SetPlayerControlActive(bool active)
         {
             _playerControlActive = active;
             if (!active)
             {
-                _currentHorizontalVelocity = Vector3.zero;
                 _queuedLungeDisplacement = Vector3.zero;
                 _activeLungeRemaining = 0f;
                 _dodgeRemaining = 0f;
                 _isGliding = false;
-                _wasGroundedLastFrame = false;
-                _hasJumpedSinceGrounded = false;
                 _coyoteTimeRemaining = 0f;
                 _airborneSeconds = 0f;
+                _justReleasedPoseHold = false;
                 NormalizedSpeed = 0f;
+                // Keep _verticalVelocity & horizontal momentum damped smoothly by StepPassiveGravity
+                // so airborne switches never freeze a character mid-air.
+            }
+            else
+            {
+                _externalBrainDrivingMotion = false;
+                _justReleasedPoseHold = false;
+                if (_controller != null && _controller.isGrounded && _verticalVelocity > 0.1f)
+                {
+                    _verticalVelocity = -2f;
+                }
             }
         }
 
@@ -134,15 +170,9 @@ namespace ContextIsles.Runtime.Characters
             }
 
             Keyboard kb = Keyboard.current;
-            if (kb != null && (kb.wKey.isPressed || kb.aKey.isPressed || kb.sKey.isPressed || kb.dKey.isPressed
+            return kb != null && (kb.wKey.isPressed || kb.aKey.isPressed || kb.sKey.isPressed || kb.dKey.isPressed
                 || kb.upArrowKey.isPressed || kb.downArrowKey.isPressed || kb.leftArrowKey.isPressed || kb.rightArrowKey.isPressed
-                || kb.spaceKey.wasPressedThisFrame))
-            {
-                return true;
-            }
-
-            Gamepad gp = Gamepad.current;
-            return gp != null && (gp.leftStick.ReadValue().sqrMagnitude > 0.06f || gp.dpad.ReadValue().sqrMagnitude > 0.06f);
+                || kb.spaceKey.wasPressedThisFrame);
         }
 
         public void SetUiInputPaused(bool paused)
@@ -296,20 +326,38 @@ namespace ContextIsles.Runtime.Characters
 
         private void Update()
         {
-            if (!_playerControlActive)
+            float dt = Time.deltaTime;
+            if (dt <= 0f)
             {
                 return;
             }
 
-            if (_uiInputPaused || _poseMovementHold)
+            if (!_playerControlActive)
+            {
+                if (!_externalBrainDrivingMotion)
+                {
+                    StepPassiveGravity(dt);
+                }
+
+                return;
+            }
+
+            if (_uiInputPaused)
             {
                 NormalizedSpeed = 0f;
                 return;
             }
 
-            float dt = Time.deltaTime;
-            if (dt <= 0f)
+            if (_poseMovementHold)
             {
+                if (_controller != null && _controller.enabled && !_controller.isGrounded)
+                {
+                    _verticalVelocity = Mathf.Min(_verticalVelocity, -2f);
+                    _controller.Move(Vector3.down * (2f * dt));
+                    _wasGroundedLastFrame = _controller.isGrounded;
+                }
+
+                NormalizedSpeed = 0f;
                 return;
             }
 
@@ -337,7 +385,8 @@ namespace ContextIsles.Runtime.Characters
             Vector2 moveInput = _externalInputEnabled ? _externalMoveInput : ReadMoveInput();
             Vector3 desiredWorldDir = ComputeCameraRelativeDirection(moveInput);
 
-            bool dodgePressed = _externalInputEnabled ? ConsumeExternalDodge() : ReadDodgePressed();
+            bool dodgePressed = _allowCombatDodge && (_externalInputEnabled ? ConsumeExternalDodge() : ReadDodgePressed());
+            bool dailySprintHeld = !_allowCombatDodge && !_externalInputEnabled && ReadShiftHeld();
             if (dodgePressed && _dodgeRemaining <= 0f && _dodgeCooldownRemaining <= 0f)
             {
                 _dodgeDirection = desiredWorldDir.sqrMagnitude > 0.01f ? desiredWorldDir : transform.forward;
@@ -381,7 +430,8 @@ namespace ContextIsles.Runtime.Characters
             }
             else
             {
-                float activeSpeed = (_isGliding ? _glideHorizontalSpeed : _moveSpeed) * _speedBoostMultiplier;
+                float sprintMult = (dailySprintHeld && !_isGliding && desiredWorldDir.sqrMagnitude > 0.0001f) ? DailySprintMultiplier : 1f;
+                float activeSpeed = (_isGliding ? _glideHorizontalSpeed : _moveSpeed) * _speedBoostMultiplier * sprintMult;
                 Vector3 targetHorizontalVelocity = desiredWorldDir * activeSpeed;
                 float accel = desiredWorldDir.sqrMagnitude > 0.0001f ? _groundAcceleration : _groundDeceleration;
                 _currentHorizontalVelocity = Vector3.MoveTowards(_currentHorizontalVelocity, targetHorizontalVelocity, accel * dt);
@@ -412,6 +462,15 @@ namespace ContextIsles.Runtime.Characters
             }
 
             bool isGroundedNow = _controller.isGrounded;
+            if (_justReleasedPoseHold)
+            {
+                _justReleasedPoseHold = false;
+                if (!isGroundedNow && !_hasJumpedSinceGrounded && IsGroundedByShortProbe())
+                {
+                    isGroundedNow = true;
+                }
+            }
+
             if (isGroundedNow && _verticalVelocity <= 0.1f)
             {
                 _verticalVelocity = -2f;
@@ -475,6 +534,11 @@ namespace ContextIsles.Runtime.Characters
             Vector3 displacement = horizontalDisplacement + Vector3.up * verticalMove;
             _controller.Move(displacement);
             _wasGroundedLastFrame = _controller.isGrounded;
+            if (_controller.isGrounded && transform.position.y > _killPlaneY + 0.5f)
+            {
+                _lastSafeGroundedPosition = transform.position;
+                _hasSafeGroundedPosition = true;
+            }
 
             float speedForAnim = _dodgeRemaining > 0f ? _moveSpeed : _currentHorizontalVelocity.magnitude;
             NormalizedSpeed = _moveSpeed > 0.001f ? Mathf.Clamp01(speedForAnim / _moveSpeed) : 0f;
@@ -483,6 +547,62 @@ namespace ContextIsles.Runtime.Characters
             {
                 ResetToSpawn();
             }
+        }
+
+        private void StepPassiveGravity(float dt)
+        {
+            if (_controller == null || !_controller.enabled) return;
+
+            _currentHorizontalVelocity = Vector3.MoveTowards(_currentHorizontalVelocity, Vector3.zero, 20f * dt);
+            bool grounded = _controller.isGrounded;
+            if (grounded && _verticalVelocity <= 0.1f)
+            {
+                _verticalVelocity = -2f;
+                _hasJumpedSinceGrounded = false;
+                if (transform.position.y > _killPlaneY + 0.5f)
+                {
+                    _lastSafeGroundedPosition = transform.position;
+                    _hasSafeGroundedPosition = true;
+                }
+            }
+            else
+            {
+                _verticalVelocity += _gravity * dt;
+            }
+
+            _controller.Move(_currentHorizontalVelocity * dt + Vector3.up * (_verticalVelocity * dt));
+            _wasGroundedLastFrame = _controller.isGrounded;
+            NormalizedSpeed = 0f;
+
+            if (_enableKillPlaneReset && transform.position.y < _killPlaneY)
+            {
+                Vector3 safePos = _hasSafeGroundedPosition ? _lastSafeGroundedPosition : _spawnPosition;
+                _controller.enabled = false;
+                transform.position = safePos + Vector3.up * 0.08f;
+                _verticalVelocity = -2f;
+                _currentHorizontalVelocity = Vector3.zero;
+                _hasJumpedSinceGrounded = false;
+                _controller.enabled = true;
+                Physics.SyncTransforms();
+            }
+        }
+
+        private bool IsGroundedByShortProbe()
+        {
+            if (_controller == null) return false;
+            float castRadius = Mathf.Max(0.05f, _controller.radius * 0.85f);
+            Vector3 worldCenter = transform.TransformPoint(_controller.center);
+            float bottomOffset = Mathf.Max(0f, _controller.height * 0.5f - _controller.radius);
+            Vector3 origin = worldCenter - Vector3.up * bottomOffset + Vector3.up * 0.10f;
+            int count = Physics.SphereCastNonAlloc(origin, castRadius, Vector3.down, _groundProbeHits, 0.24f, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                RaycastHit hit = _groundProbeHits[i];
+                if (hit.collider == null || hit.collider == _controller || hit.collider.transform.IsChildOf(transform)) continue;
+                if (hit.normal.y >= 0.64f) return true;
+            }
+
+            return false;
         }
 
         public void ResetToSpawn()
@@ -687,6 +807,12 @@ namespace ContextIsles.Runtime.Characters
             bool shift = kb != null && (kb.leftShiftKey.wasPressedThisFrame || kb.rightShiftKey.wasPressedThisFrame);
             bool rightClick = mouse != null && mouse.rightButton.wasPressedThisFrame;
             return shift || rightClick;
+        }
+
+        private static bool ReadShiftHeld()
+        {
+            Keyboard kb = Keyboard.current;
+            return kb != null && (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed);
         }
     }
 }

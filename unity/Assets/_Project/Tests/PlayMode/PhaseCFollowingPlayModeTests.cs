@@ -147,7 +147,7 @@ namespace ContextIsles.Tests.PlayMode
                 new Vector2(_dsActor.transform.position.x, _dsActor.transform.position.z),
                 new Vector2(_clActor.transform.position.x, _clActor.transform.position.z));
             Assert.That(_dsActor.transform.position.z, Is.GreaterThan(6.0f));
-            Assert.That(dist, Is.InRange(1.2f, 3.8f), $"Claude should settle near DeepSeek (dist={dist:F2}m).");
+            Assert.That(dist, Is.InRange(0.85f, 3.2f), $"Claude should settle side-by-side near DeepSeek (dist={dist:F2}m).");
             Assert.That(_clActor.transform.position.y, Is.GreaterThan(-0.2f));
 
             // Mid-stroll leader swap via virtual Key.Digit2: stroll persists & DeepSeek now follows Claude without teleport!
@@ -173,7 +173,7 @@ namespace ContextIsles.Tests.PlayMode
             float dsDist = Vector2.Distance(
                 new Vector2(_dsActor.transform.position.x, _dsActor.transform.position.z),
                 new Vector2(_clActor.transform.position.x, _clActor.transform.position.z));
-            Assert.That(dsDist, Is.InRange(1.2f, 3.8f), $"DeepSeek should follow Claude after swap (dist={dsDist:F2}m).");
+            Assert.That(dsDist, Is.InRange(0.85f, 3.2f), $"DeepSeek should follow Claude side-by-side after swap (dist={dsDist:F2}m).");
 
             // Dismiss via [G]: partner returns to independent AutonomousCamp cleanly.
             InputSystem.QueueStateEvent(_kb, new KeyboardState(Key.G));

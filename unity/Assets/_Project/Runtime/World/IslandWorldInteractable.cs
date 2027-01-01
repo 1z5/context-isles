@@ -42,6 +42,12 @@ namespace ContextIsles.Runtime.World
         {
             if (!IsAvailable || !gameObject.activeInHierarchy) return false;
             Vector3 delta = transform.position - playerPos;
+            if (_kind == WorldInteractableKind.CampPartnerNpc)
+            {
+                float flatDist = new Vector2(delta.x, delta.z).magnitude;
+                return flatDist <= _interactRadius && Mathf.Abs(delta.y) <= 2.8f;
+            }
+
             delta.y *= 0.5f;
             return delta.magnitude <= _interactRadius;
         }

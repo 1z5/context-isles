@@ -7,9 +7,10 @@ namespace ContextIsles.Runtime.UI
 {
     /// <summary>
     /// Clean, minimal daily-mode overlay (Phase C1a):
-    /// - Shows ONLY the active world action (TideAnchor takes strict [F] priority over a following partner).
-    /// - Shows [F] chat + [G] invite/dismiss prompt near a partner, or a clickable [G] pill during active Camp chat.
-    /// - Collapses daily key hints to a tiny unobtrusive [H] chip (no crystals, no objective bar, no combat chrome).
+    /// - Drives the [F] chat prompt directly from MainIslandExpeditionController.NearbyInteractable so
+    ///   displayed prompts ALWAYS match actual [F] interaction targets (with TideAnchor strict priority).
+    /// - Shows [G] invite/dismiss prompt (keyboard-hint chip under locked cursor; clickable button unlocked).
+    /// - Collapses daily key hints to a tiny unobtrusive [H] chip.
     /// </summary>
     public sealed class DailyCompanionHudOverlay : MonoBehaviour
     {
@@ -26,6 +27,10 @@ namespace ContextIsles.Runtime.UI
         private bool _hintsExpanded;
 
         public bool AreHintsExpanded => _hintsExpanded;
+        public bool IsShowingChatPrompt { get; private set; }
+        public bool IsShowingInvitePrompt { get; private set; }
+        public bool IsShowingTidePrompt { get; private set; }
+        public string LastPromptText { get; private set; } = string.Empty;
 
         public void ConfigureForSetup(
             MainIslandExpeditionController expedition,
@@ -64,10 +69,16 @@ namespace ContextIsles.Runtime.UI
 
         private void Update()
         {
-            if (_expedition == null || !_expedition.IsDailyModeActive) return;
-            if (_expedition.IsModDraftOpen || _expedition.IsSettlementOpen) return;
+            if (_expedition == null || !_expedition.IsDailyModeActive
+                || _expedition.IsModDraftOpen || _expedition.IsSettlementOpen)
+            {
+                ClearPromptTelemetry();
+                return;
+            }
+
             Keyboard kb = Keyboard.current;
             if (kb != null && kb.hKey.wasPressedThisFrame) _hintsExpanded = !_hintsExpanded;
+            ResolveDailyPromptState(out _, out _, out _, out _, out _);
         }
 
         private void OnGUI()
@@ -96,13 +107,13 @@ namespace ContextIsles.Runtime.UI
                 return;
             }
 
-            const float w = 368f;
+            const float w = 382f;
             const float h = 152f;
             DrawBox(new Rect(24f, 20f, w, h), new Color(0.06f, 0.14f, 0.24f, 0.78f));
             DrawBox(new Rect(24f, 20f, 4f, h), new Color(0.42f, 0.84f, 1f, 0.85f));
             string txt =
                 "鲸潮观测站 · 日常（[H] 收起）\n" +
-                "WASD 移动 · Space 跳跃 / 滑翔\n" +
+                "WASD 移动 · Shift 轻跑 · Space 跳/滑翔\n" +
                 "1 / 2 无瞬移切换操控角色\n" +
                 "F 交谈 / 潮汐锚点（优先）\n" +
                 "G 邀请同行 / 原地休息 · Esc/Alt 鼠锁";
@@ -111,22 +122,17 @@ namespace ContextIsles.Runtime.UI
 
         private void DrawBottomDailyPrompt(float canvasW)
         {
-            bool chatting = _combatHud != null && _combatHud.IsCampDialogueActive;
-            bool strolling = _possession != null && _possession.IsCompanionStrollActive;
-            IslandWorldInteractable nearby = _expedition.NearbyInteractable;
-            bool nearTide = nearby != null && nearby.Kind == WorldInteractableKind.TideAnchor;
-
+            ResolveDailyPromptState(out bool chatting, out bool nearTide, out bool showBar, out bool isCompactChip, out string text);
             if (chatting)
             {
-                string toggleLabel = strolling ? "[G] 让她原地休息" : "[G] 邀请一起逛岛";
                 Rect pill = new Rect(64f, 728f, 250f, 42f);
                 if (Cursor.lockState == CursorLockMode.Locked)
                 {
                     DrawBox(pill, new Color(0.06f, 0.16f, 0.28f, 0.84f));
                     DrawBox(new Rect(pill.x, pill.y, 4f, pill.height), new Color(0.97f, 0.82f, 0.45f, 0.95f));
-                    GUI.Label(pill, toggleLabel, _chipStyle);
+                    GUI.Label(pill, text, _chipStyle);
                 }
-                else if (GUI.Button(pill, toggleLabel, _buttonStyle))
+                else if (GUI.Button(pill, text, _buttonStyle))
                 {
                     _possession?.TryToggleStrollWithNearbyOrCurrentPartner();
                 }
@@ -134,38 +140,96 @@ namespace ContextIsles.Runtime.UI
                 return;
             }
 
-            // TideAnchor ALWAYS shows single unambiguous prompt so a following companion never obscures launch.
-            if (nearTide)
-            {
-                const float w = 440f;
-                Rect box = new Rect((canvasW - w) * 0.5f, 948f, w, 46f);
-                DrawBox(box, new Color(0.06f, 0.16f, 0.28f, 0.86f));
-                DrawBox(new Rect(box.x, box.y, 5f, box.height), new Color(0.32f, 0.86f, 1f, 1f));
-                GUI.Label(box, nearby.PromptLabel, _promptStyle);
-                return;
-            }
+            if (!showBar || string.IsNullOrEmpty(text)) return;
 
-            IslandCharacterActor nearPartner = _possession != null ? _possession.FindNearestPartnerInRange(3.6f) : null;
-            if (nearPartner != null)
+            if (isCompactChip)
             {
-                string inviteText = strolling ? "[G] 让她原地休息" : "[G] 邀请一起逛岛";
-                string text = $"[F] 与 {nearPartner.DisplayName} 交谈   ·   {inviteText}";
-                const float w = 620f;
-                Rect box = new Rect((canvasW - w) * 0.5f, 948f, w, 46f);
-                DrawBox(box, new Color(0.06f, 0.16f, 0.28f, 0.84f));
-                DrawBox(new Rect(box.x, box.y, 5f, box.height), new Color(0.97f, 0.82f, 0.45f, 0.95f));
-                GUI.Label(box, text, _promptStyle);
-                return;
-            }
-
-            if (strolling && _possession.StrollingPartnerActor != null)
-            {
-                string text = $"与 {_possession.StrollingPartnerActor.DisplayName} 散步中   ·   [G] 原地休息";
                 const float w = 460f;
                 Rect box = new Rect((canvasW - w) * 0.5f, 962f, w, 34f);
                 DrawBox(box, new Color(0.06f, 0.14f, 0.24f, 0.62f));
                 GUI.Label(box, text, _chipStyle);
+                return;
             }
+
+            float barW = nearTide ? 440f : (IsShowingChatPrompt && IsShowingInvitePrompt ? 620f : 380f);
+            Color accent = nearTide ? new Color(0.32f, 0.86f, 1f, 1f) : new Color(0.97f, 0.82f, 0.45f, 0.95f);
+            Rect bar = new Rect((canvasW - barW) * 0.5f, 948f, barW, 46f);
+            DrawBox(bar, new Color(0.06f, 0.16f, 0.28f, 0.86f));
+            DrawBox(new Rect(bar.x, bar.y, 5f, bar.height), accent);
+            GUI.Label(bar, text, _promptStyle);
+        }
+
+        private void ResolveDailyPromptState(
+            out bool chatting,
+            out bool nearTide,
+            out bool showBar,
+            out bool isCompactChip,
+            out string text)
+        {
+            chatting = _combatHud != null && _combatHud.IsCampDialogueActive;
+            bool strolling = _possession != null && _possession.IsCompanionStrollActive;
+            IslandWorldInteractable nearby = _expedition != null ? _expedition.NearbyInteractable : null;
+            nearTide = nearby != null && nearby.Kind == WorldInteractableKind.TideAnchor;
+            bool canChatPartner = nearby != null && nearby.Kind == WorldInteractableKind.CampPartnerNpc;
+            IslandCharacterActor nearPartner = _possession != null ? _possession.FindNearestPartnerInRange() : null;
+
+            IsShowingChatPrompt = false;
+            IsShowingInvitePrompt = false;
+            IsShowingTidePrompt = false;
+            showBar = false;
+            isCompactChip = false;
+            text = string.Empty;
+
+            if (chatting)
+            {
+                IsShowingInvitePrompt = true;
+                text = strolling ? "[G] 让她原地休息" : "[G] 邀请一起逛岛";
+                LastPromptText = text;
+                return;
+            }
+
+            if (nearTide)
+            {
+                IsShowingTidePrompt = true;
+                showBar = true;
+                text = nearby.PromptLabel;
+                LastPromptText = text;
+                return;
+            }
+
+            if (canChatPartner)
+            {
+                string displayName = nearPartner != null ? nearPartner.DisplayName : "伙伴";
+                string inviteText = strolling ? "[G] 让她原地休息" : "[G] 邀请一起逛岛";
+                IsShowingChatPrompt = true;
+                IsShowingInvitePrompt = true;
+                showBar = true;
+                text = $"[F] 与 {displayName} 交谈   ·   {inviteText}";
+                LastPromptText = text;
+                return;
+            }
+
+            if (nearPartner != null || (strolling && _possession.StrollingPartnerActor != null))
+            {
+                IsShowingInvitePrompt = true;
+                showBar = true;
+                isCompactChip = strolling && nearPartner == null;
+                text = strolling
+                    ? $"与 {_possession.StrollingPartnerActor.DisplayName} 散步中   ·   [G] 原地休息"
+                    : "[G] 邀请一起逛岛";
+                LastPromptText = text;
+                return;
+            }
+
+            LastPromptText = string.Empty;
+        }
+
+        private void ClearPromptTelemetry()
+        {
+            IsShowingChatPrompt = false;
+            IsShowingInvitePrompt = false;
+            IsShowingTidePrompt = false;
+            LastPromptText = string.Empty;
         }
 
         private void DrawBox(Rect rect, Color col)

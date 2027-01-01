@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using ContextIsles.Domain.Combat;
+using ContextIsles.Domain.Dialogue;
 using ContextIsles.Runtime.CameraRig;
 using ContextIsles.Runtime.Characters;
 using ContextIsles.Runtime.Combat;
@@ -29,6 +30,7 @@ namespace ContextIsles.Runtime.Companion
         [SerializeField] private string _initialPossessedId = CharacterIds.DeepSeek;
         [SerializeField] private float _partnerInteractRange = 3.6f;
 
+        private readonly LocalPresetDialogueProvider _strollResponseProvider = new LocalPresetDialogueProvider();
         private IslandCharacterActor _possessedActor;
         private IslandCharacterActor _strollingPartner;
         private bool _isDailyActive = true;
@@ -117,7 +119,8 @@ namespace ContextIsles.Runtime.Companion
                             actor.PerformanceDirector.NotifyDialogueStarted(duration, driveExpression: false);
                         }
                     },
-                    () => PossessedCharacterId);
+                    () => PossessedCharacterId,
+                    GetChatSituationForPartner);
             }
         }
 
@@ -227,6 +230,7 @@ namespace ContextIsles.Runtime.Companion
 
             _strollingPartner = partner;
             partner.SetBehaviorMode(CompanionBehaviorMode.FollowingPartner, preserveReadingPose: false);
+            PublishStrollResponse(partner, DialogueTrigger.DailyStrollInvited);
             StrollStateChanged?.Invoke(true, partner);
             return true;
         }
@@ -244,13 +248,46 @@ namespace ContextIsles.Runtime.Companion
             _strollingPartner = null;
             dismissed.PerformanceDirector?.ClearDialogueState();
             dismissed.SetBehaviorMode(CompanionBehaviorMode.AutonomousCamp, preserveReadingPose: false);
+            PublishStrollResponse(dismissed, DialogueTrigger.DailyStrollDismissed);
             StrollStateChanged?.Invoke(false, dismissed);
             return true;
+        }
+
+        public DailyChatSituation GetChatSituationForPartner(string partnerId)
+        {
+            IslandCharacterActor partner = _registry != null ? _registry.FindById(partnerId) : null;
+            if (partner == null) return DailyChatSituation.CampDefault;
+            if (IsCompanionStrollActive && ReferenceEquals(partner, _strollingPartner))
+            {
+                CompanionActorBrain brain = partner.GetComponent<CompanionActorBrain>();
+                bool leaderMoving = _possessedActor != null && _possessedActor.Mover != null && _possessedActor.Mover.NormalizedSpeed > 0.1f;
+                bool partnerMoving = brain != null && (brain.IsMovingTowardLeader || brain.CurrentHorizontalSpeed > 0.25f);
+                return (leaderMoving || partnerMoving) ? DailyChatSituation.StrollingWalking : DailyChatSituation.StrollingPaused;
+            }
+
+            float homeDist = Vector2.Distance(
+                new Vector2(partner.transform.position.x, partner.transform.position.z),
+                new Vector2(partner.HomePosition.x, partner.HomePosition.z));
+            return homeDist > 5.0f ? DailyChatSituation.RestingAwayFromDesk : DailyChatSituation.CampDefault;
+        }
+
+        private void PublishStrollResponse(IslandCharacterActor partner, DialogueTrigger trigger)
+        {
+            if (!_isDailyActive || _eventBus == null || partner == null) return;
+            DialogueContext ctx = new DialogueContext { ActiveCharacterId = partner.CharacterId };
+            DialogueLine line = _strollResponseProvider.TryProduceLine(trigger, ctx, Time.unscaledTimeAsDouble);
+            if (line == null) return;
+            _eventBus.PublishDialogueLine(line.WithExplicitCampChat(false));
+            if (partner.PerformanceDirector != null && partner.PerformanceDirector.isActiveAndEnabled)
+            {
+                partner.PerformanceDirector.NotifyDialogueStarted(line.DisplaySeconds, driveExpression: false);
+            }
         }
 
         public IslandCharacterActor FindNearestPartnerInRange(float maxDistance = -1f)
         {
             if (_registry == null || _possessedActor == null) return null;
+            bool useInteractableCheck = maxDistance < 0f;
             float range = maxDistance > 0f ? maxDistance : _partnerInteractRange;
             IslandCharacterActor best = null;
             float bestDist = float.PositiveInfinity;
@@ -260,10 +297,11 @@ namespace ContextIsles.Runtime.Companion
             {
                 IslandCharacterActor r = _registry.Residents[i];
                 if (r == null || ReferenceEquals(r, _possessedActor) || !r.gameObject.activeInHierarchy) continue;
+                if (useInteractableCheck && r.Interactable != null && !r.Interactable.IsPlayerInRange(leaderPos)) continue;
                 float d = Vector2.Distance(
                     new Vector2(leaderPos.x, leaderPos.z),
                     new Vector2(r.transform.position.x, r.transform.position.z));
-                if (d <= range && d < bestDist && Mathf.Abs(leaderPos.y - r.transform.position.y) <= 3.5f)
+                if (d <= range && d < bestDist && Mathf.Abs(leaderPos.y - r.transform.position.y) <= 2.8f)
                 {
                     best = r;
                     bestDist = d;

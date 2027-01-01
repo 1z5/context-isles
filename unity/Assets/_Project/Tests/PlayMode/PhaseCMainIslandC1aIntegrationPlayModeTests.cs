@@ -212,7 +212,8 @@ namespace ContextIsles.Tests.PlayMode
             Assert.That(_possession.PossessedCharacterId, Is.EqualTo(CharacterIds.Claude));
             Assert.That(_possession.IsCompanionStrollActive, Is.True);
             Assert.That(_dsActor.BehaviorMode, Is.EqualTo(CompanionBehaviorMode.FollowingPartner));
-            Assert.That(Vector3.Distance(_dsActor.transform.position, dsSwap), Is.LessThan(0.05f));
+            // Allow ~3 frames of smooth side-by-side slot acceleration while still catching any teleport/snap.
+            Assert.That(Vector3.Distance(_dsActor.transform.position, dsSwap), Is.LessThan(0.20f));
             Assert.That(Vector3.Distance(_clActor.transform.position, clSwap), Is.LessThan(0.05f));
 
             yield return PressKey(Key.G);

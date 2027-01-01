@@ -154,5 +154,58 @@ namespace ContextIsles.Domain.Tests
                 25.0d);
             Assert.That(bridgeTease.Emotion, Is.EqualTo(CharacterEmotion.Teasing));
         }
+
+        [Test]
+        public void LocalPresetDialogueProvider_RotatesPerCharacter_AndRespectsDailySituationsWithoutCombatNagging()
+        {
+            var provider = new LocalPresetDialogueProvider(() => 0.0d);
+
+            // Alternating Claude <-> DeepSeek must advance each character's own bucket cleanly (never repeating line 0).
+            DialogueLine cl0 = provider.TryProduceLine(DialogueTrigger.CampIdleChat, new DialogueContext { ActiveCharacterId = CharacterIds.Claude }, 1.0d);
+            DialogueLine ds0 = provider.TryProduceLine(DialogueTrigger.CampIdleChat, new DialogueContext { ActiveCharacterId = CharacterIds.DeepSeek }, 2.0d);
+            DialogueLine cl1 = provider.TryProduceLine(DialogueTrigger.CampIdleChat, new DialogueContext { ActiveCharacterId = CharacterIds.Claude }, 3.0d);
+            DialogueLine ds1 = provider.TryProduceLine(DialogueTrigger.CampIdleChat, new DialogueContext { ActiveCharacterId = CharacterIds.DeepSeek }, 4.0d);
+
+            Assert.That(cl0.Text, Is.Not.EqualTo(cl1.Text));
+            Assert.That(ds0.Text, Is.Not.EqualTo(ds1.Text));
+            Assert.That(cl0.Text + cl1.Text + ds0.Text + ds1.Text, Does.Not.Contain("潮汐"));
+            Assert.That(cl0.Text + cl1.Text + ds0.Text + ds1.Text, Does.Not.Contain("水核"));
+
+            DailyChatSituation[] situations =
+            {
+                DailyChatSituation.StrollingWalking,
+                DailyChatSituation.StrollingPaused,
+                DailyChatSituation.RestingAwayFromDesk
+            };
+            string[] speakers = { CharacterIds.Claude, CharacterIds.DeepSeek };
+            for (int s = 0; s < situations.Length; s++)
+            {
+                for (int c = 0; c < speakers.Length; c++)
+                {
+                    DialogueLine a = provider.TryProduceLine(
+                        DialogueTrigger.CampIdleChat,
+                        new DialogueContext { ActiveCharacterId = speakers[c], DailySituation = situations[s] },
+                        10.0d + s * 2 + c);
+                    DialogueLine b = provider.TryProduceLine(
+                        DialogueTrigger.CampIdleChat,
+                        new DialogueContext { ActiveCharacterId = speakers[c], DailySituation = situations[s] },
+                        20.0d + s * 2 + c);
+                    Assert.That(a.Text, Is.Not.EqualTo(b.Text), $"Expected distinct rotating lines for {speakers[c]}/{situations[s]}.");
+                    Assert.That(a.Text + b.Text, Does.Not.Contain("潮汐"));
+                    Assert.That(a.Text + b.Text, Does.Not.Contain("水核"));
+                    Assert.That(a.Text + b.Text, Does.Not.Contain("逛一圈"));
+                }
+            }
+
+            DialogueLine invCl = provider.TryProduceLine(DialogueTrigger.DailyStrollInvited, new DialogueContext { ActiveCharacterId = CharacterIds.Claude }, 30.0d);
+            DialogueLine invDs = provider.TryProduceLine(DialogueTrigger.DailyStrollInvited, new DialogueContext { ActiveCharacterId = CharacterIds.DeepSeek }, 31.0d);
+            DialogueLine disCl = provider.TryProduceLine(DialogueTrigger.DailyStrollDismissed, new DialogueContext { ActiveCharacterId = CharacterIds.Claude }, 32.0d);
+            DialogueLine disDs = provider.TryProduceLine(DialogueTrigger.DailyStrollDismissed, new DialogueContext { ActiveCharacterId = CharacterIds.DeepSeek }, 33.0d);
+
+            Assert.That(invCl.IsExplicitCampChat || invDs.IsExplicitCampChat || disCl.IsExplicitCampChat || disDs.IsExplicitCampChat, Is.False);
+            Assert.That(invCl.Text, Is.EqualTo("我夹好书签了。走吧。"));
+            Assert.That(invDs.Text, Is.Not.EqualTo(invCl.Text));
+            Assert.That(disDs.Text, Is.Not.EqualTo(disCl.Text));
+        }
     }
 }

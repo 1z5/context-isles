@@ -16,7 +16,17 @@ namespace ContextIsles.Domain.Dialogue
         CampReturnVictory = 6,
         CampReturnDefeat = 7,
         CampIdleChat = 8,
-        BridgeShortcutBanter = 9
+        BridgeShortcutBanter = 9,
+        DailyStrollInvited = 10,
+        DailyStrollDismissed = 11
+    }
+
+    public enum DailyChatSituation
+    {
+        CampDefault = 0,
+        StrollingWalking = 1,
+        StrollingPaused = 2,
+        RestingAwayFromDesk = 3
     }
 
     public struct DialogueContext
@@ -35,6 +45,7 @@ namespace ContextIsles.Domain.Dialogue
         public string TopModName;
         public int TopModTriggerCount;
         public bool BridgeRepaired;
+        public DailyChatSituation DailySituation;
         private bool _lastRunWasNotVictory;
         private int _encodedLastRunSkillCastCount;
 
@@ -116,7 +127,7 @@ namespace ContextIsles.Domain.Dialogue
     {
         private readonly Func<double> _randomNextDouble;
         private readonly Dictionary<DialogueTrigger, double> _lastTriggerTimes = new Dictionary<DialogueTrigger, double>();
-        private readonly Dictionary<DialogueTrigger, int> _cursorByTrigger = new Dictionary<DialogueTrigger, int>();
+        private readonly Dictionary<string, int> _cursorByBucket = new Dictionary<string, int>(StringComparer.Ordinal);
 
         private sealed class TriggerRule
         {
@@ -213,9 +224,29 @@ namespace ContextIsles.Domain.Dialogue
                 new TriggerRule(0.0d, 1.0d, 4.2f, true, new[]
                 {
                     (CharacterIds.Claude, "Claude 大小姐", "这一页我读第三遍了。你总算来了。", CharacterEmotion.Happy),
-                    (CharacterIds.Claude, "Claude 大小姐", "风停在廊檐下刚好适合翻页——等你休整好，我们再向潮汐深处去。", CharacterEmotion.Relaxed),
-                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "风好舒服呀~ 刚才一直在这儿等你，等下潮汐开启我来给你铺大水核！", CharacterEmotion.Happy),
-                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "云影掠过栈台的样子真好看，要不要顺风去岛上逛一圈再出发呀？", CharacterEmotion.Relaxed)
+                    (CharacterIds.Claude, "Claude 大小姐", "风停在廊檐下刚好适合翻页——要一起走走，还是先在这里坐一会儿？", CharacterEmotion.Relaxed),
+                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "风好舒服呀~ 云影掠过栈台的样子真好看，要不要顺风去岛上逛一圈？", CharacterEmotion.Happy),
+                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "刚刚数到第七朵像鱼尾的云，你在看哪边呀？", CharacterEmotion.Relaxed)
+                })
+            },
+            {
+                DialogueTrigger.DailyStrollInvited,
+                new TriggerRule(0.0d, 1.0d, 2.6f, true, new[]
+                {
+                    (CharacterIds.Claude, "Claude 大小姐", "我夹好书签了。走吧。", CharacterEmotion.Happy),
+                    (CharacterIds.Claude, "Claude 大小姐", "好，正好出去透透气。", CharacterEmotion.Relaxed),
+                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "好耶！走吧走吧，我跟在你旁边~", CharacterEmotion.Happy),
+                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "出发！今天往哪边逛呀？", CharacterEmotion.Happy)
+                })
+            },
+            {
+                DialogueTrigger.DailyStrollDismissed,
+                new TriggerRule(0.0d, 1.0d, 2.6f, true, new[]
+                {
+                    (CharacterIds.Claude, "Claude 大小姐", "那我先在这边歇一会儿，有事随时叫我。", CharacterEmotion.Relaxed),
+                    (CharacterIds.Claude, "Claude 大小姐", "嗯，你先去逛吧，我留在这里吹会儿风。", CharacterEmotion.Relaxed),
+                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "好呀，我先在这儿看会儿云，回头再一起逛~", CharacterEmotion.Relaxed),
+                    (CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "收到~ 我就在这边溜达着等你！", CharacterEmotion.Happy)
                 })
             },
             {
@@ -260,9 +291,10 @@ namespace ContextIsles.Domain.Dialogue
                 return null;
             }
 
-            _cursorByTrigger.TryGetValue(trigger, out int idx);
+            string bucketKey = BuildCursorBucketKey(trigger, rule, context);
+            _cursorByBucket.TryGetValue(bucketKey, out int idx);
             var entry = SelectContextualTemplate(trigger, rule, context, idx);
-            _cursorByTrigger[trigger] = idx + 1;
+            _cursorByBucket[bucketKey] = idx + 1;
             _lastTriggerTimes[trigger] = unscaledNowSeconds;
 
             string topModLabel = !string.IsNullOrEmpty(context.TopModName) && context.TopModTriggerCount > 0
@@ -297,6 +329,12 @@ namespace ContextIsles.Domain.Dialogue
             bool isDeepSeek = string.Equals(context.ActiveCharacterId, CharacterIds.DeepSeek, StringComparison.Ordinal);
             string speakerId = isDeepSeek ? CharacterIds.DeepSeek : CharacterIds.Claude;
             string speakerName = isDeepSeek ? "DeepSeek 蓝鲸娘" : "Claude 大小姐";
+
+            if (trigger == DialogueTrigger.CampIdleChat && context.DailySituation != DailyChatSituation.CampDefault)
+            {
+                var pool = GetDailySituationLines(context.DailySituation, isDeepSeek);
+                return pool[cursor % pool.Length];
+            }
 
             if (trigger == DialogueTrigger.CampReturnVictory)
             {
@@ -395,10 +433,74 @@ namespace ContextIsles.Domain.Dialogue
             return rule.Templates[cursor % rule.Templates.Length];
         }
 
+        private static string BuildCursorBucketKey(DialogueTrigger trigger, TriggerRule rule, in DialogueContext context)
+        {
+            if (!rule.MatchActiveSpeaker) return ((int)trigger).ToString(CultureInfo.InvariantCulture);
+            string speakerKey = string.Equals(context.ActiveCharacterId, CharacterIds.DeepSeek, StringComparison.Ordinal)
+                ? CharacterIds.DeepSeek
+                : CharacterIds.Claude;
+            if (trigger == DialogueTrigger.CampIdleChat)
+            {
+                return $"{(int)trigger}:{speakerKey}:{(int)context.DailySituation}";
+            }
+
+            return $"{(int)trigger}:{speakerKey}";
+        }
+
+        private static (string SpeakerId, string SpeakerName, string Template, CharacterEmotion Emotion)[] GetDailySituationLines(
+            DailyChatSituation situation, bool isDeepSeek)
+        {
+            string speakerId = isDeepSeek ? CharacterIds.DeepSeek : CharacterIds.Claude;
+            string speakerName = isDeepSeek ? "DeepSeek 蓝鲸娘" : "Claude 大小姐";
+            switch (situation)
+            {
+                case DailyChatSituation.StrollingWalking:
+                    return isDeepSeek
+                        ? new[]
+                        {
+                            (speakerId, speakerName, "顺风散步最舒服啦~ 前面草地的风好像更大一些！", CharacterEmotion.Happy),
+                            (speakerId, speakerName, "嘿嘿，并肩走着感觉整座岛都热闹起来了~", CharacterEmotion.Relaxed)
+                        }
+                        : new[]
+                        {
+                            (speakerId, speakerName, "脚步放稳一点，别光顾着看云踩滑了。", CharacterEmotion.Relaxed),
+                            (speakerId, speakerName, "偶尔合上书走这一段路，视野确实比案头开阔不少。", CharacterEmotion.Happy)
+                        };
+                case DailyChatSituation.StrollingPaused:
+                    return isDeepSeek
+                        ? new[]
+                        {
+                            (speakerId, speakerName, "歇一会儿也好呀~ 你看那边，云好像在慢慢漂过来！", CharacterEmotion.Happy),
+                            (speakerId, speakerName, "站在这儿发会儿呆也挺好的，风吹得头发都飘起来啦~", CharacterEmotion.Relaxed)
+                        }
+                        : new[]
+                        {
+                            (speakerId, speakerName, "在这儿吹会儿风也不错。你慢慢看，我不急。", CharacterEmotion.Relaxed),
+                            (speakerId, speakerName, "从这个角度望过去，浮岛的影子刚好落在云海上。", CharacterEmotion.Happy)
+                        };
+                case DailyChatSituation.RestingAwayFromDesk:
+                    return isDeepSeek
+                        ? new[]
+                        {
+                            (speakerId, speakerName, "我先在这儿吹吹风看会儿云~ 等你想逛的时候再叫我一起！", CharacterEmotion.Happy),
+                            (speakerId, speakerName, "刚才那段路真好玩，我在这边多看两眼风景~", CharacterEmotion.Relaxed)
+                        }
+                        : new[]
+                        {
+                            (speakerId, speakerName, "我在这里稍作停顿，理一下刚才看到的景色。想继续走的话随时叫我。", CharacterEmotion.Relaxed),
+                            (speakerId, speakerName, "偶尔离开书桌站一会儿，也挺轻松的。", CharacterEmotion.Happy)
+                        };
+                default:
+                    return isDeepSeek
+                        ? new[] { (speakerId, speakerName, "风好舒服呀~", CharacterEmotion.Happy) }
+                        : new[] { (speakerId, speakerName, "这一页我读第三遍了。你总算来了。", CharacterEmotion.Happy) };
+            }
+        }
+
         public void ResetCooldowns()
         {
             _lastTriggerTimes.Clear();
-            _cursorByTrigger.Clear();
+            _cursorByBucket.Clear();
         }
     }
 }

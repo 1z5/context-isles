@@ -76,6 +76,7 @@ namespace ContextIsles.Runtime.World
         private Func<Transform> _dailyActivePartnerTransformProvider;
         private Func<IslandWorldInteractable> _dailyPartnerInteractableProvider;
         private Action<string, float> _dailyPartnerChatStartedHandler;
+        private Func<string, DailyChatSituation> _dailyPartnerSituationProvider;
         private bool _hasEnteredCampOnce;
 
         public void BindDailyActorAccessors(
@@ -84,7 +85,8 @@ namespace ContextIsles.Runtime.World
             Func<Transform> activePartnerTransformProvider,
             Func<IslandWorldInteractable> partnerInteractableProvider,
             Action<string, float> partnerChatStartedHandler,
-            Func<string> activeCharacterIdProvider = null)
+            Func<string> activeCharacterIdProvider = null,
+            Func<string, DailyChatSituation> partnerSituationProvider = null)
         {
             _dailyActiveMoverProvider = activeMoverProvider;
             _dailyActiveCharacterIdProvider = activeCharacterIdProvider;
@@ -92,6 +94,7 @@ namespace ContextIsles.Runtime.World
             _dailyActivePartnerTransformProvider = activePartnerTransformProvider;
             _dailyPartnerInteractableProvider = partnerInteractableProvider;
             _dailyPartnerChatStartedHandler = partnerChatStartedHandler;
+            _dailyPartnerSituationProvider = partnerSituationProvider;
         }
 
         public bool IsDailyModeActive => _dailyCoordinator != null && _dailyCoordinator.IsDailyMode;
@@ -564,6 +567,9 @@ namespace ContextIsles.Runtime.World
                 : (_campPartnerNpc != null ? _campPartnerNpc.CurrentPartnerId : CharacterIds.Claude);
             if (string.IsNullOrEmpty(partnerId)) partnerId = CharacterIds.Claude;
             DialogueContext ctx = BuildSavedRunDialogueContext(partnerId);
+            ctx.DailySituation = (IsDailyModeActive && _dailyPartnerSituationProvider != null)
+                ? _dailyPartnerSituationProvider(partnerId)
+                : DailyChatSituation.CampDefault;
             DialogueLine line = _campDialogueProvider.TryProduceLine(DialogueTrigger.CampIdleChat, ctx, Time.unscaledTimeAsDouble);
             if (line == null) return;
             _eventBus.PublishDialogueLine(line.WithExplicitCampChat(true));
