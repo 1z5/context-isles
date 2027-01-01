@@ -14,8 +14,9 @@ namespace ContextIsles.Runtime.Companion
         private const float AutonomousNoticeDistance = 5.5f;
         private const float AutonomousReturnHomeRotDistance = 6.4f;
         private const float HomeTurnAreaRadius = 2.2f;
-        private const float StopLookLeaderSeconds = 3.5f;
-        private const float MaxStopTurnDegPerSec = 260f;
+        private const float StopLookLeaderSeconds = 2.4f;
+        private const float GazeTransitionSeconds = 1.2f;
+        private const float MaxStopTurnDegPerSec = 180f;
         private const float MaxAutonomousTurnDegPerSec = 240f;
 
         private float _stoppedSeconds;
@@ -42,24 +43,30 @@ namespace ContextIsles.Runtime.Companion
                     ? Quaternion.LookRotation(toLeader.normalized, Vector3.up)
                     : t.rotation;
 
+                Vector3 leaderEyePoint = leaderPos + Vector3.up * 1.46f;
                 if (_stoppedSeconds <= StopLookLeaderSeconds)
                 {
-                    RotateSmoothClamped(t, faceLeader, 4.5f, MaxStopTurnDegPerSec, dt);
+                    RotateSmoothClamped(t, faceLeader, 4.0f, MaxStopTurnDegPerSec, dt);
                     if (actor.Expression != null)
                     {
                         actor.Expression.SetBaseMood(CharacterEmotion.Relaxed);
-                        actor.Expression.SetLookWorldPoint(leaderPos + Vector3.up * 1.46f, 0.85f);
+                        actor.Expression.SetLookWorldPoint(leaderEyePoint, 0.85f);
                     }
                 }
                 else
                 {
+                    float blend = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((_stoppedSeconds - StopLookLeaderSeconds) / GazeTransitionSeconds));
                     Quaternion lookAhead = Quaternion.LookRotation(smoothedLeaderForward, Vector3.up);
                     Quaternion relaxedRot = Quaternion.Slerp(faceLeader, lookAhead, 0.65f);
-                    RotateSmoothClamped(t, relaxedRot, 2.2f, MaxStopTurnDegPerSec, dt);
+                    Quaternion blendedRot = Quaternion.Slerp(faceLeader, relaxedRot, blend);
+                    RotateSmoothClamped(t, blendedRot, Mathf.Lerp(4.0f, 2.2f, blend), MaxStopTurnDegPerSec, dt);
                     if (actor.Expression != null)
                     {
                         actor.Expression.SetBaseMood(CharacterEmotion.Relaxed);
-                        actor.Expression.SetLookWorldPoint(leaderPos + smoothedLeaderForward * 12f + Vector3.up * 1.6f, 0.75f);
+                        Vector3 sceneryPoint = leaderPos + smoothedLeaderForward * 12f + Vector3.up * 1.6f;
+                        actor.Expression.SetLookWorldPoint(
+                            Vector3.Lerp(leaderEyePoint, sceneryPoint, blend),
+                            Mathf.Lerp(0.85f, 0.72f, blend));
                     }
                 }
 

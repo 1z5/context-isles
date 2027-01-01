@@ -18,11 +18,15 @@ namespace ContextIsles.Editor
     {
         public const string CliArgName = "-claudePortraitPath";
         public const string EnvVarName = "CONTEXTISLES_CLAUDE_PORTRAIT_PATH";
+        public const string DeepSeekCliArgName = "-deepseekPortraitPath";
+        public const string DeepSeekEnvVarName = "CONTEXTISLES_DEEPSEEK_PORTRAIT_PATH";
         public const string LocalPortraitsDir = "Assets/AssetsRestricted/CommunityNC/Portraits";
         public const string LocalClaudePortraitAssetPath = LocalPortraitsDir + "/claude_portrait.png";
+        public const string LocalDeepSeekPortraitAssetPath = LocalPortraitsDir + "/deepseek_portrait.png";
         public const string LocalPortraitOverridesAssetPath = DefaultCharacterPortraitProvider.LocalOverridesAssetPath;
 
         private static readonly Color ClaudeAccentColor = new Color(0.96f, 0.78f, 0.36f, 1f);
+        private static readonly Color DeepSeekAccentColor = new Color(0.32f, 0.78f, 1.00f, 1f);
 
         [MenuItem("ContextIsles/Local Assets/Import Local Claude 2D Portrait Override")]
         public static void ImportLocalClaudePortraitInteractive()
@@ -37,9 +41,22 @@ namespace ContextIsles.Editor
             ImportLocalClaudePortrait(selectedPath);
         }
 
+        [MenuItem("ContextIsles/Local Assets/Import Local DeepSeek 2D Portrait Override")]
+        public static void ImportLocalDeepSeekPortraitInteractive()
+        {
+            string selectedPath = EditorUtility.OpenFilePanel("Select Local DeepSeek Portrait PNG", string.Empty, "png");
+            if (string.IsNullOrWhiteSpace(selectedPath))
+            {
+                Debug.Log("[ContextIsles M3.10d] Local DeepSeek portrait import cancelled (no files modified).");
+                return;
+            }
+
+            ImportLocalDeepSeekPortrait(selectedPath);
+        }
+
         public static void ImportLocalClaudePortraitBatch()
         {
-            string sourcePath = ResolveBatchSourcePath();
+            string sourcePath = ResolveBatchSourcePath(CliArgName, EnvVarName);
             if (string.IsNullOrWhiteSpace(sourcePath))
             {
                 Debug.LogError(
@@ -51,30 +68,93 @@ namespace ContextIsles.Editor
             ImportLocalClaudePortrait(sourcePath);
         }
 
+        public static void ImportLocalDeepSeekPortraitBatch()
+        {
+            string sourcePath = ResolveBatchSourcePath(DeepSeekCliArgName, DeepSeekEnvVarName);
+            if (string.IsNullOrWhiteSpace(sourcePath))
+            {
+                Debug.LogError(
+                    $"[ContextIsles M3.10d] Missing local DeepSeek portrait PNG path. Pass '{DeepSeekCliArgName} <png_path>' " +
+                    $"or set environment variable '{DeepSeekEnvVarName}'. No files were modified.");
+                return;
+            }
+
+            ImportLocalDeepSeekPortrait(sourcePath);
+        }
+
         public static CharacterPortraitSetSO ImportLocalClaudePortrait(string sourcePngPath)
+        {
+            Sprite claudeSprite = ImportPortraitSprite(sourcePngPath, LocalClaudePortraitAssetPath, "Claude");
+            CharacterPortraitSetSO overrides = LoadOrCreateOverridesAsset();
+            CharacterPortraitSetSO existingDs = FindNestedSubAsset(CharacterIds.DeepSeek);
+
+            overrides.ConfigureRuntime(CharacterIds.Claude, ClaudeAccentColor, claudeSprite);
+            PopulateStandardEmotions(overrides, claudeSprite);
+            if (existingDs != null) overrides.SetNestedSetsRuntime(existingDs);
+
+            EditorUtility.SetDirty(overrides);
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+
+            Debug.Log(
+                $"[ContextIsles M3.10d] Imported local Claude portrait '{LocalClaudePortraitAssetPath}' " +
+                $"({claudeSprite.texture.width}x{claudeSprite.texture.height}, rect={claudeSprite.textureRect.width:F0}x{claudeSprite.textureRect.height:F0}) " +
+                $"-> '{LocalPortraitOverridesAssetPath}'.");
+            return overrides;
+        }
+
+        public static CharacterPortraitSetSO ImportLocalDeepSeekPortrait(string sourcePngPath)
+        {
+            Sprite deepSeekSprite = ImportPortraitSprite(sourcePngPath, LocalDeepSeekPortraitAssetPath, "DeepSeek");
+            CharacterPortraitSetSO overrides = LoadOrCreateOverridesAsset();
+            CharacterPortraitSetSO dsSet = FindNestedSubAsset(CharacterIds.DeepSeek);
+            if (dsSet == null)
+            {
+                dsSet = ScriptableObject.CreateInstance<CharacterPortraitSetSO>();
+                dsSet.name = "LocalPortraitOverrides_DeepSeek";
+                AssetDatabase.AddObjectToAsset(dsSet, overrides);
+            }
+
+            dsSet.ConfigureRuntime(CharacterIds.DeepSeek, DeepSeekAccentColor, deepSeekSprite);
+            PopulateStandardEmotions(dsSet, deepSeekSprite);
+            overrides.SetNestedSetsRuntime(dsSet);
+
+            EditorUtility.SetDirty(dsSet);
+            EditorUtility.SetDirty(overrides);
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+
+            Debug.Log(
+                $"[ContextIsles M3.10d] Imported local DeepSeek portrait '{LocalDeepSeekPortraitAssetPath}' " +
+                $"({deepSeekSprite.texture.width}x{deepSeekSprite.texture.height}, rect={deepSeekSprite.textureRect.width:F0}x{deepSeekSprite.textureRect.height:F0}) " +
+                $"-> '{LocalPortraitOverridesAssetPath}' (nested sub-asset preserved Claude primary).");
+            return overrides;
+        }
+
+        private static Sprite ImportPortraitSprite(string sourcePngPath, string destAssetPath, string label)
         {
             if (string.IsNullOrWhiteSpace(sourcePngPath) || !File.Exists(sourcePngPath))
             {
                 throw new FileNotFoundException(
-                    $"[ContextIsles M3.10d] Source Claude portrait PNG not found at '{sourcePngPath}'.",
+                    $"[ContextIsles M3.10d] Source {label} portrait PNG not found at '{sourcePngPath}'.",
                     sourcePngPath);
             }
 
             string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-            string destFullPath = Path.GetFullPath(Path.Combine(projectRoot, LocalClaudePortraitAssetPath));
+            string destFullPath = Path.GetFullPath(Path.Combine(projectRoot, destAssetPath));
             Directory.CreateDirectory(Path.GetDirectoryName(destFullPath));
             File.Copy(sourcePngPath, destFullPath, overwrite: true);
 
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
             AssetDatabase.ImportAsset(
-                LocalClaudePortraitAssetPath,
+                destAssetPath,
                 ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
 
-            TextureImporter importer = AssetImporter.GetAtPath(LocalClaudePortraitAssetPath) as TextureImporter;
+            TextureImporter importer = AssetImporter.GetAtPath(destAssetPath) as TextureImporter;
             if (importer == null)
             {
                 throw new InvalidOperationException(
-                    $"[ContextIsles M3.10d] Could not obtain TextureImporter for '{LocalClaudePortraitAssetPath}'.");
+                    $"[ContextIsles M3.10d] Could not obtain TextureImporter for '{destAssetPath}'.");
             }
 
             importer.textureType = TextureImporterType.Sprite;
@@ -89,13 +169,18 @@ namespace ContextIsles.Editor
             importer.isReadable = false;
             importer.SaveAndReimport();
 
-            Sprite claudeSprite = AssetDatabase.LoadAssetAtPath<Sprite>(LocalClaudePortraitAssetPath);
-            if (claudeSprite == null || claudeSprite.texture == null)
+            Sprite sprite = AssetDatabase.LoadAssetAtPath<Sprite>(destAssetPath);
+            if (sprite == null || sprite.texture == null)
             {
                 throw new InvalidOperationException(
-                    $"[ContextIsles M3.10d] Failed to load imported Sprite at '{LocalClaudePortraitAssetPath}'.");
+                    $"[ContextIsles M3.10d] Failed to load imported Sprite at '{destAssetPath}'.");
             }
 
+            return sprite;
+        }
+
+        private static CharacterPortraitSetSO LoadOrCreateOverridesAsset()
+        {
             EnsureAssetFolder(Path.GetDirectoryName(LocalPortraitOverridesAssetPath).Replace('\\', '/'));
             CharacterPortraitSetSO overrides = AssetDatabase.LoadAssetAtPath<CharacterPortraitSetSO>(LocalPortraitOverridesAssetPath);
             if (overrides == null)
@@ -104,34 +189,44 @@ namespace ContextIsles.Editor
                 AssetDatabase.CreateAsset(overrides, LocalPortraitOverridesAssetPath);
             }
 
-            overrides.ConfigureRuntime(CharacterIds.Claude, ClaudeAccentColor, claudeSprite);
-            overrides.ClearEmotionPortraits();
-            overrides.SetEmotionPortrait(CharacterEmotion.Neutral, claudeSprite);
-            overrides.SetEmotionPortrait(CharacterEmotion.Happy, claudeSprite);
-            overrides.SetEmotionPortrait(CharacterEmotion.Focused, claudeSprite);
-            overrides.SetEmotionPortrait(CharacterEmotion.Relaxed, claudeSprite);
-            overrides.SetEmotionPortrait(CharacterEmotion.Proud, claudeSprite);
-
-            EditorUtility.SetDirty(overrides);
-            AssetDatabase.SaveAssets();
-            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
-
-            Debug.Log(
-                $"[ContextIsles M3.10d] Imported local Claude portrait '{LocalClaudePortraitAssetPath}' " +
-                $"({claudeSprite.texture.width}x{claudeSprite.texture.height}, rect={claudeSprite.textureRect.width:F0}x{claudeSprite.textureRect.height:F0}) " +
-                $"-> '{LocalPortraitOverridesAssetPath}'.");
             return overrides;
         }
 
-        private static string ResolveBatchSourcePath()
+        private static CharacterPortraitSetSO FindNestedSubAsset(string characterId)
+        {
+            UnityEngine.Object[] all = AssetDatabase.LoadAllAssetsAtPath(LocalPortraitOverridesAssetPath);
+            for (int i = 0; i < all.Length; i++)
+            {
+                CharacterPortraitSetSO set = all[i] as CharacterPortraitSetSO;
+                if (set != null && AssetDatabase.IsSubAsset(set)
+                    && string.Equals(set.CharacterId, characterId, StringComparison.OrdinalIgnoreCase))
+                {
+                    return set;
+                }
+            }
+
+            return null;
+        }
+
+        private static void PopulateStandardEmotions(CharacterPortraitSetSO target, Sprite sprite)
+        {
+            target.ClearEmotionPortraits();
+            target.SetEmotionPortrait(CharacterEmotion.Neutral, sprite);
+            target.SetEmotionPortrait(CharacterEmotion.Happy, sprite);
+            target.SetEmotionPortrait(CharacterEmotion.Focused, sprite);
+            target.SetEmotionPortrait(CharacterEmotion.Relaxed, sprite);
+            target.SetEmotionPortrait(CharacterEmotion.Proud, sprite);
+        }
+
+        private static string ResolveBatchSourcePath(string cliArgName, string envVarName)
         {
             string[] args = Environment.GetCommandLineArgs();
             if (args != null)
             {
-                string eqPrefix = CliArgName + "=";
+                string eqPrefix = cliArgName + "=";
                 for (int i = 0; i < args.Length; i++)
                 {
-                    if (string.Equals(args[i], CliArgName, StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                    if (string.Equals(args[i], cliArgName, StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                     {
                         return args[i + 1];
                     }
@@ -143,7 +238,7 @@ namespace ContextIsles.Editor
                 }
             }
 
-            return Environment.GetEnvironmentVariable(EnvVarName);
+            return Environment.GetEnvironmentVariable(envVarName);
         }
 
         private static void EnsureAssetFolder(string assetFolderPath)

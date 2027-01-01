@@ -224,20 +224,20 @@ namespace ContextIsles.Editor
             if (baseR != null) baseR.enabled = false;
             M39StylizedAssetBinder.CreateStylizedProp(root.transform, "StylizedHearth_Base.fbx", "HearthBase", Vector3.zero, Quaternion.identity, Vector3.one, pal.TrimStone, PrimitiveType.Cylinder, new Vector3(2.3f, 0.22f, 2.3f));
 
-            GameObject crystal = M39StylizedAssetBinder.CreateStylizedProp(root.transform, "StylizedHearth_Core.fbx", "CoreCrystal", new Vector3(0f, 1.38f, 0f), Quaternion.identity, Vector3.one * 1.15f, pal.HoloGold, PrimitiveType.Cube, new Vector3(0.55f, 0.85f, 0.55f));
-            crystal.AddComponent<FloatingAccentMotion>().Configure(48f, 0.14f, 2.0f);
+            GameObject crystal = M39StylizedAssetBinder.CreateStylizedProp(root.transform, "StylizedHearth_Core.fbx", "CoreCrystal", new Vector3(0f, 0.56f, 0f), Quaternion.identity, Vector3.one * 0.44f, pal.HoloGold, PrimitiveType.Cube, new Vector3(0.55f, 0.85f, 0.55f));
+            crystal.AddComponent<FloatingAccentMotion>().Configure(30f, 0.05f, 1.6f);
 
-            GameObject ring = M39StylizedAssetBinder.CreateStylizedProp(root.transform, "Boss_OOMConstruct_Ring.fbx", "HoloHalo", new Vector3(0f, 1.32f, 0f), Quaternion.Euler(14f, 0f, 0f), Vector3.one * 0.62f, pal.HoloCyan, PrimitiveType.Cylinder, new Vector3(1.65f, 0.04f, 1.65f));
-            ring.AddComponent<FloatingAccentMotion>().Configure(-36f, 0.08f, 1.6f);
+            GameObject ring = M39StylizedAssetBinder.CreateStylizedProp(root.transform, "Boss_OOMConstruct_Ring.fbx", "HoloHalo", new Vector3(0f, 0.52f, 0f), Quaternion.Euler(14f, 0f, 0f), Vector3.one * 0.34f, pal.HoloCyan, PrimitiveType.Cylinder, new Vector3(1.65f, 0.04f, 1.65f));
+            ring.AddComponent<FloatingAccentMotion>().Configure(-24f, 0.03f, 1.4f);
 
             GameObject lightGo = new GameObject("CampfireWarmLight");
             lightGo.transform.SetParent(root.transform, false);
-            lightGo.transform.localPosition = new Vector3(0f, 1.9f, 0f);
+            lightGo.transform.localPosition = new Vector3(0f, 1.35f, 0f);
             Light pt = lightGo.AddComponent<Light>();
             pt.type = LightType.Point;
             pt.color = new Color(1.0f, 0.78f, 0.42f, 1f);
-            pt.intensity = 5.5f;
-            pt.range = 13f;
+            pt.intensity = 3.2f;
+            pt.range = 10f;
         }
 
         public static GameObject BuildGlowingObelisk(Transform parent, string name, Vector3 groundPos, Material coreMat, Material stoneMat)

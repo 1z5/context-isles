@@ -435,10 +435,10 @@ namespace ContextIsles.Editor
             // and OUTSIDE Meadow center battle clearing (radius 7.8m around (0,0,-2)).
             (string fbx, Vector3 pos, float scale, bool sakura)[] trees =
             {
-                // Meadow East rim (x >= 15.6 -> canopy minX >= 13.4 > 12.0!)
-                ("CommonTree_1.fbx", new Vector3(15.8f, 0f, -9.6f), 0.90f, false),
-                ("Pine_1.fbx", new Vector3(16.3f, 0f, -2.2f), 0.92f, false),
-                ("CommonTree_5.fbx", new Vector3(15.6f, 0f, 5.8f), 0.90f, true),
+                // Meadow East rim pulled inland so coastal cliff promenade (x=15.5..18.0) keeps clear camera sightlines.
+                ("CommonTree_1.fbx", new Vector3(14.8f, 0f, -10.8f), 0.88f, false),
+                ("Pine_1.fbx", new Vector3(12.2f, 0f, 5.4f), 0.86f, false),
+                ("CommonTree_5.fbx", new Vector3(13.8f, 0f, 6.6f), 0.88f, true),
                 ("CommonTree_3.fbx", new Vector3(12.2f, 0f, 8.8f), 0.84f, false),
                 // Meadow North & West rim
                 ("CommonTree_1.fbx", new Vector3(-10.2f, 0f, 8.8f), 0.86f, true),

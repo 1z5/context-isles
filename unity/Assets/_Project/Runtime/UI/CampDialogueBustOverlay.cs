@@ -25,7 +25,10 @@ namespace ContextIsles.Runtime.UI
         private static readonly Color TitleMuted = new Color(0.84f, 0.89f, 0.95f, 0.90f), PipeMuted = new Color(0.68f, 0.75f, 0.86f, 0.52f);
         private static readonly Color BodyWhite = new Color(0.97f, 0.98f, 1.00f, 1f);
 
-        private Texture2D _radialHaloTex, _slantedBoxTex, _controlABoxTex, _starGoldTex, _diamondGoldTex, _starCyanTex, _diamondCyanTex;
+        private static readonly Color HaloWarmGold = new Color(1.0f, 0.96f, 0.87f, 1f);
+        private static readonly Color HaloSkyCyan = new Color(0.76f, 0.94f, 1.0f, 1f);
+
+        private Texture2D _radialHaloTex, _radialHaloCyanTex, _slantedBoxTex, _controlABoxTex, _starGoldTex, _diamondGoldTex, _starCyanTex, _diamondCyanTex;
         private GUIStyle _speakerStyle, _titleStyle, _bodyStyle, _bodyShadowStyle, _subtitleSpeakerStyle, _subtitleStyle;
         private Font _cachedFont;
 
@@ -42,8 +45,7 @@ namespace ContextIsles.Runtime.UI
             bool isDailyCamp, DialogueLine line, ICharacterPortraitProvider provider, float screenW, float screenH, out Sprite bustSprite)
         {
             bustSprite = null;
-            if (!EnableCampBustPortraitExperiment || !isDailyCamp || line == null || !line.IsExplicitCampChat || provider == null
-                || !string.Equals(line.SpeakerId, CharacterIds.Claude, StringComparison.OrdinalIgnoreCase))
+            if (!EnableCampBustPortraitExperiment || !isDailyCamp || line == null || !line.IsExplicitCampChat || provider == null)
             {
                 ClearVisibleState();
                 return false;
@@ -145,8 +147,10 @@ namespace ContextIsles.Runtime.UI
                     GUI.matrix = Matrix4x4.identity;
                     float haloSize = 980f * scale;
                     Rect b = LastCampBustScreenPixelRect;
+                    bool isDeepSeek = string.Equals(line.SpeakerId, CharacterIds.DeepSeek, StringComparison.OrdinalIgnoreCase);
                     CharacterPortraitDrawer.DrawLinearCorrectTexture(
-                        new Rect(b.x + b.width * 0.50f - haloSize * 0.5f, b.y + 365f * scale - haloSize * 0.5f, haloSize, haloSize), _radialHaloTex, FullUv);
+                        new Rect(b.x + b.width * 0.50f - haloSize * 0.5f, b.y + 365f * scale - haloSize * 0.5f, haloSize, haloSize),
+                        isDeepSeek ? _radialHaloCyanTex : _radialHaloTex, FullUv);
 
                     GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(scale, scale, 1f));
                     float boxW = Mathf.Clamp(b.x / Mathf.Max(0.001f, scale) + 34f, 760f, 1240f);
@@ -215,7 +219,7 @@ namespace ContextIsles.Runtime.UI
 
         public void Dispose()
         {
-            DestroyTex(ref _radialHaloTex); DestroyTex(ref _slantedBoxTex); DestroyTex(ref _controlABoxTex);
+            DestroyTex(ref _radialHaloTex); DestroyTex(ref _radialHaloCyanTex); DestroyTex(ref _slantedBoxTex); DestroyTex(ref _controlABoxTex);
             DestroyTex(ref _starGoldTex); DestroyTex(ref _diamondGoldTex); DestroyTex(ref _starCyanTex); DestroyTex(ref _diamondCyanTex);
         }
 
@@ -272,7 +276,8 @@ namespace ContextIsles.Runtime.UI
 
         private void EnsureAssetsAndStyles(Font cjkFont)
         {
-            if (_radialHaloTex == null) _radialHaloTex = BuildTex(512, 512, SampleRadialHalo);
+            if (_radialHaloTex == null) _radialHaloTex = BuildTex(512, 512, (x, y, w, h) => SampleRadialHalo(x, y, w, h, HaloWarmGold));
+            if (_radialHaloCyanTex == null) _radialHaloCyanTex = BuildTex(512, 512, (x, y, w, h) => SampleRadialHalo(x, y, w, h, HaloSkyCyan));
             if (_slantedBoxTex == null) _slantedBoxTex = BuildTex(512, 128, SampleSlantedPanel);
             if (_controlABoxTex == null) _controlABoxTex = BuildTex(16, 128, (x, y, w, h) => y >= h - 2 ? GoldBorderTop : (y <= 1 ? GoldBorderBottom : NavyBg));
             if (_starGoldTex == null) _starGoldTex = BuildTex(32, 32, (x, y, w, h) => SampleGlyph(x, y, w, true, WarmGold));
@@ -309,11 +314,11 @@ namespace ContextIsles.Runtime.UI
             tex.SetPixels(pixels); tex.Apply(); return tex;
         }
 
-        private static Color SampleRadialHalo(int x, int y, int w, int h)
+        private static Color SampleRadialHalo(int x, int y, int w, int h, Color tint)
         {
             float half = (w - 1) * 0.5f, r = Mathf.Sqrt((x - half) * (x - half) + (y - half) * (y - half)) / half, g = Mathf.Clamp01(1f - r);
             float rings = Mathf.Exp(-Mathf.Pow((r - 0.72f) / 0.0028f, 2f)) * 0.44f + Mathf.Exp(-Mathf.Pow((r - 0.89f) / 0.0024f, 2f)) * 0.26f;
-            return new Color(1.0f, 0.96f, 0.87f, Mathf.Clamp01(g * g * 0.50f + rings));
+            return new Color(tint.r, tint.g, tint.b, Mathf.Clamp01(g * g * 0.50f + rings));
         }
 
         private static Color SampleSlantedPanel(int x, int y, int w, int h)

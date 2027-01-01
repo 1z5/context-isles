@@ -139,6 +139,23 @@ namespace ContextIsles.Tests.EditMode
                 Assert.That(screenRect.x, Is.GreaterThan(widths[i] * 0.45f), $"Claude bust must stay right-anchored at {widths[i]}x900.");
                 Assert.That(Mathf.Abs(drawAspect - srcAspect), Is.LessThan(0.002f), $"Bust pixel aspect distorted at {widths[i]}x900.");
             }
+
+            if (File.Exists(LocalPortraitOverrideSetupTool.LocalDeepSeekPortraitAssetPath))
+            {
+                Assert.That(overrides.TryResolveForCharacter(CharacterIds.DeepSeek, CharacterEmotion.Happy, out Sprite dsSprite, out _), Is.True);
+                Assert.That(dsSprite, Is.Not.Null);
+                Assert.That(dsSprite.texture, Is.Not.Null);
+                Assert.That(dsSprite.textureRect.width, Is.GreaterThanOrEqualTo(400f));
+                Assert.That(dsSprite.textureRect.height, Is.GreaterThanOrEqualTo(700f));
+                float dsAspect = dsSprite.textureRect.width / dsSprite.textureRect.height;
+                for (int i = 0; i < widths.Length; i++)
+                {
+                    Rect dsRect = CharacterPortraitDrawer.ComputeHalfBodyBustScreenRect(widths[i], 900f, dsSprite);
+                    float dsDrawAspect = dsRect.width / dsRect.height;
+                    Assert.That(dsRect.x, Is.GreaterThan(widths[i] * 0.45f), $"DeepSeek bust must stay right-anchored at {widths[i]}x900.");
+                    Assert.That(Mathf.Abs(dsDrawAspect - dsAspect), Is.LessThan(0.002f), $"DeepSeek bust aspect distorted at {widths[i]}x900.");
+                }
+            }
         }
 
         [Test]

@@ -283,6 +283,48 @@ namespace ContextIsles.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator DeepSeekExplicitCampChat_DisplaysHalfBodyBust_WhileNonExplicitStaysCompact()
+        {
+            var dsTex = new Texture2D(631, 1120, TextureFormat.RGBA32, false);
+            Sprite dsSprite = Sprite.Create(dsTex, new Rect(0f, 0f, 631f, 1120f), Vector2.one * 0.5f);
+            CharacterPortraitSetSO dsSet = ScriptableObject.CreateInstance<CharacterPortraitSetSO>();
+            dsSet.ConfigureRuntime(CharacterIds.DeepSeek, new Color(0.32f, 0.78f, 1.0f, 1f), dsSprite);
+            dsSet.SetEmotionPortrait(CharacterEmotion.Happy, dsSprite);
+            try
+            {
+                _combatHud.SetPortraitProvider(new DefaultCharacterPortraitProvider(new[] { dsSet }, allowLocalOverrideProbe: false));
+                _combatHud.EnableCampBustPortraitExperiment = true;
+
+                // Switch to Claude and chat with DeepSeek explicitly via [F].
+                yield return PressKey(Key.Digit2);
+                for (int i = 0; i < 4; i++) yield return null;
+                _clActor.Mover.TeleportTo(_dsActor.transform.position + new Vector3(1.5f, 0.04f, -0.8f), Vector3.forward);
+                for (int i = 0; i < 6; i++) yield return null;
+
+                _eventBus.PublishDialogueLine(new DialogueLine(
+                    CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "你看天上的云，像不像一条正在思考的鲸鱼~", 3.6f, CharacterEmotion.Happy, isExplicitCampChat: true));
+                yield return null;
+                Assert.That(_combatHud.IsCampDialogueActive, Is.True);
+                Assert.That(_combatHud.IsCampBustPortraitVisible, Is.True, "Explicit [F] chat with DeepSeek must show her 2D half-body bust.");
+                Assert.That(_combatHud.LastCampBustScreenPixelRect.width, Is.GreaterThan(100f));
+
+                _combatHud.DismissCampDialogue();
+                _eventBus.PublishDialogueLine(new DialogueLine(
+                    CharacterIds.DeepSeek, "DeepSeek 蓝鲸娘", "走吧，一起去看云！", 2.4f, CharacterEmotion.Happy, isExplicitCampChat: false));
+                yield return null;
+                Assert.That(_combatHud.IsCampDialogueActive, Is.False);
+                Assert.That(_combatHud.IsCampBustPortraitVisible, Is.False, "Non-explicit stroll response must stay compact.");
+            }
+            finally
+            {
+                _combatHud.SetPortraitProvider(null);
+                UnityEngine.Object.Destroy(dsSet);
+                UnityEngine.Object.Destroy(dsSprite);
+                UnityEngine.Object.Destroy(dsTex);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator LiveRuntimeAudioCues_FireFromCampChat_TideLaunch_AndModSelect()
         {
             Assert.That(_audioPlayer, Is.Not.Null);
